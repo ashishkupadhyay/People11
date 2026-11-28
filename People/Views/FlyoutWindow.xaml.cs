@@ -748,6 +748,8 @@ public sealed partial class FlyoutWindow : Window
         }
     }
 
+    public People.Core.Models.Chat? GetActiveConversation() => _currentChatListPage?.GetActiveConversation();
+
     private void OnEscapeInvoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;

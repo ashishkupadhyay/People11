@@ -76,6 +76,9 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool ShowUnreadBadge { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool NotificationsEnabled { get; set; } = true;
     public int SelectedThemeIndex
     {
         get => SelectedTheme switch { "Light" => 0, "Dark" => 1, _ => 2 };
@@ -142,8 +145,8 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private void TestNotification()
     {
-        var trayService = App.Current.Services.GetRequiredService<ITrayIconService>();
-        trayService.ShowNotification("New Message", "Hello from People App!");
+        var notificationService = App.Current.Services.GetRequiredService<INotificationService>();
+        notificationService.ShowToast("New Message", "Notifications are active in People!");
     }
 
     [RelayCommand]
@@ -274,6 +277,7 @@ public partial class SettingsViewModel : ViewModelBase
         EnterSendsMessage = _settingsService.GetValue<bool>("EnterSendsMessage", true);
         IsFlyoutEnabled = _settingsService.GetValue<bool>("FlyoutEnabled", true);
         ShowUnreadBadge = _settingsService.GetValue<bool>("ShowUnreadBadge", true);
+        NotificationsEnabled = _settingsService.GetValue<bool>("NotificationsEnabled", true);
         WhatsAppBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_WhatsApp", true) ? "Brand" : "Accent";
         TelegramBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_Telegram", false) ? "Brand" : "Accent";
         DiscordBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_Discord", false) ? "Brand" : "Accent";
@@ -308,6 +312,8 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnIsFlyoutEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("FlyoutEnabled", value); }
 
     partial void OnShowUnreadBadgeChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("ShowUnreadBadge", value); }
+
+    partial void OnNotificationsEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("NotificationsEnabled", value); }
 
     partial void OnWhatsAppBubbleColorOptionChanged(string value) { if (!_isInitializing) _settingsService.SetValue("BrandColor_WhatsApp", value == "Brand"); }
 

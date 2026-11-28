@@ -63,7 +63,7 @@ public partial class App : Application
         services.AddSingleton<INavigationService, NavigationService>();
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<ThemeService>(sp => (ThemeService)sp.GetRequiredService<IThemeService>());
-        // services.AddSingleton<INotificationService, NotificationService>();
+        services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<ITrayIconService, TrayIconService>();
         
         var dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
@@ -132,6 +132,9 @@ public partial class App : Application
 
             var trayService = Services.GetRequiredService<ITrayIconService>();
             trayService.Initialize();
+
+            var notificationService = Services.GetRequiredService<INotificationService>();
+            notificationService.Initialize();
         }
         catch (Exception ex)
         {

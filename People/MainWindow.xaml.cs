@@ -54,6 +54,10 @@ public sealed partial class MainWindow : Window
                 args.Cancel = true;
                 sender.Hide();
             }
+            else
+            {
+                App.Current.Services.GetService<People.Core.Interfaces.INotificationService>()?.Unregister();
+            }
         };
 
         if (this.Content is FrameworkElement rootElement)
@@ -144,6 +148,13 @@ public sealed partial class MainWindow : Window
             {
                 var trayService = App.Current.Services.GetService<People.Core.Interfaces.ITrayIconService>();
                 trayService?.HideFlyout();
+
+                if (RootFrame.Content is Views.MainShellPage shell &&
+                    shell.ContentFrameContent is Views.ChatListPage chatListPage &&
+                    chatListPage.GetActiveConversation() is { } activeChat)
+                {
+                    App.Current.Services.GetService<People.Core.Interfaces.INotificationService>()?.ClearChatNotifications(activeChat.Id);
+                }
             }
         };
 

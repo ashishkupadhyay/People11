@@ -275,6 +275,7 @@ public partial class ConversationViewModel : ViewModelBase
         if (unreadCount > 0)
         {
             chat.UnreadCount = 0;
+            App.Current.Services.GetService<ChatListViewModel>()?.UpdateTrayUnreadBadge();
             var chatRepo = App.Current.Services.GetService<IChatRepository>();
             if (chatRepo != null)
             {
@@ -284,6 +285,8 @@ public partial class ConversationViewModel : ViewModelBase
                 });
             }
         }
+
+        App.Current.Services.GetService<INotificationService>()?.ClearChatNotifications(chat.Id);
 
         if (_provider is IWhatsAppProvider waMarkProvider)
         {

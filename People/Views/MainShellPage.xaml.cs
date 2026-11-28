@@ -13,6 +13,7 @@ public sealed partial class MainShellPage : Page
 
     public MainWindowViewModel ViewModel { get; }
     public bool HasNavigatedContent => ContentFrame?.Content != null;
+    public object? ContentFrameContent => ContentFrame?.Content;
 
 
     public MainShellPage()

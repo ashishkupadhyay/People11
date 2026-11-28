@@ -29,17 +29,17 @@ public static class Program
     private static bool DecideRedirection()
     {
         bool isRedirect = false;
-        AppActivationArguments args = AppInstance.GetCurrent().GetActivatedEventArgs();
-
         AppInstance keyInstance = AppInstance.FindOrRegisterForKey("PeopleAppInstance");
 
         if (keyInstance.IsCurrent)
         {
+            People.Services.NotificationService.EnsureEarlyRegistration();
             keyInstance.Activated += OnActivated;
         }
         else
         {
             isRedirect = true;
+            AppActivationArguments args = AppInstance.GetCurrent().GetActivatedEventArgs();
             RedirectActivationTo(args, keyInstance);
         }
 

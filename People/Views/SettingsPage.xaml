@@ -258,6 +258,13 @@
                         </ui:SettingsCard>
                     </ui:SettingsExpander.Items>
                 </ui:SettingsExpander>
+
+                <ui:SettingsCard Header="Message Notifications" Description="Show Windows notifications for new messages">
+                    <ui:SettingsCard.HeaderIcon>
+                        <FontIcon Glyph="&#xEA8F;" />
+                    </ui:SettingsCard.HeaderIcon>
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.NotificationsEnabled, Mode=TwoWay}" AutomationProperties.Name="Message notifications enabled" AutomationProperties.AutomationId="NotificationsToggle" />
+                </ui:SettingsCard>
             </StackPanel>
 
             <!-- About -->

@@ -124,6 +124,10 @@ public partial class ChatListViewModel : ViewModelBase
     private DateTimeOffset _initialSyncStartTime = DateTimeOffset.MinValue;
     private DateTimeOffset _lastInlineSyncActivity = DateTimeOffset.MinValue;
     private DateTimeOffset _chatUpdateFirstPending = DateTimeOffset.MinValue;
+    private readonly DateTimeOffset _sessionStartUtc = DateTimeOffset.UtcNow;
+    private readonly HashSet<string> _notifiedMessageIds = new(StringComparer.Ordinal);
+    private readonly Queue<string> _notifiedMessageOrder = new();
+    private const int MaxNotifiedMessageIds = 200;
 
     public event EventHandler? RequestCloseDetail;
 
@@ -384,6 +388,10 @@ public partial class ChatListViewModel : ViewModelBase
             {
                 await HandleTestingModeToggledAsync();
             });
+        }
+        else if (key == "ShowUnreadBadge")
+        {
+            _dispatcherService.Enqueue(UpdateTrayUnreadBadge);
         }
     }
 
@@ -653,7 +661,9 @@ public partial class ChatListViewModel : ViewModelBase
             {
                 existing.UnreadCount = 0;
                 existing.RefreshLastMessagePreview();
+                UpdateTrayUnreadBadge();
             }
+            App.Current.Services.GetService<INotificationService>()?.ClearChatNotifications(chatId);
         });
     }
 
@@ -705,6 +715,7 @@ public partial class ChatListViewModel : ViewModelBase
 
             if (chat != null)
             {
+                string? previousLastMsgId = chat.LastMessage?.Id;
                 bool matchesExistingLast = chat.LastMessage != null && (
                     chat.LastMessage.Id == msg.Id
                     || (msg.IsOutgoing && chat.LastMessage.IsOutgoing &&
@@ -759,6 +770,33 @@ public partial class ChatListViewModel : ViewModelBase
                     }
                     chat.RefreshLastMessagePreview();
                     SortChatsInPlace();
+                    UpdateTrayUnreadBadge();
+
+                    bool isNewIncoming = !msg.IsOutgoing &&
+                        !msg.IsRevoked &&
+                        !msg.IsSystemNotice &&
+                        !msg.IsEdited &&
+                        !IsInitialSyncing &&
+                        !string.Equals(previousLastMsgId, msg.Id, StringComparison.Ordinal) &&
+                        msg.Timestamp >= _sessionStartUtc.AddMinutes(-1);
+
+                    if (isNewIncoming && TryMarkMessageNotified(msg.Id))
+                    {
+                        var senderTitle = chat.IsGroup
+                            ? (!string.IsNullOrWhiteSpace(msg.SenderName) ? msg.SenderName : "New message")
+                            : chat.Title;
+                        var groupTitle = chat.IsGroup ? chat.Title : null;
+                        var preview = FormatNotificationPreview(msg, chat.LastMessagePreview);
+
+                        App.Current.Services.GetService<INotificationService>()?.ShowMessageNotification(
+                            chat.Id,
+                            chat.PlatformId,
+                            senderTitle,
+                            preview,
+                            groupTitle,
+                            chat.PictureUrl,
+                            msg.Id);
+                    }
                 }
 
                 if (_chatRepository != null)
@@ -769,6 +807,27 @@ public partial class ChatListViewModel : ViewModelBase
             else
             {
                 // Chat not in list yet (new contact or unmapped chat) - reload chats promptly
+                bool isNewIncoming = !msg.IsOutgoing &&
+                    !msg.IsRevoked &&
+                    !msg.IsSystemNotice &&
+                    !msg.IsEdited &&
+                    !IsInitialSyncing &&
+                    msg.Timestamp >= _sessionStartUtc.AddMinutes(-1);
+
+                if (isNewIncoming && TryMarkMessageNotified(msg.Id))
+                {
+                    var senderTitle = !string.IsNullOrWhiteSpace(msg.SenderName) ? msg.SenderName : "New message";
+                    var preview = FormatNotificationPreview(msg, null);
+                    App.Current.Services.GetService<INotificationService>()?.ShowMessageNotification(
+                        msg.ChatId,
+                        "WhatsApp",
+                        senderTitle,
+                        preview,
+                        null,
+                        null,
+                        msg.Id);
+                }
+
                 ScheduleDebouncedLoadChats(100);
             }
         });
@@ -1178,6 +1237,7 @@ public partial class ChatListViewModel : ViewModelBase
 
                 _allMasterChats.Clear();
                 _allMasterChats.AddRange(Chats);
+                UpdateTrayUnreadBadge();
             });
 
             if (_provider is IWhatsAppProvider waPicProvider && sortedIncoming.Count > 0)
@@ -1696,6 +1756,79 @@ public partial class ChatListViewModel : ViewModelBase
         using var qrData = qrGenerator.CreateQrCode(text, QRCoder.QRCodeGenerator.ECCLevel.Q);
         using var qrCode = new QRCoder.PngByteQRCode(qrData);
         return qrCode.GetGraphic(5);
+    }
+
+    public Chat? FindChatById(string chatId)
+    {
+        if (string.IsNullOrWhiteSpace(chatId)) return null;
+        return Chats.FirstOrDefault(c => ConversationViewModel.ChatIdsMatch(c.Id, chatId))
+            ?? _allMasterChats.FirstOrDefault(c => ConversationViewModel.ChatIdsMatch(c.Id, chatId));
+    }
+
+    public void MarkChatReadLocally(string chatId)
+    {
+        if (string.IsNullOrWhiteSpace(chatId)) return;
+        var chat = FindChatById(chatId);
+        if (chat != null && chat.UnreadCount > 0)
+        {
+            chat.UnreadCount = 0;
+            chat.RefreshLastMessagePreview();
+            UpdateTrayUnreadBadge();
+            if (_chatRepository != null)
+            {
+                _ = _chatRepository.SaveAsync(chat);
+            }
+        }
+    }
+
+    public void UpdateTrayUnreadBadge()
+    {
+        var trayService = App.Current.Services.GetService<ITrayIconService>();
+        if (trayService == null) return;
+
+        bool showBadge = _settingsService.GetValue<bool>("ShowUnreadBadge", true);
+        if (!showBadge)
+        {
+            trayService.SetBadgeCount(0);
+            return;
+        }
+
+        int totalUnread = _allMasterChats.Count > 0
+            ? _allMasterChats.Sum(c => Math.Max(0, c.UnreadCount))
+            : Chats.Sum(c => Math.Max(0, c.UnreadCount));
+        trayService.SetBadgeCount(totalUnread);
+    }
+
+    private bool TryMarkMessageNotified(string? messageId)
+    {
+        if (string.IsNullOrWhiteSpace(messageId)) return true;
+        if (!_notifiedMessageIds.Add(messageId)) return false;
+
+        _notifiedMessageOrder.Enqueue(messageId);
+        while (_notifiedMessageOrder.Count > MaxNotifiedMessageIds)
+        {
+            var oldest = _notifiedMessageOrder.Dequeue();
+            _notifiedMessageIds.Remove(oldest);
+        }
+        return true;
+    }
+
+    private static string FormatNotificationPreview(Message msg, string? fallbackPreview)
+    {
+        if (!string.IsNullOrWhiteSpace(msg.Content?.Text))
+        {
+            return msg.Content.Text;
+        }
+
+        return msg.Content?.Type switch
+        {
+            MessageContentType.Image => !string.IsNullOrWhiteSpace(msg.Content.Caption) ? $"Photo: {msg.Content.Caption}" : "Photo",
+            MessageContentType.Video => !string.IsNullOrWhiteSpace(msg.Content.Caption) ? $"Video: {msg.Content.Caption}" : "Video",
+            MessageContentType.Audio => "Voice message",
+            MessageContentType.Document => !string.IsNullOrWhiteSpace(msg.Content.FileName) ? $"Document: {msg.Content.FileName}" : "Document",
+            MessageContentType.Location => "Location",
+            _ => !string.IsNullOrWhiteSpace(fallbackPreview) ? fallbackPreview : "New message"
+        };
     }
 
     private void LoadMockData()
