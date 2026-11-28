@@ -1,0 +1,24 @@
+<ContentDialog
+    x:Class="People.Views.Dialogs.DeleteMessageDialog"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:local="using:People.Views.Dialogs"
+    mc:Ignorable="d"
+    Title="Delete message?"
+    CloseButtonText="Cancel"
+    DefaultButton="Primary">
+
+    <ContentDialog.Resources>
+        <Style TargetType="local:DeleteMessageDialog" BasedOn="{StaticResource DefaultContentDialogStyle}" />
+    </ContentDialog.Resources>
+
+    <StackPanel Spacing="12">
+        <TextBlock x:Name="PromptTextBlock" TextWrapping="Wrap" />
+        <RadioButtons x:Name="ScopeRadioButtons" SelectedIndex="0" Visibility="Collapsed">
+            <RadioButton Content="Delete for everyone" />
+            <RadioButton Content="Delete for me" />
+        </RadioButtons>
+    </StackPanel>
+</ContentDialog>

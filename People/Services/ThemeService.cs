@@ -438,9 +438,6 @@ public class ThemeService : IThemeService
         SetOrMutateBrush("RadioButtonOuterEllipseCheckedFill", effectiveAccent);
         SetOrMutateBrush("RadioButtonOuterEllipseCheckedFillPointerOver", effectiveHover);
         SetOrMutateBrush("RadioButtonOuterEllipseCheckedFillPressed", effectivePressed);
-        SetOrMutateBrush("RadioButtonCheckGlyphFill", effectiveForeground);
-        SetOrMutateBrush("RadioButtonCheckGlyphFillPointerOver", effectiveForeground);
-        SetOrMutateBrush("RadioButtonCheckGlyphFillPressed", effectiveForeground);
 
         var chatListTsColor = isDark ? ColorHelper.FromArgb(255, 134, 150, 160) : ColorHelper.FromArgb(255, 102, 119, 129);
         SetOrMutateBrush("ChatListTimestampBrush", chatListTsColor);

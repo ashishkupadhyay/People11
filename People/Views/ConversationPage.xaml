@@ -609,16 +609,23 @@
                     Visibility="Collapsed"
                     Opacity="0">
                 <Button x:Name="ScrollToBottomButton"
-                        Width="36"
-                        Height="36"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
                         Padding="0"
-                        CornerRadius="18"
+                        BorderThickness="0"
+                        CornerRadius="17"
                         Style="{ThemeResource SubtleButtonStyle}"
                         Click="ScrollToBottomButton_Click"
                         ToolTipService.ToolTip="Scroll to bottom"
                         AutomationProperties.Name="Scroll to bottom"
                         AutomationProperties.AutomationId="ScrollToBottomBtn">
-                    <FontIcon Glyph="&#xE70D;" FontSize="14" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
+                    <FontIcon Glyph="&#xE70D;"
+                              FontSize="14"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
                 </Button>
             </Border>
         </Grid>
