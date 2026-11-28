@@ -935,16 +935,55 @@ public sealed partial class ConversationPage : Page
                                     msg.Status != MessageStatus.Failed &&
                                     (DateTimeOffset.UtcNow - msg.Timestamp).TotalHours <= 60.0;
 
-        var dialog = new DeleteMessageDialog(canDeleteForEveryone)
+        RadioButtons? scopeRadioButtons = null;
+        object dialogContent;
+        if (canDeleteForEveryone)
         {
-            XamlRoot = this.XamlRoot
+            scopeRadioButtons = new RadioButtons
+            {
+                SelectedIndex = 0,
+                Items =
+                {
+                    new RadioButton { Content = "Delete for everyone" },
+                    new RadioButton { Content = "Delete for me" }
+                }
+            };
+            dialogContent = new StackPanel
+            {
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "Are you sure you want to delete this message?",
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    scopeRadioButtons
+                }
+            };
+        }
+        else
+        {
+            dialogContent = "Are you sure you want to delete this message from your chat history?";
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = this.XamlRoot,
+            Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+            Title = "Delete message?",
+            Content = dialogContent,
+            PrimaryButtonText = canDeleteForEveryone ? "Delete" : "Delete for me",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary
         };
         ApplyDialogTheme(dialog);
 
         var result = await dialog.ShowAsync();
         if (result == ContentDialogResult.Primary)
         {
-            await ViewModel.DeleteMessageAsync(msg, forEveryone: dialog.DeleteForEveryone);
+            bool forEveryone = canDeleteForEveryone && scopeRadioButtons?.SelectedIndex == 0;
+            await ViewModel.DeleteMessageAsync(msg, forEveryone: forEveryone);
         }
     }
 
@@ -1004,6 +1043,7 @@ public sealed partial class ConversationPage : Page
             var noChatsDialog = new ContentDialog
             {
                 XamlRoot = this.XamlRoot,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
                 Title = "Forward message",
                 Content = "No conversations or contacts available to forward this message to.",
                 CloseButtonText = "Close"
