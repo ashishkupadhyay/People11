@@ -897,11 +897,8 @@ public sealed partial class ConversationPage : Page
         }
     }
 
-    private void ApplyDialogTransparency(ContentDialog dialog)
+    private void ApplyDialogTheme(ContentDialog dialog)
     {
-        dialog.CornerRadius = new CornerRadius(12);
-        dialog.BorderThickness = new Thickness(1);
-
         bool inFlyout = FlyoutWindow.IsHostedInFlyout(this.XamlRoot);
         bool inFlyoutTaskbarAccent = inFlyout && FlyoutAcrylicBackdrop.IsTaskbarAccentColorEnabled();
 
@@ -914,45 +911,21 @@ public sealed partial class ConversationPage : Page
         var platformId = ViewModel?.CurrentChat?.PlatformId ?? "WhatsApp";
         themeService?.ApplyAccentToResourceDictionary(dialog.Resources, platformId);
 
-        if (inFlyout)
+        if (inFlyoutTaskbarAccent)
         {
             FlyoutWindow.ApplySurfaceAccentToResources(dialog.Resources);
-        }
-
-        if (inFlyoutTaskbarAccent && FlyoutWindow.TryCreateTaskbarSurfaceBrush(out var tbAcrylic, out var tbBorder, 0.84))
-        {
-            dialog.Background = tbAcrylic!;
-            dialog.BorderBrush = tbBorder!;
-            return;
-        }
-
-        bool isDark = this.ActualTheme == ElementTheme.Dark || (this.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark);
-        if (Application.Current.Resources.TryGetValue("AcrylicInAppFillColorDefaultBrush", out var acrylicObj) && acrylicObj is Brush acrylicBrush)
-        {
-            dialog.Background = acrylicBrush;
-        }
-        else
-        {
-            dialog.Background = new AcrylicBrush
+            if (FlyoutWindow.TryCreateTaskbarSurfaceBrush(out var tbAcrylic, out var tbBorder, 0.84))
             {
-                TintColor = isDark ? Microsoft.UI.ColorHelper.FromArgb(255, 32, 32, 32) : Microsoft.UI.ColorHelper.FromArgb(255, 243, 243, 243),
-                TintOpacity = 0.75,
-                FallbackColor = isDark ? Microsoft.UI.ColorHelper.FromArgb(255, 32, 32, 32) : Microsoft.UI.ColorHelper.FromArgb(255, 243, 243, 243)
-            };
-        }
-
-        if (Application.Current.Resources.TryGetValue("CardStrokeColorDefaultBrush", out var borderObj) && borderObj is Brush borderBrush)
-        {
-            dialog.BorderBrush = borderBrush;
+                dialog.Background = tbAcrylic!;
+                dialog.BorderBrush = tbBorder!;
+            }
         }
     }
 
     private async void MessageDelete_Click(object sender, RoutedEventArgs e)
     {
         var msg = GetMessageFromSender(sender);
-        if (msg == null) return;
-
-        if (this.XamlRoot == null) return;
+        if (msg == null || this.XamlRoot == null) return;
 
         // WhatsApp Delete Eligibility:
         // "Delete for everyone" is allowed for non-revoked outgoing messages within 60 hours (~2.5 days) that are not sending/failed.
@@ -962,43 +935,54 @@ public sealed partial class ConversationPage : Page
                                     msg.Status != MessageStatus.Failed &&
                                     (DateTimeOffset.UtcNow - msg.Timestamp).TotalHours <= 60.0;
 
-        bool stackButtons = FlyoutWindow.IsHostedInFlyout(this.XamlRoot) || (this.ActualWidth > 0 && this.ActualWidth < 520);
+        RadioButtons? scopeRadioButtons = null;
+        object dialogContent;
+        if (canDeleteForEveryone)
+        {
+            scopeRadioButtons = new RadioButtons
+            {
+                SelectedIndex = 0,
+                Items =
+                {
+                    new RadioButton { Content = "Delete for everyone" },
+                    new RadioButton { Content = "Delete for me" }
+                }
+            };
+            dialogContent = new StackPanel
+            {
+                Spacing = 12,
+                Children =
+                {
+                    new TextBlock
+                    {
+                        Text = "Are you sure you want to delete this message?",
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    scopeRadioButtons
+                }
+            };
+        }
+        else
+        {
+            dialogContent = "Are you sure you want to delete this message from your chat history?";
+        }
 
         var dialog = new ContentDialog
         {
             XamlRoot = this.XamlRoot,
             Title = "Delete message?",
-            Content = canDeleteForEveryone
-                ? "Are you sure you want to delete this message? You can delete it for everyone or just for yourself."
-                : "Are you sure you want to delete this message from your chat history?",
-            PrimaryButtonText = canDeleteForEveryone ? "Delete for everyone" : "Delete for me",
-            SecondaryButtonText = canDeleteForEveryone ? "Delete for me" : string.Empty,
+            Content = dialogContent,
+            PrimaryButtonText = canDeleteForEveryone ? "Delete" : "Delete for me",
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary
         };
-        if (stackButtons &&
-            Application.Current.Resources.TryGetValue("StackedContentDialogStyle", out var stackedObj) &&
-            stackedObj is Style stackedStyle)
-        {
-            dialog.Style = stackedStyle;
-        }
-        ApplyDialogTransparency(dialog);
+        ApplyDialogTheme(dialog);
 
         var result = await dialog.ShowAsync();
-        if (canDeleteForEveryone)
+        if (result == ContentDialogResult.Primary)
         {
-            if (result == ContentDialogResult.Primary)
-            {
-                await ViewModel.DeleteMessageAsync(msg, forEveryone: true);
-            }
-            else if (result == ContentDialogResult.Secondary)
-            {
-                await ViewModel.DeleteMessageAsync(msg, forEveryone: false);
-            }
-        }
-        else if (result == ContentDialogResult.Primary)
-        {
-            await ViewModel.DeleteMessageAsync(msg, forEveryone: false);
+            bool forEveryone = canDeleteForEveryone && scopeRadioButtons?.SelectedIndex == 0;
+            await ViewModel.DeleteMessageAsync(msg, forEveryone: forEveryone);
         }
     }
 
@@ -1011,7 +995,7 @@ public sealed partial class ConversationPage : Page
         {
             XamlRoot = this.XamlRoot
         };
-        ApplyDialogTransparency(dialog);
+        ApplyDialogTheme(dialog);
 
         await dialog.ShowAsync();
     }
@@ -1062,7 +1046,7 @@ public sealed partial class ConversationPage : Page
                 Content = "No conversations or contacts available to forward this message to.",
                 CloseButtonText = "Close"
             };
-            ApplyDialogTransparency(noChatsDialog);
+            ApplyDialogTheme(noChatsDialog);
             await noChatsDialog.ShowAsync();
             return;
         }
@@ -1072,7 +1056,7 @@ public sealed partial class ConversationPage : Page
         {
             XamlRoot = this.XamlRoot
         };
-        ApplyDialogTransparency(dialog);
+        ApplyDialogTheme(dialog);
 
         var result = await dialog.ShowAsync();
         if ((result == ContentDialogResult.Primary || dialog.ConfirmedByDoubleTap) && dialog.SelectedChat is Chat targetChat)

@@ -22,8 +22,8 @@
                 <VisualState x:Name="Normal" />
                 <VisualState x:Name="PointerOver">
                     <VisualState.Setters>
-                        <Setter Target="OutgoingReactionButton.Opacity" Value="1" />
-                        <Setter Target="IncomingReactionButton.Opacity" Value="1" />
+                        <Setter Target="OutgoingReactionPill.Opacity" Value="1" />
+                        <Setter Target="IncomingReactionPill.Opacity" Value="1" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
@@ -38,24 +38,35 @@
             </Grid.ColumnDefinitions>
 
             <!-- Outgoing Reaction Trigger (Left of outgoing bubble) -->
-            <Button Grid.Column="0"
-                    x:Name="OutgoingReactionButton"
+            <Border Grid.Column="0"
+                    x:Name="OutgoingReactionPill"
                     Width="28" Height="28"
-                    Padding="0"
                     CornerRadius="14"
                     VerticalAlignment="Center"
                     Opacity="0"
                     Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
-                    ToolTipService.ToolTip="React"
-                    Visibility="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-                    Click="ReactionButton_Click">
-                <Button.OpacityTransition>
+                    Visibility="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                <Border.OpacityTransition>
                     <ScalarTransition Duration="0:0:0.15" />
-                </Button.OpacityTransition>
-                <FontIcon Glyph="&#xE76E;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </Button>
+                </Border.OpacityTransition>
+                <Button x:Name="OutgoingReactionButton"
+                        Style="{ThemeResource SubtleButtonStyle}"
+                        Width="26" Height="26"
+                        MinWidth="26" MinHeight="26"
+                        Padding="0"
+                        CornerRadius="13"
+                        BorderThickness="0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        ToolTipService.ToolTip="React"
+                        Click="ReactionButton_Click">
+                    <FontIcon Glyph="&#xE76E;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Button>
+            </Border>
 
             <!-- Main Bubble + Reaction Pill Column -->
             <StackPanel Grid.Column="1" MaxWidth="{x:Bind MaxBubbleWidth, Mode=OneWay}" Spacing="2">
@@ -66,24 +77,35 @@
             </StackPanel>
 
             <!-- Incoming Reaction Trigger (Right of incoming bubble) -->
-            <Button Grid.Column="2"
-                    x:Name="IncomingReactionButton"
+            <Border Grid.Column="2"
+                    x:Name="IncomingReactionPill"
                     Width="28" Height="28"
-                    Padding="0"
                     CornerRadius="14"
                     VerticalAlignment="Center"
                     Opacity="0"
                     Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
-                    ToolTipService.ToolTip="React"
-                    Visibility="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}"
-                    Click="ReactionButton_Click">
-                <Button.OpacityTransition>
+                    Visibility="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                <Border.OpacityTransition>
                     <ScalarTransition Duration="0:0:0.15" />
-                </Button.OpacityTransition>
-                <FontIcon Glyph="&#xE76E;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </Button>
+                </Border.OpacityTransition>
+                <Button x:Name="IncomingReactionButton"
+                        Style="{ThemeResource SubtleButtonStyle}"
+                        Width="26" Height="26"
+                        MinWidth="26" MinHeight="26"
+                        Padding="0"
+                        CornerRadius="13"
+                        BorderThickness="0"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        HorizontalContentAlignment="Center"
+                        VerticalContentAlignment="Center"
+                        ToolTipService.ToolTip="React"
+                        Click="ReactionButton_Click">
+                    <FontIcon Glyph="&#xE76E;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </Button>
+            </Border>
         </Grid>
     </Grid>
 </UserControl>
