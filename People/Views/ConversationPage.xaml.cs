@@ -691,7 +691,7 @@ public sealed partial class ConversationPage : Page
             {
                 flyout = GetOrCreateMediaContextMenu();
             }
-            else if (msg.Content?.IsDocument == true)
+            else if (msg.Content?.IsDocument == true || msg.Content?.IsAudio == true)
             {
                 flyout = GetOrCreateDocumentContextMenu();
             }
@@ -1384,75 +1384,6 @@ public sealed partial class ConversationPage : Page
         if (!string.IsNullOrEmpty(result.ImagePath) && File.Exists(result.ImagePath))
         {
             await ViewModel.SendMediaFileAsync(result.ImagePath, result.Caption);
-        }
-    }
-
-    private void MessageBubbleRow_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        SetReactionButtonOpacity(sender as DependencyObject, 1.0);
-    }
-
-    private void MessageBubbleRow_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        SetReactionButtonOpacity(sender as DependencyObject, 0.0);
-    }
-
-    private static bool SetReactionButtonOpacity(DependencyObject? root, double opacity)
-    {
-        if (root == null) return false;
-        int count = VisualTreeHelper.GetChildrenCount(root);
-        for (int i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is Button btn && btn.Name is "OutgoingReactionButton" or "IncomingReactionButton")
-            {
-                if (btn.Visibility == Visibility.Visible)
-                {
-                    btn.Opacity = opacity;
-                    return true;
-                }
-            }
-            else if (SetReactionButtonOpacity(child, opacity))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void EmojiPicker_EmojiSelected(object sender, string emoji)
-    {
-        if (sender is FrameworkElement fe)
-        {
-            DependencyObject? current = fe;
-            Message? targetMsg = fe.DataContext as Message;
-
-            while (current != null)
-            {
-                if (targetMsg == null && current is FrameworkElement parentFe && parentFe.DataContext is Message m)
-                {
-                    targetMsg = m;
-                }
-                if (current is Microsoft.UI.Xaml.Controls.FlyoutPresenter fp && fp.Parent is Microsoft.UI.Xaml.Controls.Primitives.Popup popup)
-                {
-                    popup.IsOpen = false;
-                    break;
-                }
-                current = VisualTreeHelper.GetParent(current);
-            }
-
-            if (targetMsg != null)
-            {
-                _ = ViewModel.ReactToMessageAsync(targetMsg, emoji);
-            }
-        }
-    }
-
-    private void ReactionEmoji_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.Tag is string emoji)
-        {
-            EmojiPicker_EmojiSelected(btn, emoji);
         }
     }
 

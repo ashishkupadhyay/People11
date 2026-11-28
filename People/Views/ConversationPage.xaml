@@ -179,39 +179,12 @@
                                 </Border>
 
                                 <!-- Message Bubble Row Container (Spans full horizontal extent for hover hit-testing) -->
-                                <Grid Grid.Row="1"
-                                      HorizontalAlignment="Stretch"
-                                      Background="Transparent"
-                                      Visibility="{x:Bind IsSystemNotice, Mode=OneTime, Converter={StaticResource InverseBoolToVisibilityConverter}}"
-                                      PointerEntered="MessageBubbleRow_PointerEntered"
-                                      PointerExited="MessageBubbleRow_PointerExited">
-                                    <Grid HorizontalAlignment="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingAlignmentConverter}}"
-                                          ColumnSpacing="6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <!-- Outgoing Reaction Trigger (Left of outgoing bubble) -->
-                                        <Button Grid.Column="0"
-                                                x:Name="OutgoingReactionButton"
-                                                Width="28" Height="28"
-                                                Padding="0"
-                                                CornerRadius="14"
-                                                VerticalAlignment="Center"
-                                                Opacity="0"
-                                                Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
-                                                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                                BorderThickness="1"
-                                                ToolTipService.ToolTip="React"
-                                                Visibility="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                Click="ReactionButton_Click">
-                                            <FontIcon Glyph="&#xE76E;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                        </Button>
-
-                                    <!-- Main Bubble Column -->
-                                    <StackPanel Grid.Column="1" MaxWidth="{x:Bind MaxBubbleWidth, Mode=OneWay}" Spacing="2">
+                                <controls:MessageBubbleRowControl Grid.Row="1"
+                                                                  Visibility="{x:Bind IsSystemNotice, Mode=OneTime, Converter={StaticResource InverseBoolToVisibilityConverter}}"
+                                                                  IsOutgoing="{x:Bind IsOutgoing, Mode=OneTime}"
+                                                                  MaxBubbleWidth="{x:Bind MaxBubbleWidth, Mode=OneWay}"
+                                                                  ReactionRequested="ReactionButton_Click">
+                                    <controls:MessageBubbleRowControl.BubbleContent>
                                         <Grid>
                                             <!-- Incoming protruding tail (top-left) -->
                                             <Path Data="M 2.812,0 H 8 V 11.193 L 1.533,3.568 C 0.5,2.25 1.062,0 2.812,0 Z"
@@ -296,94 +269,14 @@
                                                                     IsHitTestVisible="False"
                                                                     Visibility="{x:Bind Content.ShowDownloadIcon, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
 
-                                                            <!-- Overlay: Download Button (visible when !IsDownloaded && !IsDownloading) -->
-                                                            <Button Click="DownloadMedia_Click"
-                                                                    Width="44" Height="44"
-                                                                    Padding="0"
-                                                                    Background="#99000000"
-                                                                    BorderThickness="0"
-                                                                    CornerRadius="22"
-                                                                    HorizontalAlignment="Center"
-                                                                    VerticalAlignment="Center"
-                                                                    ToolTipService.ToolTip="Download photo"
-                                                                    Visibility="{x:Bind Content.ShowDownloadIcon, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                                <FontIcon Glyph="&#xE896;" FontSize="18" Foreground="White" />
-                                                            </Button>
-
-                                                            <!-- Overlay: Circular ProgressRing with embedded Cancel Button (visible when IsDownloading) -->
-                                                            <Grid Visibility="{x:Bind Content.IsDownloading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                                  HorizontalAlignment="Center"
-                                                                  VerticalAlignment="Center"
-                                                                  Width="44" Height="44">
-                                                                <Border Background="#99000000" CornerRadius="22" Width="44" Height="44" />
-                                                                <ProgressRing IsIndeterminate="{x:Bind Content.IsProgressIndeterminate, Mode=OneWay}"
-                                                                              Value="{x:Bind Content.DownloadProgress, Mode=OneWay}"
-                                                                              Maximum="100"
-                                                                              Width="40" Height="40"
-                                                                              Foreground="{ThemeResource AppAccentBrush}" />
-                                                                <Button Click="CancelDownload_Click"
-                                                                        Width="28" Height="28"
-                                                                        Padding="0"
-                                                                        Background="Transparent"
-                                                                        BorderThickness="0"
-                                                                        CornerRadius="14"
-                                                                        HorizontalAlignment="Center"
-                                                                        VerticalAlignment="Center"
-                                                                        ToolTipService.ToolTip="Cancel download">
-                                                                    <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="White" />
-                                                                </Button>
-                                                            </Grid>
+                                                            <!-- Overlay: Download Button / Downloading ProgressRing + Cancel -->
+                                                            <controls:MediaTransferControl MediaContent="{x:Bind Content, Mode=OneWay}"
+                                                                                           UseDarkBackdrop="True"
+                                                                                           AllowDirectDownloadClick="True"
+                                                                                           DownloadToolTip="Download photo"
+                                                                                           DownloadRequested="DownloadMedia_Click"
+                                                                                           CancelRequested="CancelDownload_Click" />
                                                         </Grid>
-
-                                                        <Border.ContextFlyout>
-                                                            <MenuFlyout>
-                                                                <MenuFlyoutItem Text="Reply" Click="MessageReply_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE97A;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Open" Click="OpenMediaInApp_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE93A;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Open with default app" Click="OpenMediaDefaultApp_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE7AC;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Save as" Click="SaveMediaAs_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74E;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Forward" Click="MessageForward_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xEE35;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Share" Click="MessageShare_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE72D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Copy" Click="MessageCopy_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE8C8;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Delete" Click="MessageDelete_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Info" Click="MessageInfo_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE946;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                            </MenuFlyout>
-                                                        </Border.ContextFlyout>
                                                     </Border>
 
                                                     <!-- Video Bubble -->
@@ -429,43 +322,13 @@
                                                             <FontIcon Glyph="&#xE768;" FontSize="20" Foreground="White" Margin="2,0,0,0" />
                                                         </Border>
 
-                                                        <!-- Overlay: Download Button (visible when !IsDownloaded && !IsDownloading) -->
-                                                        <Button Click="DownloadMedia_Click"
-                                                                Width="44" Height="44"
-                                                                Padding="0"
-                                                                Background="#99000000"
-                                                                BorderThickness="0"
-                                                                CornerRadius="22"
-                                                                HorizontalAlignment="Center"
-                                                                VerticalAlignment="Center"
-                                                                ToolTipService.ToolTip="Download video"
-                                                                Visibility="{x:Bind Content.ShowDownloadIcon, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                            <FontIcon Glyph="&#xE896;" FontSize="18" Foreground="White" />
-                                                        </Button>
-
-                                                        <!-- Overlay: Circular ProgressRing with embedded Cancel Button (visible when IsDownloading) -->
-                                                        <Grid Visibility="{x:Bind Content.IsDownloading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                              HorizontalAlignment="Center"
-                                                              VerticalAlignment="Center"
-                                                              Width="44" Height="44">
-                                                            <Border Background="#99000000" CornerRadius="22" Width="44" Height="44" />
-                                                            <ProgressRing IsIndeterminate="{x:Bind Content.IsProgressIndeterminate, Mode=OneWay}"
-                                                                          Value="{x:Bind Content.DownloadProgress, Mode=OneWay}"
-                                                                          Maximum="100"
-                                                                          Width="40" Height="40"
-                                                                          Foreground="{ThemeResource AppAccentBrush}" />
-                                                            <Button Click="CancelDownload_Click"
-                                                                    Width="28" Height="28"
-                                                                    Padding="0"
-                                                                    Background="Transparent"
-                                                                    BorderThickness="0"
-                                                                    CornerRadius="14"
-                                                                    HorizontalAlignment="Center"
-                                                                    VerticalAlignment="Center"
-                                                                    ToolTipService.ToolTip="Cancel download">
-                                                                <FontIcon Glyph="&#xE711;" FontSize="11" Foreground="White" />
-                                                            </Button>
-                                                        </Grid>
+                                                        <!-- Overlay: Download Button / Downloading ProgressRing + Cancel -->
+                                                        <controls:MediaTransferControl MediaContent="{x:Bind Content, Mode=OneWay}"
+                                                                                       UseDarkBackdrop="True"
+                                                                                       AllowDirectDownloadClick="True"
+                                                                                       DownloadToolTip="Download video"
+                                                                                       DownloadRequested="DownloadMedia_Click"
+                                                                                       CancelRequested="CancelDownload_Click" />
 
                                                         <!-- Duration Badge -->
                                                         <Border Background="#80000000"
@@ -480,56 +343,6 @@
                                                                        FontSize="11"
                                                                        Foreground="White" />
                                                         </Border>
-
-                                                        <Grid.ContextFlyout>
-                                                            <MenuFlyout>
-                                                                <MenuFlyoutItem Text="Reply" Click="MessageReply_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE97A;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Open" Click="OpenMediaInApp_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE93A;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Open with default app" Click="OpenMediaDefaultApp_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE7AC;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Save as" Click="SaveMediaAs_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74E;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Forward" Click="MessageForward_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xEE35;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Share" Click="MessageShare_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE72D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Copy" Click="MessageCopy_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE8C8;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Delete" Click="MessageDelete_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Info" Click="MessageInfo_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE946;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                            </MenuFlyout>
-                                                        </Grid.ContextFlyout>
                                                     </Grid>
 
                                                     <!-- Document Card -->
@@ -573,46 +386,13 @@
                                                                 </StackPanel>
 
                                                                 <!-- Action Area: Download Icon OR Progress Ring with Cancel OR Open Ready Icon -->
-                                                                <Grid Grid.Column="2" VerticalAlignment="Center" Width="36" Height="36">
-                                                                    <!-- Download Icon -->
-                                                                    <FontIcon Glyph="&#xE896;"
-                                                                              FontSize="16"
-                                                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                                              HorizontalAlignment="Center"
-                                                                              VerticalAlignment="Center"
-                                                                              Visibility="{x:Bind Content.ShowDownloadIcon, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-
-                                                                    <!-- Progress Ring with Cancel Button in center -->
-                                                                    <Grid Visibility="{x:Bind Content.IsDownloading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                                          HorizontalAlignment="Center"
-                                                                          VerticalAlignment="Center"
-                                                                          Width="36" Height="36">
-                                                                        <ProgressRing IsIndeterminate="{x:Bind Content.IsProgressIndeterminate, Mode=OneWay}"
-                                                                                      Value="{x:Bind Content.DownloadProgress, Mode=OneWay}"
-                                                                                      Maximum="100"
-                                                                                      Width="34" Height="34"
-                                                                                      Foreground="{ThemeResource AppAccentBrush}" />
-                                                                        <Button Click="CancelDownload_Click"
-                                                                                Width="24" Height="24"
-                                                                                Padding="0"
-                                                                                Background="Transparent"
-                                                                                BorderThickness="0"
-                                                                                CornerRadius="12"
-                                                                                HorizontalAlignment="Center"
-                                                                                VerticalAlignment="Center"
-                                                                                ToolTipService.ToolTip="Cancel download">
-                                                                            <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                                        </Button>
-                                                                    </Grid>
-
-                                                                    <!-- Open Ready Icon -->
-                                                                    <FontIcon Glyph="&#xE8E5;"
-                                                                              FontSize="16"
-                                                                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                                              HorizontalAlignment="Center"
-                                                                              VerticalAlignment="Center"
-                                                                              Visibility="{x:Bind Content.IsDownloaded, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                                                </Grid>
+                                                                <controls:MediaTransferControl Grid.Column="2"
+                                                                                               VerticalAlignment="Center"
+                                                                                               MediaContent="{x:Bind Content, Mode=OneWay}"
+                                                                                               UseDarkBackdrop="False"
+                                                                                               AllowDirectDownloadClick="False"
+                                                                                               ReadyGlyph="&#xE8E5;"
+                                                                                               CancelRequested="CancelDownload_Click" />
                                                             </Grid>
 
                                                             <!-- Downloaded Action Buttons: Side-by-side Open & Save as -->
@@ -645,51 +425,6 @@
                                                                 </Button>
                                                             </Grid>
                                                         </StackPanel>
-
-                                                        <Border.ContextFlyout>
-                                                            <MenuFlyout>
-                                                                <MenuFlyoutItem Text="Reply" Click="MessageReply_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE97A;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Open with default app" Click="OpenDocumentDefaultApp_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE7AC;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Save as" Click="SaveMediaAs_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74E;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Forward" Click="MessageForward_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xEE35;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Share" Click="MessageShare_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE72D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Copy" Click="MessageCopy_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE8C8;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Delete" Click="MessageDelete_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Info" Click="MessageInfo_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE946;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                            </MenuFlyout>
-                                                        </Border.ContextFlyout>
                                                     </Border>
 
                                                     <!-- Audio Bubble -->
@@ -751,98 +486,17 @@
                                                             </StackPanel>
 
                                                             <!-- Right: Play / Pause / Download Action Button -->
-                                                            <Grid Grid.Column="2" VerticalAlignment="Center">
-                                                                <!-- Undownloaded: Download Button -->
-                                                                <Button Click="DownloadMedia_Click"
-                                                                        Width="36" Height="36"
-                                                                        Padding="0"
-                                                                        Background="Transparent"
-                                                                        BorderThickness="0"
-                                                                        CornerRadius="18"
-                                                                        ToolTipService.ToolTip="Download audio"
-                                                                        Visibility="{x:Bind Content.ShowDownloadIcon, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                                    <FontIcon Glyph="&#xE896;" FontSize="18" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                                </Button>
-
-                                                                <!-- Downloading: Progress Ring + Cancel -->
-                                                                <Grid Visibility="{x:Bind Content.IsDownloading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                                      Width="36" Height="36">
-                                                                    <ProgressRing IsIndeterminate="{x:Bind Content.IsProgressIndeterminate, Mode=OneWay}"
-                                                                                  Value="{x:Bind Content.DownloadProgress, Mode=OneWay}"
-                                                                                  Maximum="100"
-                                                                                  Width="34" Height="34"
-                                                                                  Foreground="{ThemeResource AppAccentBrush}" />
-                                                                    <Button Click="CancelDownload_Click"
-                                                                            Width="22" Height="22"
-                                                                            Padding="0"
-                                                                            Background="Transparent"
-                                                                            BorderThickness="0"
-                                                                            CornerRadius="11"
-                                                                            HorizontalAlignment="Center"
-                                                                            VerticalAlignment="Center"
-                                                                            ToolTipService.ToolTip="Cancel download">
-                                                                        <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                                                    </Button>
-                                                                </Grid>
-
-                                                                <!-- Downloaded: Play / Pause Button -->
-                                                                <Button Click="PlayAudio_Click"
-                                                                        Width="36" Height="36"
-                                                                        Padding="0"
-                                                                        Background="Transparent"
-                                                                        BorderThickness="0"
-                                                                        CornerRadius="18"
-                                                                        ToolTipService.ToolTip="Play / Pause"
-                                                                        Visibility="{x:Bind Content.IsDownloaded, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                                    <FontIcon Glyph="{x:Bind Content.IsPlaying, Mode=OneWay, Converter={StaticResource BoolToPlayPauseGlyphConverter}}" FontSize="18" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                                                                </Button>
-                                                            </Grid>
+                                                            <controls:MediaTransferControl Grid.Column="2"
+                                                                                           VerticalAlignment="Center"
+                                                                                           MediaContent="{x:Bind Content, Mode=OneWay}"
+                                                                                           UseDarkBackdrop="False"
+                                                                                           AllowDirectDownloadClick="True"
+                                                                                           IsAudioMode="True"
+                                                                                           DownloadToolTip="Download audio"
+                                                                                           DownloadRequested="DownloadMedia_Click"
+                                                                                           CancelRequested="CancelDownload_Click"
+                                                                                           PlayPauseRequested="PlayAudio_Click" />
                                                         </Grid>
-
-                                                        <Border.ContextFlyout>
-                                                            <MenuFlyout>
-                                                                <MenuFlyoutItem Text="Reply" Click="MessageReply_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE97A;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Open with default app" Click="OpenDocumentDefaultApp_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE7AC;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Save as" Click="SaveMediaAs_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74E;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Forward" Click="MessageForward_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xEE35;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Share" Click="MessageShare_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE72D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Copy" Click="MessageCopy_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE8C8;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Delete" Click="MessageDelete_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Info" Click="MessageInfo_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE946;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                            </MenuFlyout>
-                                                        </Border.ContextFlyout>
                                                     </Border>
 
                                                     <!-- Revoked Message Placeholder (WhatsApp deleted message) -->
@@ -864,38 +518,9 @@
                                                                    TextWrapping="Wrap"
                                                                    MaxWidth="{x:Bind CaptionMaxWidth, Mode=OneWay}"
                                                                    IsTextSelectionEnabled="True"
+                                                                   ContextFlyout="{x:Null}"
                                                                    Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingTextColorConverter}}"
-                                                                   Margin="0,2,0,0">
-                                                        <RichTextBlock.ContextFlyout>
-                                                            <MenuFlyout>
-                                                                <MenuFlyoutItem Text="Reply" Click="MessageReply_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE97A;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Forward" Click="MessageForward_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xEE35;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Copy" Click="MessageCopy_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE8C8;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Delete" Click="MessageDelete_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE74D;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                                <MenuFlyoutItem Text="Info" Click="MessageInfo_Click">
-                                                                    <MenuFlyoutItem.Icon>
-                                                                        <FontIcon Glyph="&#xE946;" />
-                                                                    </MenuFlyoutItem.Icon>
-                                                                </MenuFlyoutItem>
-                                                            </MenuFlyout>
-                                                        </RichTextBlock.ContextFlyout>
-                                                    </RichTextBlock>
+                                                                   Margin="0,2,0,0" />
 
                                                     <!-- Timestamp and status icons -->
                                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4" Margin="0,2,0,-2">
@@ -933,32 +558,15 @@
                                                 </StackPanel>
                                             </Border>
                                         </Grid>
-
+                                    </controls:MessageBubbleRowControl.BubbleContent>
+                                    <controls:MessageBubbleRowControl.ReactionPillContent>
                                         <!-- Single Unified Reaction Pill with Bouncy Pop-In/Pop-Out/Pulse Animation -->
                                         <controls:ReactionPillControl Message="{x:Bind Mode=OneWay}"
                                                                       Click="ReactionPill_Click"
                                                                       HorizontalAlignment="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingAlignmentConverter}}"
                                                                       Margin="4,-4,4,0" />
-                                    </StackPanel>
-
-                                    <!-- Incoming Reaction Trigger (Right of incoming bubble) -->
-                                    <Button Grid.Column="2"
-                                            x:Name="IncomingReactionButton"
-                                            Width="28" Height="28"
-                                            Padding="0"
-                                            CornerRadius="14"
-                                            VerticalAlignment="Center"
-                                            Opacity="0"
-                                            Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
-                                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                                            BorderThickness="1"
-                                            ToolTipService.ToolTip="React"
-                                            Visibility="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource InverseBoolToVisibilityConverter}}"
-                                            Click="ReactionButton_Click">
-                                        <FontIcon Glyph="&#xE76E;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                                    </Button>
-                                </Grid>
-                            </Grid>
+                                    </controls:MessageBubbleRowControl.ReactionPillContent>
+                                </controls:MessageBubbleRowControl>
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>
@@ -1249,12 +857,23 @@
                 <Grid.RenderTransform>
                     <ScaleTransform x:Name="LightboxContentScale" ScaleX="1.0" ScaleY="1.0" />
                 </Grid.RenderTransform>
-                <!-- Photo Viewer -->
-                <Image Source="{x:Bind ViewModel.ActiveMediaImageSource, Mode=OneWay, Converter={StaticResource StringToImageSourceConverter}}"
-                       Stretch="Uniform"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       Visibility="{x:Bind ViewModel.IsActiveMediaImage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <!-- Photo Viewer with built-in pinch and Ctrl+scroll zoom -->
+                <ScrollViewer x:Name="LightboxImageScrollViewer"
+                              ZoomMode="Enabled"
+                              MinZoomFactor="1.0"
+                              MaxZoomFactor="4.0"
+                              HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollMode="Auto"
+                              VerticalScrollMode="Auto"
+                              Visibility="{x:Bind ViewModel.IsActiveMediaImage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <Image Source="{x:Bind ViewModel.ActiveMediaImageSource, Mode=OneWay, Converter={StaticResource StringToImageSourceConverter}}"
+                           MaxWidth="{Binding ViewportWidth, ElementName=LightboxImageScrollViewer}"
+                           MaxHeight="{Binding ViewportHeight, ElementName=LightboxImageScrollViewer}"
+                           Stretch="Uniform"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+                </ScrollViewer>
 
                 <!-- Video Player -->
                 <MediaPlayerElement x:Name="MediaViewerPlayer"

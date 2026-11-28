@@ -14,14 +14,6 @@ public sealed partial class MainShellPage : Page
     public MainWindowViewModel ViewModel { get; }
     public bool HasNavigatedContent => ContentFrame?.Content != null;
 
-    private Microsoft.UI.Xaml.Media.Imaging.SvgImageSource? _whatsAppDarkSource;
-    private Microsoft.UI.Xaml.Media.Imaging.SvgImageSource? _whatsAppLightSource;
-    private Microsoft.UI.Xaml.Media.Imaging.SvgImageSource? _telegramDarkSource;
-    private Microsoft.UI.Xaml.Media.Imaging.SvgImageSource? _telegramLightSource;
-    private Microsoft.UI.Xaml.Media.Imaging.SvgImageSource? _signalDarkSource;
-    private Microsoft.UI.Xaml.Media.Imaging.SvgImageSource? _signalLightSource;
-    private Microsoft.UI.Xaml.Media.Imaging.SvgImageSource? _discordDarkSource;
-    private Microsoft.UI.Xaml.Media.Imaging.SvgImageSource? _discordLightSource;
 
     public MainShellPage()
     {
@@ -55,7 +47,6 @@ public sealed partial class MainShellPage : Page
         NavView.SizeChanged += NavView_SizeChanged;
 
         this.Loaded += MainShellPage_Loaded;
-        this.ActualThemeChanged += (s, e) => UpdateSidebarIcons(ActualTheme);
     }
 
     private void MainShellPage_Loaded(object sender, RoutedEventArgs e)
@@ -64,8 +55,6 @@ public sealed partial class MainShellPage : Page
         {
             mw.SetTitleBar(AppTitleBar);
         }
-
-        UpdateSidebarIcons(ActualTheme);
 
         if (ContentFrame.Content == null)
         {
@@ -208,53 +197,4 @@ public sealed partial class MainShellPage : Page
         }
     }
 
-    private static bool IsDarkTheme(ElementTheme theme)
-    {
-        if (theme == ElementTheme.Dark) return true;
-        if (theme == ElementTheme.Light) return false;
-        try
-        {
-            var uiSettings = new Windows.UI.ViewManagement.UISettings();
-            var bg = uiSettings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
-            return bg.R < 128;
-        }
-        catch
-        {
-            return Application.Current.RequestedTheme == ApplicationTheme.Dark;
-        }
-    }
-
-    private void UpdateSidebarIcons(ElementTheme theme)
-    {
-        bool isDark = IsDarkTheme(theme);
-
-        if (isDark)
-        {
-            _whatsAppDarkSource ??= new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Assets/Icons/Platform_Icons/WhatsApp-Logo-White.svg"));
-            if (NavWhatsAppIcon != null) NavWhatsAppIcon.Source = _whatsAppDarkSource;
-
-            _telegramDarkSource ??= new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Assets/Icons/Platform_Icons/Telegram-Logo-White.svg"));
-            if (NavTelegramIcon != null) NavTelegramIcon.Source = _telegramDarkSource;
-
-            _signalDarkSource ??= new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Assets/Icons/Platform_Icons/Signal-Logo-White.svg"));
-            if (NavSignalIcon != null) NavSignalIcon.Source = _signalDarkSource;
-
-            _discordDarkSource ??= new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Assets/Icons/Platform_Icons/Discord-Logo-White.svg"));
-            if (NavDiscordIcon != null) NavDiscordIcon.Source = _discordDarkSource;
-        }
-        else
-        {
-            _whatsAppLightSource ??= new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Assets/Icons/Platform_Icons/WhatsApp-Logo-Black.svg"));
-            if (NavWhatsAppIcon != null) NavWhatsAppIcon.Source = _whatsAppLightSource;
-
-            _telegramLightSource ??= new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Assets/Icons/Platform_Icons/Telegram-Logo-Black.svg"));
-            if (NavTelegramIcon != null) NavTelegramIcon.Source = _telegramLightSource;
-
-            _signalLightSource ??= new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Assets/Icons/Platform_Icons/Signal-Logo-Black.svg"));
-            if (NavSignalIcon != null) NavSignalIcon.Source = _signalLightSource;
-
-            _discordLightSource ??= new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///Assets/Icons/Platform_Icons/Discord-Logo-Black.svg"));
-            if (NavDiscordIcon != null) NavDiscordIcon.Source = _discordLightSource;
-        }
-    }
 }
