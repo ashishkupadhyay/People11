@@ -6,6 +6,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:converters="using:People.Converters"
     xmlns:models="using:People.Core.Models"
+    xmlns:local="using:People.Views.Dialogs"
     mc:Ignorable="d"
     Title="Forward message"
     PrimaryButtonText="Forward"
@@ -13,6 +14,7 @@
     DefaultButton="Primary">
 
     <ContentDialog.Resources>
+        <Style TargetType="local:ForwardMessageDialog" BasedOn="{StaticResource DefaultContentDialogStyle}" />
         <converters:StringToImageSourceConverter x:Key="StringToImageSourceConverter" />
         <converters:PersonPictureDisplayNameConverter x:Key="PersonPictureDisplayNameConverter" />
     </ContentDialog.Resources>

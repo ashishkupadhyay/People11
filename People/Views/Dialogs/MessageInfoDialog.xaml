@@ -10,6 +10,10 @@
     CloseButtonText="Close"
     DefaultButton="Close">
 
+    <ContentDialog.Resources>
+        <Style TargetType="local:MessageInfoDialog" BasedOn="{StaticResource DefaultContentDialogStyle}" />
+    </ContentDialog.Resources>
+
     <ItemsControl ItemsSource="{x:Bind Rows}" MinWidth="272">
         <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
