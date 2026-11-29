@@ -1,8 +1,11 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using People.Core.Interfaces;
 using System.Collections.ObjectModel;
+using System.Threading;
 
 namespace People.ViewModels;
 
@@ -10,6 +13,9 @@ public partial class SettingsViewModel : ViewModelBase
 {
     private readonly ISettingsService _settingsService;
     private readonly IThemeService _themeService;
+    private readonly IStartupService? _startupService;
+    private readonly SemaphoreSlim _startupLock = new(1, 1);
+    private bool _isUpdatingStartup;
 
     [ObservableProperty]
     public partial string SelectedTheme { get; set; } = "Default";
@@ -72,6 +78,7 @@ public partial class SettingsViewModel : ViewModelBase
     public partial string SignalBubbleColorOption { get; set; } = "Accent";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartMinimized))]
     public partial bool IsFlyoutEnabled { get; set; } = true;
 
     [ObservableProperty]
@@ -79,6 +86,58 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool NotificationsEnabled { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanStartMinimized))]
+    public partial bool RunAtStartup { get; set; } = false;
+
+    [ObservableProperty]
+    public partial bool StartMinimizedOnStartup { get; set; } = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleStartup))]
+    public partial bool IsStartupBusy { get; set; } = false;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanToggleStartup))]
+    [NotifyPropertyChangedFor(nameof(HasStartupNotice))]
+    [NotifyPropertyChangedFor(nameof(StartupNoticeSeverity))]
+    [NotifyPropertyChangedFor(nameof(StartupNoticeTitle))]
+    [NotifyPropertyChangedFor(nameof(StartupNoticeMessage))]
+    [NotifyPropertyChangedFor(nameof(OpenStartupSettingsVisibility))]
+    public partial StartupState StartupStatus { get; set; } = StartupState.Disabled;
+
+    public bool CanToggleStartup => !IsStartupBusy && StartupStatus is StartupState.Enabled or StartupState.Disabled;
+    public bool CanStartMinimized => RunAtStartup && IsFlyoutEnabled;
+    public bool HasStartupNotice => StartupStatus is StartupState.DisabledByUser or StartupState.DisabledByPolicy or StartupState.EnabledByPolicy or StartupState.Unavailable;
+
+    public InfoBarSeverity StartupNoticeSeverity => StartupStatus switch
+    {
+        StartupState.DisabledByUser or StartupState.Unavailable => InfoBarSeverity.Warning,
+        _ => InfoBarSeverity.Informational
+    };
+
+    public string StartupNoticeTitle => StartupStatus switch
+    {
+        StartupState.DisabledByUser => "Turned off in Windows",
+        StartupState.DisabledByPolicy => "Disabled by your organization",
+        StartupState.EnabledByPolicy => "Managed by your organization",
+        StartupState.Unavailable => "Startup setting unavailable",
+        _ => string.Empty
+    };
+
+    public string StartupNoticeMessage => StartupStatus switch
+    {
+        StartupState.DisabledByUser => "Startup was turned off in Windows Settings or Task Manager. Re-enable it in Windows Startup apps.",
+        StartupState.DisabledByPolicy => "Your administrator or group policy prevents this app from opening when you sign in.",
+        StartupState.EnabledByPolicy => "Your administrator or group policy requires this app to open when you sign in.",
+        StartupState.Unavailable => "Running at startup is only available when People is installed as a packaged Windows app.",
+        _ => string.Empty
+    };
+
+    public Visibility OpenStartupSettingsVisibility => StartupStatus == StartupState.DisabledByUser
+        ? Visibility.Visible
+        : Visibility.Collapsed;
     public int SelectedThemeIndex
     {
         get => SelectedTheme switch { "Light" => 0, "Dark" => 1, _ => 2 };
@@ -147,6 +206,15 @@ public partial class SettingsViewModel : ViewModelBase
     {
         var notificationService = App.Current.Services.GetRequiredService<INotificationService>();
         notificationService.ShowToast("New Message", "Notifications are active in People!");
+    }
+
+    [RelayCommand]
+    private async Task OpenSystemStartupSettingsAsync()
+    {
+        if (_startupService != null)
+        {
+            await _startupService.OpenSystemStartupSettingsAsync();
+        }
     }
 
     [RelayCommand]
@@ -236,10 +304,11 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(NotSignedInVisibility));
     }
 
-    public SettingsViewModel(ISettingsService settingsService, IThemeService themeService)
+    public SettingsViewModel(ISettingsService settingsService, IThemeService themeService, IStartupService? startupService = null)
     {
         _settingsService = settingsService;
         _themeService = themeService;
+        _startupService = startupService ?? App.Current.Services.GetService<IStartupService>();
 
         _settingsService.SettingChanged += OnSettingChanged;
         
@@ -278,6 +347,7 @@ public partial class SettingsViewModel : ViewModelBase
         IsFlyoutEnabled = _settingsService.GetValue<bool>("FlyoutEnabled", true);
         ShowUnreadBadge = _settingsService.GetValue<bool>("ShowUnreadBadge", true);
         NotificationsEnabled = _settingsService.GetValue<bool>("NotificationsEnabled", true);
+        StartMinimizedOnStartup = _settingsService.GetValue<bool>("StartMinimizedOnStartup", true);
         WhatsAppBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_WhatsApp", true) ? "Brand" : "Accent";
         TelegramBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_Telegram", false) ? "Brand" : "Accent";
         DiscordBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_Discord", false) ? "Brand" : "Accent";
@@ -285,8 +355,65 @@ public partial class SettingsViewModel : ViewModelBase
         SmsBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_SMS", false) ? "Brand" : "Accent";
         
         RefreshWhatsAppAuthStatus();
+        _ = RefreshStartupStateAsync();
 
         _isInitializing = false;
+    }
+
+    public async Task RefreshStartupStateAsync()
+    {
+        if (_startupService == null)
+        {
+            ApplyStartupState(StartupState.Unavailable);
+            return;
+        }
+
+        var state = await _startupService.GetStateAsync();
+        var dq = App.Current.MainWindow?.DispatcherQueue;
+        if (dq != null && !dq.HasThreadAccess)
+        {
+            dq.TryEnqueue(() => ApplyStartupState(state));
+        }
+        else
+        {
+            ApplyStartupState(state);
+        }
+    }
+
+    private void ApplyStartupState(StartupState state)
+    {
+        _isUpdatingStartup = true;
+        try
+        {
+            StartupStatus = state;
+            RunAtStartup = state is StartupState.Enabled or StartupState.EnabledByPolicy;
+        }
+        finally
+        {
+            _isUpdatingStartup = false;
+        }
+    }
+
+    private async Task ApplyStartupPreferenceAsync(bool enable)
+    {
+        if (_startupService == null)
+        {
+            ApplyStartupState(StartupState.Unavailable);
+            return;
+        }
+
+        await _startupLock.WaitAsync();
+        try
+        {
+            IsStartupBusy = true;
+            var newState = await _startupService.SetEnabledAsync(enable);
+            ApplyStartupState(newState);
+        }
+        finally
+        {
+            IsStartupBusy = false;
+            _startupLock.Release();
+        }
     }
 
     partial void OnSelectedThemeChanged(string value) { if (!_isInitializing) { _themeService.SetTheme(value); _settingsService.SetValue("AppTheme", value); } OnPropertyChanged(nameof(SelectedThemeIndex)); OnPropertyChanged(nameof(SelectedThemeDisplay)); }
@@ -314,6 +441,16 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnShowUnreadBadgeChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("ShowUnreadBadge", value); }
 
     partial void OnNotificationsEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("NotificationsEnabled", value); }
+
+    partial void OnRunAtStartupChanged(bool value)
+    {
+        if (!_isInitializing && !_isUpdatingStartup)
+        {
+            _ = ApplyStartupPreferenceAsync(value);
+        }
+    }
+
+    partial void OnStartMinimizedOnStartupChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("StartMinimizedOnStartup", value); }
 
     partial void OnWhatsAppBubbleColorOptionChanged(string value) { if (!_isInitializing) _settingsService.SetValue("BrandColor_WhatsApp", value == "Brand"); }
 

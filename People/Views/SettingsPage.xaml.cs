@@ -18,6 +18,7 @@ public sealed partial class SettingsPage : Page
     {
         base.OnNavigatedTo(e);
         ViewModel.RefreshWhatsAppAuthStatus();
+        _ = ViewModel.RefreshStartupStateAsync();
     }
 
     private void ReplayOnboarding_Click(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)

@@ -239,6 +239,44 @@
                 </ui:SettingsExpander>
             </StackPanel>
 
+            <!-- System -->
+            <StackPanel Spacing="2">
+                <TextBlock Text="System" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
+
+                <ui:SettingsExpander Header="Run at startup" Description="Automatically open when you sign in to Windows">
+                    <ui:SettingsExpander.HeaderIcon>
+                        <FontIcon Glyph="&#xE9D9;" />
+                    </ui:SettingsExpander.HeaderIcon>
+                    <ToggleSwitch IsOn="{x:Bind ViewModel.RunAtStartup, Mode=TwoWay}"
+                                  IsEnabled="{x:Bind ViewModel.CanToggleStartup, Mode=OneWay}"
+                                  AutomationProperties.Name="Run at startup"
+                                  AutomationProperties.AutomationId="RunAtStartupToggle" />
+
+                    <ui:SettingsExpander.Items>
+                        <ui:SettingsCard Header="Start minimized in system tray" Description="Open quietly in the notification area at sign-in">
+                            <ToggleSwitch IsOn="{x:Bind ViewModel.StartMinimizedOnStartup, Mode=TwoWay}"
+                                          IsEnabled="{x:Bind ViewModel.CanStartMinimized, Mode=OneWay}"
+                                          AutomationProperties.Name="Start minimized in system tray"
+                                          AutomationProperties.AutomationId="StartMinimizedToggle" />
+                        </ui:SettingsCard>
+                    </ui:SettingsExpander.Items>
+                </ui:SettingsExpander>
+
+                <InfoBar IsOpen="{x:Bind ViewModel.HasStartupNotice, Mode=OneWay}"
+                         Severity="{x:Bind ViewModel.StartupNoticeSeverity, Mode=OneWay}"
+                         Title="{x:Bind ViewModel.StartupNoticeTitle, Mode=OneWay}"
+                         Message="{x:Bind ViewModel.StartupNoticeMessage, Mode=OneWay}"
+                         IsClosable="False"
+                         Margin="0,4,0,0">
+                    <InfoBar.ActionButton>
+                        <Button Content="Open Startup settings"
+                                Command="{x:Bind ViewModel.OpenSystemStartupSettingsCommand}"
+                                Visibility="{x:Bind ViewModel.OpenStartupSettingsVisibility, Mode=OneWay}"
+                                AutomationProperties.AutomationId="OpenWindowsStartupSettingsBtn" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+            </StackPanel>
+
             <!-- Taskbar & Notifications -->
             <StackPanel Spacing="2">
                 <TextBlock x:Uid="TaskbarHeader" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />

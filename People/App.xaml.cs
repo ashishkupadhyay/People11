@@ -65,6 +65,7 @@ public partial class App : Application
         services.AddSingleton<ThemeService>(sp => (ThemeService)sp.GetRequiredService<IThemeService>());
         services.AddSingleton<INotificationService, NotificationService>();
         services.AddSingleton<ITrayIconService, TrayIconService>();
+        services.AddSingleton<IStartupService, StartupService>();
         
         var dispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         if (dispatcherQueue != null)
@@ -96,13 +97,31 @@ public partial class App : Application
             MainWindow = Services.GetRequiredService<MainWindow>();
 
             var settingsService = Services.GetRequiredService<ISettingsService>();
-            if (settingsService.GetValue<bool>("HasCompletedOnboarding", false) && People.MainWindow.HasActiveOrSignedInPlatform(Services))
+            bool hasSession = settingsService.GetValue<bool>("HasCompletedOnboarding", false)
+                && People.MainWindow.HasActiveOrSignedInPlatform(Services);
+            if (hasSession)
             {
                 var navService = Services.GetRequiredService<INavigationService>();
                 navService.NavigateTo("Chats", "WhatsApp");
             }
 
-            MainWindow.Activate();
+            bool isStartupLaunch = false;
+            try
+            {
+                isStartupLaunch = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs().Kind
+                    == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.StartupTask;
+            }
+            catch { }
+
+            bool startMinimized = isStartupLaunch
+                && hasSession
+                && settingsService.GetValue<bool>("FlyoutEnabled", true)
+                && settingsService.GetValue<bool>("StartMinimizedOnStartup", true);
+
+            if (!startMinimized)
+            {
+                MainWindow.Activate();
+            }
 
             _ = System.Threading.Tasks.Task.Run(async () =>
             {
@@ -145,7 +164,11 @@ public partial class App : Application
 
     public void BringToForeground()
     {
-        if (MainWindow != null)
+        if (MainWindow is MainWindow mw)
+        {
+            mw.DispatcherQueue?.TryEnqueue(() => mw.BringToFront());
+        }
+        else if (MainWindow != null)
         {
             MainWindow.DispatcherQueue?.TryEnqueue(() =>
             {

@@ -8,7 +8,8 @@
   xmlns:systemai="http://schemas.microsoft.com/appx/manifest/systemai/windows10"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  IgnorableNamespaces="uap rescap systemai com desktop">
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  IgnorableNamespaces="uap rescap systemai com desktop uap5">
 
   <Identity
     Name="AshishKUpadhyay.People"
@@ -61,6 +62,9 @@
             </com:ExeServer>
           </com:ComServer>
         </com:Extension>
+        <uap5:Extension Category="windows.startupTask">
+          <uap5:StartupTask TaskId="PeopleStartupTask" Enabled="false" DisplayName="People" />
+        </uap5:Extension>
       </Extensions>
     </Application>
   </Applications>
