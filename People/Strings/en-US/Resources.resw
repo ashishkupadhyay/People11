@@ -41,58 +41,60 @@
   </resheader>
   <data name="SettingsTitle.Text" xml:space="preserve"><value>Settings</value></data>
   <data name="AppearanceHeader.Text" xml:space="preserve"><value>Appearance</value></data>
-  <data name="ThemeAndBackdropExpander.Header" xml:space="preserve"><value>Theme &amp; Backdrop</value></data>
-  <data name="ThemeAndBackdropExpander.Description" xml:space="preserve"><value>Change the visual appearance of the app</value></data>
-  <data name="AppThemeCard.Header" xml:space="preserve"><value>App Theme</value></data>
-  <data name="AppThemeCard.Description" xml:space="preserve"><value>Choose between Light, Dark, or System default</value></data>
-  <data name="WindowBackdropCard.Header" xml:space="preserve"><value>Window Backdrop</value></data>
-  <data name="WindowBackdropCard.Description" xml:space="preserve"><value>Choose the window material (e.g. Mica or Acrylic)</value></data>
+  <data name="ThemeAndBackdropExpander.Header" xml:space="preserve"><value>Theme &amp; backdrop</value></data>
+  <data name="ThemeAndBackdropExpander.Description" xml:space="preserve"><value>Adjust the visual appearance of People</value></data>
+  <data name="AppThemeCard.Header" xml:space="preserve"><value>App theme</value></data>
+  <data name="AppThemeCard.Description" xml:space="preserve"><value>Select the app color theme</value></data>
+  <data name="WindowBackdropCard.Header" xml:space="preserve"><value>Window backdrop</value></data>
+  <data name="WindowBackdropCard.Description" xml:space="preserve"><value>Select the background material for the main window</value></data>
   
   <data name="PlatformsHeader.Text" xml:space="preserve"><value>Platforms</value></data>
   <data name="WhatsAppExpander.Header" xml:space="preserve"><value>WhatsApp</value></data>
-  <data name="WhatsAppExpander.Description" xml:space="preserve"><value>Configure WhatsApp integration</value></data>
+  <data name="WhatsAppExpander.Description" xml:space="preserve"><value>Manage your WhatsApp account and chat preferences</value></data>
   <data name="EnableWhatsAppCard.Header" xml:space="preserve"><value>Enable WhatsApp</value></data>
   <data name="ReauthBtn.Content" xml:space="preserve"><value>Re-authenticate</value></data>
-  <data name="WhatsAppColorCard.Header" xml:space="preserve"><value>App Color</value></data>
-  <data name="WhatsAppColorCard.Description" xml:space="preserve"><value>Choose the accent color for WhatsApp</value></data>
+  <data name="WhatsAppColorCard.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="WhatsAppColorCard.Description" xml:space="preserve"><value>Use the WhatsApp color palette or your Windows accent color</value></data>
 
   <data name="SmsExpander.Header" xml:space="preserve"><value>SMS via Android Companion</value></data>
-  <data name="SmsExpander.Description" xml:space="preserve"><value>Coming Soon (v2.0)</value></data>
-  <data name="SmsColorCard.Header" xml:space="preserve"><value>App Color</value></data>
-  <data name="SmsColorCard.Description" xml:space="preserve"><value>Choose the accent color for SMS</value></data>
+  <data name="SmsExpander.Description" xml:space="preserve"><value>Send and receive SMS messages from your phone</value></data>
+  <data name="SmsColorCard.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="SmsColorCard.Description" xml:space="preserve"><value>Use the SMS color palette or your Windows accent color</value></data>
   
   <data name="TelegramExpander.Header" xml:space="preserve"><value>Telegram</value></data>
-  <data name="TelegramExpander.Description" xml:space="preserve"><value>Coming Soon</value></data>
-  <data name="TelegramColorCard.Header" xml:space="preserve"><value>App Color</value></data>
-  <data name="TelegramColorCard.Description" xml:space="preserve"><value>Choose the accent color for Telegram</value></data>
+  <data name="TelegramExpander.Description" xml:space="preserve"><value>Manage your Telegram account and chat preferences</value></data>
+  <data name="TelegramColorCard.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="TelegramColorCard.Description" xml:space="preserve"><value>Use the Telegram color palette or your Windows accent color</value></data>
   
   <data name="DiscordExpander.Header" xml:space="preserve"><value>Discord</value></data>
-  <data name="DiscordExpander.Description" xml:space="preserve"><value>Coming Soon</value></data>
-  <data name="DiscordColorCard.Header" xml:space="preserve"><value>App Color</value></data>
-  <data name="DiscordColorCard.Description" xml:space="preserve"><value>Choose the accent color for Discord</value></data>
+  <data name="DiscordExpander.Description" xml:space="preserve"><value>Manage your Discord account and chat preferences</value></data>
+  <data name="DiscordColorCard.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="DiscordColorCard.Description" xml:space="preserve"><value>Use the Discord color palette or your Windows accent color</value></data>
 
   <data name="SignalExpander.Header" xml:space="preserve"><value>Signal</value></data>
-  <data name="SignalExpander.Description" xml:space="preserve"><value>Coming Soon</value></data>
-  <data name="SignalColorCard.Header" xml:space="preserve"><value>App Color</value></data>
-  <data name="SignalColorCard.Description" xml:space="preserve"><value>Choose the accent color for Signal</value></data>
+  <data name="SignalExpander.Description" xml:space="preserve"><value>Manage your Signal account and chat preferences</value></data>
+  <data name="SignalColorCard.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="SignalColorCard.Description" xml:space="preserve"><value>Use the Signal color palette or your Windows accent color</value></data>
 
-    <data name="ComingSoonBadgeSms.Text" xml:space="preserve"><value>Coming Soon</value></data>
-  <data name="ComingSoonBadgeDiscord.Text" xml:space="preserve"><value>Coming Soon</value></data>
-  <data name="ComingSoonBadgeSignal.Text" xml:space="preserve"><value>Coming Soon</value></data>
+  <data name="ComingSoonBadgeSms.Text" xml:space="preserve"><value>Coming soon</value></data>
+  <data name="ComingSoonBadgeDiscord.Text" xml:space="preserve"><value>Coming soon</value></data>
+  <data name="ComingSoonBadgeSignal.Text" xml:space="preserve"><value>Coming soon</value></data>
 
-  <data name="TaskbarHeader.Text" xml:space="preserve"><value>Taskbar &amp; Notifications</value></data>
-  <data name="TrayExpander.Header" xml:space="preserve"><value>Tray Icon &amp; Flyout</value></data>
-  <data name="TrayExpander.Description" xml:space="preserve"><value>Configure system tray behavior</value></data>
-  <data name="TrayIconCard.Header" xml:space="preserve"><value>Show in System Tray</value></data>
-  <data name="BadgeCard.Header" xml:space="preserve"><value>Unread Badge</value></data>
-  <data name="BadgeCard.Description" xml:space="preserve"><value>Show unread message count on the tray icon</value></data>
-  <data name="TestNotifCard.Header" xml:space="preserve"><value>Test Notification</value></data>
-  <data name="TestNotifCard.Description" xml:space="preserve"><value>Send a test notification</value></data>
-  <data name="TestBtn.Content" xml:space="preserve"><value>Test</value></data>
+  <data name="NotificationsHeader.Text" xml:space="preserve"><value>Notifications</value></data>
+  <data name="SystemHeader.Text" xml:space="preserve"><value>System</value></data>
+  <data name="TaskbarHeader.Text" xml:space="preserve"><value>System</value></data>
+  <data name="TrayExpander.Header" xml:space="preserve"><value>System tray icon</value></data>
+  <data name="TrayExpander.Description" xml:space="preserve"><value>Keep People accessible from the taskbar notification area</value></data>
+  <data name="TrayIconCard.Header" xml:space="preserve"><value>Show in system tray</value></data>
+  <data name="BadgeCard.Header" xml:space="preserve"><value>Unread badge</value></data>
+  <data name="BadgeCard.Description" xml:space="preserve"><value>Show the unread message count on the system tray icon</value></data>
+  <data name="TestNotifCard.Header" xml:space="preserve"><value>Test notification</value></data>
+  <data name="TestNotifCard.Description" xml:space="preserve"><value>Send a sample notification to verify alert banners</value></data>
+  <data name="TestBtn.Content" xml:space="preserve"><value>Send test</value></data>
 
   <data name="AboutHeader.Text" xml:space="preserve"><value>About</value></data>
-  <data name="AboutCard.Header" xml:space="preserve"><value>People App</value></data>
-  <data name="AboutCard.Description" xml:space="preserve"><value>Version 1.0 (Alpha)</value></data>
+  <data name="AboutCard.Header" xml:space="preserve"><value>People</value></data>
+  <data name="AboutCard.Description" xml:space="preserve"><value>Unified messaging for Windows 11</value></data>
 
   <data name="ChatsTitle.Text" xml:space="preserve"><value>Chats</value></data>
   <data name="SearchChatsBox.PlaceholderText" xml:space="preserve"><value>Search chats...</value></data>
@@ -130,26 +132,26 @@
   <data name="ThemeLightRadio.Content" xml:space="preserve"><value>Light</value></data>
   <data name="ThemeDarkRadio.Content" xml:space="preserve"><value>Dark</value></data>
 
-  <data name="WindowBackdropExpander.Header" xml:space="preserve"><value>Window Backdrop</value></data>
+  <data name="WindowBackdropExpander.Header" xml:space="preserve"><value>Window backdrop</value></data>
   <data name="BackdropMicaRadio.Content" xml:space="preserve"><value>Mica</value></data>
   <data name="BackdropAcrylicRadio.Content" xml:space="preserve"><value>Acrylic</value></data>
   <data name="BackdropMicaAltRadio.Content" xml:space="preserve"><value>Mica Alt</value></data>
   <data name="BackdropNoneRadio.Content" xml:space="preserve"><value>None</value></data>
 
-  <data name="WhatsAppAccentColorExpander.Header" xml:space="preserve"><value>Accent colour</value></data>
-  <data name="WhatsAppBrandRadio.Content" xml:space="preserve"><value>WhatsApp (default colour scheme)</value></data>
+  <data name="WhatsAppAccentColorExpander.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="WhatsAppBrandRadio.Content" xml:space="preserve"><value>WhatsApp default</value></data>
 
-  <data name="SmsAccentColorExpander.Header" xml:space="preserve"><value>Accent colour</value></data>
-  <data name="SmsBrandRadio.Content" xml:space="preserve"><value>SMS (default colour scheme)</value></data>
+  <data name="SmsAccentColorExpander.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="SmsBrandRadio.Content" xml:space="preserve"><value>SMS default</value></data>
 
-  <data name="TelegramAccentColorExpander.Header" xml:space="preserve"><value>Accent colour</value></data>
-  <data name="TelegramBrandRadio.Content" xml:space="preserve"><value>Telegram (default colour scheme)</value></data>
+  <data name="TelegramAccentColorExpander.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="TelegramBrandRadio.Content" xml:space="preserve"><value>Telegram default</value></data>
 
-  <data name="DiscordAccentColorExpander.Header" xml:space="preserve"><value>Accent colour</value></data>
-  <data name="DiscordBrandRadio.Content" xml:space="preserve"><value>Discord (default colour scheme)</value></data>
+  <data name="DiscordAccentColorExpander.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="DiscordBrandRadio.Content" xml:space="preserve"><value>Discord default</value></data>
 
-  <data name="SignalAccentColorExpander.Header" xml:space="preserve"><value>Accent colour</value></data>
-  <data name="SignalBrandRadio.Content" xml:space="preserve"><value>Signal (default colour scheme)</value></data>
+  <data name="SignalAccentColorExpander.Header" xml:space="preserve"><value>Accent color</value></data>
+  <data name="SignalBrandRadio.Content" xml:space="preserve"><value>Signal default</value></data>
 </root>
 
 

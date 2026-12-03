@@ -35,7 +35,7 @@ public partial class SettingsViewModel : ViewModelBase
     public partial bool IsWhatsAppSignedIn { get; set; }
 
     [ObservableProperty]
-    public partial string WhatsAppUserName { get; set; } = "Not logged in";
+    public partial string WhatsAppUserName { get; set; } = "Not signed in";
 
     [ObservableProperty]
     public partial string WhatsAppUserStatus { get; set; } = "No active session";
@@ -160,42 +160,58 @@ public partial class SettingsViewModel : ViewModelBase
         get => SelectedFlyoutBackdrop == "AcrylicThin" ? 1 : 0;
         set => SelectedFlyoutBackdrop = value == 1 ? "AcrylicThin" : "AcrylicBase";
     }
-    public string SelectedFlyoutBackdropDisplay => SelectedFlyoutBackdrop == "AcrylicThin" ? "Acrylic Thin" : "Acrylic Base";
+    public string SelectedFlyoutBackdropDisplay => SelectedFlyoutBackdrop == "AcrylicThin" ? "Acrylic thin" : "Acrylic base";
+
+    public string AppVersion
+    {
+        get
+        {
+            try
+            {
+                var v = Windows.ApplicationModel.Package.Current.Id.Version;
+                return $"Version {v.Major}.{v.Minor}.{v.Build}.{v.Revision}";
+            }
+            catch
+            {
+                return "Version 1.0.0.0";
+            }
+        }
+    }
 
     public int WhatsAppBubbleColorIndex
     {
         get => WhatsAppBubbleColorOption == "Brand" ? 0 : 1;
         set => WhatsAppBubbleColorOption = value == 0 ? "Brand" : "Accent";
     }
-    public string WhatsAppBubbleColorDisplay => WhatsAppBubbleColorOption == "Brand" ? "WhatsApp (default colour scheme)" : "Use system setting";
+    public string WhatsAppBubbleColorDisplay => WhatsAppBubbleColorOption == "Brand" ? "WhatsApp default" : "Use system setting";
 
     public int TelegramBubbleColorIndex
     {
         get => TelegramBubbleColorOption == "Brand" ? 0 : 1;
         set => TelegramBubbleColorOption = value == 0 ? "Brand" : "Accent";
     }
-    public string TelegramBubbleColorDisplay => TelegramBubbleColorOption == "Brand" ? "Telegram (default colour scheme)" : "Use system setting";
+    public string TelegramBubbleColorDisplay => TelegramBubbleColorOption == "Brand" ? "Telegram default" : "Use system setting";
 
     public int DiscordBubbleColorIndex
     {
         get => DiscordBubbleColorOption == "Brand" ? 0 : 1;
         set => DiscordBubbleColorOption = value == 0 ? "Brand" : "Accent";
     }
-    public string DiscordBubbleColorDisplay => DiscordBubbleColorOption == "Brand" ? "Discord (default colour scheme)" : "Use system setting";
+    public string DiscordBubbleColorDisplay => DiscordBubbleColorOption == "Brand" ? "Discord default" : "Use system setting";
 
     public int SmsBubbleColorIndex
     {
         get => SmsBubbleColorOption == "Brand" ? 0 : 1;
         set => SmsBubbleColorOption = value == 0 ? "Brand" : "Accent";
     }
-    public string SmsBubbleColorDisplay => SmsBubbleColorOption == "Brand" ? "SMS (default colour scheme)" : "Use system setting";
+    public string SmsBubbleColorDisplay => SmsBubbleColorOption == "Brand" ? "SMS default" : "Use system setting";
 
     public int SignalBubbleColorIndex
     {
         get => SignalBubbleColorOption == "Brand" ? 0 : 1;
         set => SignalBubbleColorOption = value == 0 ? "Brand" : "Accent";
     }
-    public string SignalBubbleColorDisplay => SignalBubbleColorOption == "Brand" ? "Signal (default colour scheme)" : "Use system setting";
+    public string SignalBubbleColorDisplay => SignalBubbleColorOption == "Brand" ? "Signal default" : "Use system setting";
 
     public ObservableCollection<string> Themes { get; } = new() { "Light", "Dark", "Default" };
     public ObservableCollection<string> Backdrops { get; } = new() { "Mica", "Desktop Acrylic", "Mica Alt", "None" };
@@ -205,7 +221,7 @@ public partial class SettingsViewModel : ViewModelBase
     private void TestNotification()
     {
         var notificationService = App.Current.Services.GetRequiredService<INotificationService>();
-        notificationService.ShowToast("New Message", "Notifications are active in People!");
+        notificationService.ShowToast("Test notification", "Notifications are active in People.");
     }
 
     [RelayCommand]
@@ -215,6 +231,21 @@ public partial class SettingsViewModel : ViewModelBase
         {
             await _startupService.OpenSystemStartupSettingsAsync();
         }
+    }
+
+    [RelayCommand]
+    private Task OpenWindowsColorSettingsAsync() => LaunchWindowsSettingsUriAsync("ms-settings:colors");
+
+    [RelayCommand]
+    private Task OpenWindowsNotificationSettingsAsync() => LaunchWindowsSettingsUriAsync("ms-settings:notifications");
+
+    private static async Task LaunchWindowsSettingsUriAsync(string uri)
+    {
+        try
+        {
+            await Windows.System.Launcher.LaunchUriAsync(new Uri(uri));
+        }
+        catch { }
     }
 
     [RelayCommand]
@@ -256,8 +287,8 @@ public partial class SettingsViewModel : ViewModelBase
         if (isTesting)
         {
             IsWhatsAppSignedIn = true;
-            WhatsAppUserName = "Test User";
-            WhatsAppUserStatus = "Testing Mode";
+            WhatsAppUserName = "Demo user";
+            WhatsAppUserStatus = "Demo mode";
             try
             {
                 WhatsAppProfilePicture = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/ProfilePictures/ProfilePicture1.png"));
@@ -295,7 +326,7 @@ public partial class SettingsViewModel : ViewModelBase
         else
         {
             IsWhatsAppSignedIn = false;
-            WhatsAppUserName = "Not logged in";
+            WhatsAppUserName = "Not signed in";
             WhatsAppUserStatus = "No active session";
             WhatsAppProfilePicture = null;
         }

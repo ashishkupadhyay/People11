@@ -8,334 +8,379 @@
     mc:Ignorable="d"
     Background="Transparent">
 
+    <Page.Resources>
+        <x:Double x:Key="SettingsCardSpacing">4</x:Double>
+        <Style x:Key="SettingsSectionHeaderTextBlockStyle"
+               BasedOn="{StaticResource BodyStrongTextBlockStyle}"
+               TargetType="TextBlock">
+            <Setter Property="Margin" Value="1,24,0,4" />
+        </Style>
+    </Page.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0" x:Uid="SettingsTitle" Style="{ThemeResource TitleTextBlockStyle}" Margin="16,16,16,16" />
+        <TextBlock Grid.Row="0"
+                   x:Uid="SettingsTitle"
+                   Style="{ThemeResource TitleTextBlockStyle}"
+                   Margin="24,16,24,16" />
 
-        <ScrollViewer Grid.Row="1" Padding="16,0,16,16" VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="24">
-                <StackPanel.ChildrenTransitions>
-                    <TransitionCollection>
-                        <EntranceThemeTransition IsStaggeringEnabled="False" />
-                        <RepositionThemeTransition IsStaggeringEnabled="False" />
-                    </TransitionCollection>
-                </StackPanel.ChildrenTransitions>
+        <ScrollViewer Grid.Row="1"
+                      Padding="24,0,24,24"
+                      VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <StackPanel MaxWidth="1000"
+                            HorizontalAlignment="Stretch"
+                            Spacing="{StaticResource SettingsCardSpacing}">
+                    <StackPanel.ChildrenTransitions>
+                        <TransitionCollection>
+                            <EntranceThemeTransition FromVerticalOffset="50" />
+                            <RepositionThemeTransition IsStaggeringEnabled="False" />
+                        </TransitionCollection>
+                    </StackPanel.ChildrenTransitions>
 
+                    <!-- Platforms -->
+                    <TextBlock x:Uid="PlatformsHeader"
+                               Style="{StaticResource SettingsSectionHeaderTextBlockStyle}"
+                               Margin="1,4,0,4" />
 
-            <!-- Appearance Section -->
-            <StackPanel Spacing="2">
-                <StackPanel.ChildrenTransitions>
-                    <TransitionCollection>
-                        <EntranceThemeTransition IsStaggeringEnabled="True" />
-                        <RepositionThemeTransition IsStaggeringEnabled="False" />
-                    </TransitionCollection>
-                </StackPanel.ChildrenTransitions>
-                <TextBlock x:Uid="AppearanceHeader" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
-                
-                <ui:SettingsExpander x:Uid="AppThemeExpander" Header="App theme">
-                    <ui:SettingsExpander.HeaderIcon>
-                        <FontIcon Glyph="&#xE790;" />
-                    </ui:SettingsExpander.HeaderIcon>
-                    <ui:SettingsExpander.Content>
-                        <TextBlock Text="{x:Bind ViewModel.SelectedThemeDisplay, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </ui:SettingsExpander.Content>
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard ContentAlignment="Left">
-                            <RadioButtons SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}" Margin="0,0,0,0">
-                                <RadioButton x:Uid="ThemeLightRadio" Content="Light" Tag="Light" />
-                                <RadioButton x:Uid="ThemeDarkRadio" Content="Dark" Tag="Dark" />
-                                <RadioButton x:Uid="UseSystemSettingThemeRadio" Content="Use system setting" Tag="Default" />
-                            </RadioButtons>
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
+                    <!-- WhatsApp -->
+                    <ui:SettingsExpander x:Uid="WhatsAppExpander">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE815;" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.IsWhatsAppEnabled, Mode=TwoWay}"
+                                      AutomationProperties.Name="WhatsApp"
+                                      AutomationProperties.AutomationId="WhatsAppToggle" />
 
-                <ui:SettingsExpander x:Uid="WindowBackdropExpander" Header="Window Backdrop" Margin="0,2,0,0">
-                    <ui:SettingsExpander.Content>
-                        <TextBlock Text="{x:Bind ViewModel.SelectedBackdropDisplay, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </ui:SettingsExpander.Content>
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard ContentAlignment="Left">
-                            <RadioButtons SelectedIndex="{x:Bind ViewModel.SelectedBackdropIndex, Mode=TwoWay}" Margin="0,0,0,0">
-                                <RadioButton x:Uid="BackdropMicaRadio" Content="Mica" />
-                                <RadioButton x:Uid="BackdropAcrylicRadio" Content="Acrylic" />
-                                <RadioButton x:Uid="BackdropMicaAltRadio" Content="Mica Alt" />
-                                <RadioButton x:Uid="BackdropNoneRadio" Content="None" />
-                            </RadioButtons>
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
+                        <ui:SettingsExpander.Items>
+                            <!-- Account Status -->
+                            <ui:SettingsCard>
+                                <ui:SettingsCard.Header>
+                                    <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                                        <Grid Width="40" Height="40" VerticalAlignment="Center">
+                                            <PersonPicture Width="40" Height="40"
+                                                           DisplayName="{x:Bind ViewModel.WhatsAppUserName, Mode=OneWay}"
+                                                           ProfilePicture="{x:Bind ViewModel.WhatsAppProfilePicture, Mode=OneWay}"
+                                                           Visibility="{x:Bind ViewModel.SignedInVisibility, Mode=OneWay}" />
 
-                <ui:SettingsExpander Header="Tray Flyout Backdrop" Margin="0,2,0,0">
-                    <ui:SettingsExpander.Content>
-                        <TextBlock Text="{x:Bind ViewModel.SelectedFlyoutBackdropDisplay, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    </ui:SettingsExpander.Content>
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard ContentAlignment="Left">
-                            <RadioButtons SelectedIndex="{x:Bind ViewModel.SelectedFlyoutBackdropIndex, Mode=TwoWay}" Margin="0,0,0,0">
-                                <RadioButton Content="Acrylic Base" />
-                                <RadioButton Content="Acrylic Thin" />
-                            </RadioButtons>
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
-            </StackPanel>
-
-            <!-- Platforms Section -->
-            <StackPanel Spacing="2">
-                <StackPanel.ChildrenTransitions>
-                    <TransitionCollection>
-                        <EntranceThemeTransition IsStaggeringEnabled="True" />
-                        <RepositionThemeTransition IsStaggeringEnabled="False" />
-                    </TransitionCollection>
-                </StackPanel.ChildrenTransitions>
-                <TextBlock x:Uid="PlatformsHeader" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
-                
-                <!-- WhatsApp -->
-                <ui:SettingsExpander x:Uid="WhatsAppExpander">
-                    <ui:SettingsExpander.HeaderIcon>
-                        <FontIcon Glyph="&#xE815;" />
-                    </ui:SettingsExpander.HeaderIcon>
-                    <ToggleSwitch IsOn="{x:Bind ViewModel.IsWhatsAppEnabled, Mode=TwoWay}" AutomationProperties.Name="WhatsApp enabled" AutomationProperties.AutomationId="WhatsAppToggle" />
-                    
-                    <ui:SettingsExpander.Items>
-                        <!-- Account / User Profile / Logout Section -->
-                        <ui:SettingsCard>
-                            <ui:SettingsCard.Header>
-                                <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                                    <Grid Width="40" Height="40" VerticalAlignment="Center">
-                                        <!-- Signed-in profile picture (with fallback to initials) -->
-                                        <PersonPicture Width="40" Height="40"
-                                                       DisplayName="{x:Bind ViewModel.WhatsAppUserName, Mode=OneWay}"
-                                                       ProfilePicture="{x:Bind ViewModel.WhatsAppProfilePicture, Mode=OneWay}"
-                                                       Visibility="{x:Bind ViewModel.SignedInVisibility, Mode=OneWay}" />
-
-                                        <!-- Not signed in: circular icon with user glyph -->
-                                        <Border Width="40" Height="40" CornerRadius="20"
-                                                Background="{ThemeResource CardStrokeColorDefaultSolidBrush}"
-                                                Visibility="{x:Bind ViewModel.NotSignedInVisibility, Mode=OneWay}">
-                                            <FontIcon Glyph="&#xE77B;" FontSize="18"
-                                                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                    </Grid>
-                                    <StackPanel VerticalAlignment="Center" Spacing="2">
-                                        <TextBlock Text="{x:Bind ViewModel.WhatsAppUserName, Mode=OneWay}"
-                                                   Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                                        <TextBlock Text="{x:Bind ViewModel.WhatsAppUserStatus, Mode=OneWay}"
-                                                   Style="{ThemeResource CaptionTextBlockStyle}"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                            <Border Width="40" Height="40" CornerRadius="20"
+                                                    Background="{ThemeResource CardStrokeColorDefaultSolidBrush}"
+                                                    Visibility="{x:Bind ViewModel.NotSignedInVisibility, Mode=OneWay}">
+                                                <FontIcon Glyph="&#xE77B;" FontSize="18"
+                                                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </Grid>
+                                        <StackPanel VerticalAlignment="Center" Spacing="2">
+                                            <TextBlock Text="{x:Bind ViewModel.WhatsAppUserName, Mode=OneWay}"
+                                                       Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                                            <TextBlock Text="{x:Bind ViewModel.WhatsAppUserStatus, Mode=OneWay}"
+                                                       Style="{ThemeResource CaptionTextBlockStyle}"
+                                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
                                     </StackPanel>
+                                </ui:SettingsCard.Header>
+                                <Button Content="Sign out"
+                                        Command="{x:Bind ViewModel.LogoutCommand}"
+                                        IsEnabled="{x:Bind ViewModel.IsWhatsAppSignedIn, Mode=OneWay}"
+                                        AutomationProperties.Name="Sign out of WhatsApp"
+                                        AutomationProperties.AutomationId="WhatsAppLogoutBtn" />
+                            </ui:SettingsCard>
+
+                            <ui:SettingsCard Header="Auto-download media"
+                                             Description="Download incoming files over your active connection">
+                                <StackPanel Orientation="Vertical" Spacing="6">
+                                    <CheckBox Content="Photos"
+                                              IsChecked="{x:Bind ViewModel.WhatsAppAutoDownloadPhotos, Mode=TwoWay}"
+                                              AutomationProperties.Name="Auto-download photos" />
+                                    <CheckBox Content="Videos"
+                                              IsChecked="{x:Bind ViewModel.WhatsAppAutoDownloadVideos, Mode=TwoWay}"
+                                              AutomationProperties.Name="Auto-download videos" />
+                                    <CheckBox Content="Documents"
+                                              IsChecked="{x:Bind ViewModel.WhatsAppAutoDownloadDocuments, Mode=TwoWay}"
+                                              AutomationProperties.Name="Auto-download documents" />
                                 </StackPanel>
-                            </ui:SettingsCard.Header>
-                            <Button Content="Log out"
-                                    Command="{x:Bind ViewModel.LogoutCommand}"
-                                    IsEnabled="{x:Bind ViewModel.IsWhatsAppSignedIn, Mode=OneWay}"
-                                    AutomationProperties.Name="Log out of WhatsApp"
-                                    AutomationProperties.AutomationId="WhatsAppLogoutBtn" />
-                        </ui:SettingsCard>
+                            </ui:SettingsCard>
 
-                        <ui:SettingsCard Header="Testing / Demo Mode" Description="Bypass QR code authentication and use simulated data for testing UI changes">
-                            <ToggleSwitch IsOn="{x:Bind ViewModel.IsWhatsAppTestingMode, Mode=TwoWay}" AutomationProperties.Name="WhatsApp testing mode" AutomationProperties.AutomationId="WhatsAppTestingToggle" />
-                        </ui:SettingsCard>
+                            <ui:SettingsCard Header="Send with Enter"
+                                             Description="Press Enter to send a message, or Shift+Enter for a new line">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.EnterSendsMessage, Mode=TwoWay}"
+                                              AutomationProperties.Name="Send with Enter"
+                                              AutomationProperties.AutomationId="EnterSendsMessageToggle" />
+                            </ui:SettingsCard>
 
-                        <ui:SettingsCard Header="Automatically download media" Description="Choose which media types to download automatically">
-                            <StackPanel Orientation="Vertical" Spacing="8">
-                                <CheckBox Content="Photos" IsChecked="{x:Bind ViewModel.WhatsAppAutoDownloadPhotos, Mode=TwoWay}" AutomationProperties.Name="Auto download photos" />
-                                <CheckBox Content="Videos" IsChecked="{x:Bind ViewModel.WhatsAppAutoDownloadVideos, Mode=TwoWay}" AutomationProperties.Name="Auto download videos" />
-                                <CheckBox Content="Documents" IsChecked="{x:Bind ViewModel.WhatsAppAutoDownloadDocuments, Mode=TwoWay}" AutomationProperties.Name="Auto download documents" />
-                            </StackPanel>
-                        </ui:SettingsCard>
+                            <ui:SettingsCard Header="Chat wallpaper"
+                                             Description="Show the WhatsApp pattern behind messages">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.WhatsAppDoodleWallpaperEnabled, Mode=TwoWay}"
+                                              AutomationProperties.Name="Chat wallpaper"
+                                              AutomationProperties.AutomationId="WhatsAppDoodleToggle" />
+                            </ui:SettingsCard>
 
-                        <ui:SettingsCard Header="Enter sends the message" Description="Press Enter to send, Shift + Enter for a new line">
-                            <ToggleSwitch IsOn="{x:Bind ViewModel.EnterSendsMessage, Mode=TwoWay}" AutomationProperties.Name="Enter sends the message" AutomationProperties.AutomationId="EnterSendsMessageToggle" />
-                        </ui:SettingsCard>
+                            <ui:SettingsCard x:Uid="WhatsAppColorCard">
+                                <ComboBox MinWidth="180"
+                                          SelectedIndex="{x:Bind ViewModel.WhatsAppBubbleColorIndex, Mode=TwoWay}"
+                                          AutomationProperties.Name="WhatsApp accent color">
+                                    <ComboBoxItem Content="WhatsApp default" />
+                                    <ComboBoxItem Content="Use system setting" />
+                                </ComboBox>
+                            </ui:SettingsCard>
 
-                        <ui:SettingsCard x:Uid="WhatsAppAccentColorCard" Header="Accent colour">
-                            <RadioButtons SelectedIndex="{x:Bind ViewModel.WhatsAppBubbleColorIndex, Mode=TwoWay}" Margin="0,0,0,0">
-                                <RadioButton x:Uid="WhatsAppBrandRadio" Content="WhatsApp (default colour scheme)" />
-                                <RadioButton x:Uid="UseSystemSettingWhatsAppRadio" Content="Use system setting" />
-                            </RadioButtons>
-                        </ui:SettingsCard>
+                            <ui:SettingsCard Header="Demo mode"
+                                             Description="Use sample chats for testing without signing in">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.IsWhatsAppTestingMode, Mode=TwoWay}"
+                                              AutomationProperties.Name="Demo mode"
+                                              AutomationProperties.AutomationId="WhatsAppTestingToggle" />
+                            </ui:SettingsCard>
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
 
-                        <ui:SettingsCard Header="Chat background wallpaper" Description="Show the WhatsApp doodle pattern as the chat background">
-                            <ToggleSwitch IsOn="{x:Bind ViewModel.WhatsAppDoodleWallpaperEnabled, Mode=TwoWay}" AutomationProperties.Name="WhatsApp doodle wallpaper" AutomationProperties.AutomationId="WhatsAppDoodleToggle" />
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
+                    <!-- SMS -->
+                    <ui:SettingsExpander x:Uid="SmsExpander" IsEnabled="False">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8BD;" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <TextBlock x:Uid="ComingSoonBadgeSms"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <ui:SettingsExpander.Items>
+                            <ui:SettingsCard x:Uid="SmsColorCard">
+                                <ComboBox MinWidth="180"
+                                          SelectedIndex="{x:Bind ViewModel.SmsBubbleColorIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="SMS default" />
+                                    <ComboBoxItem Content="Use system setting" />
+                                </ComboBox>
+                            </ui:SettingsCard>
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
 
-                <!-- SMS -->
-                <ui:SettingsExpander x:Uid="SmsExpander" IsEnabled="False" Margin="0,2,0,0">
-                    <ui:SettingsExpander.HeaderIcon>
-                        <FontIcon Glyph="&#xE8BD;" />
-                    </ui:SettingsExpander.HeaderIcon>
-                    <Border Background="{ThemeResource SystemFillColorCautionBrush}" CornerRadius="{ThemeResource ControlCornerRadius}" Padding="4,4">
-                        <TextBlock x:Uid="ComingSoonBadgeSms" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                    </Border>
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard x:Uid="SmsAccentColorCard" Header="Accent colour">
-                            <RadioButtons SelectedIndex="{x:Bind ViewModel.SmsBubbleColorIndex, Mode=TwoWay}" Margin="0,0,0,0">
-                                <RadioButton x:Uid="SmsBrandRadio" Content="SMS (default colour scheme)" />
-                                <RadioButton x:Uid="UseSystemSettingSmsRadio" Content="Use system setting" />
-                            </RadioButtons>
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
+                    <!-- Telegram -->
+                    <ui:SettingsExpander x:Uid="TelegramExpander" IsEnabled="False">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8F1;" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <TextBlock Text="Coming soon"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <ui:SettingsExpander.Items>
+                            <ui:SettingsCard x:Uid="TelegramColorCard">
+                                <ComboBox MinWidth="180"
+                                          SelectedIndex="{x:Bind ViewModel.TelegramBubbleColorIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="Telegram default" />
+                                    <ComboBoxItem Content="Use system setting" />
+                                </ComboBox>
+                            </ui:SettingsCard>
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
 
-                <!-- Telegram -->
-                <ui:SettingsExpander x:Uid="TelegramExpander" IsEnabled="False" Margin="0,2,0,0">
-                    <ui:SettingsExpander.HeaderIcon>
-                        <FontIcon Glyph="&#xE8F1;" />
-                    </ui:SettingsExpander.HeaderIcon>
-                    
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard x:Uid="TelegramAccentColorCard" Header="Accent colour">
-                            <RadioButtons SelectedIndex="{x:Bind ViewModel.TelegramBubbleColorIndex, Mode=TwoWay}" Margin="0,0,0,0">
-                                <RadioButton x:Uid="TelegramBrandRadio" Content="Telegram (default colour scheme)" />
-                                <RadioButton x:Uid="UseSystemSettingTelegramRadio" Content="Use system setting" />
-                            </RadioButtons>
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
+                    <!-- Discord -->
+                    <ui:SettingsExpander x:Uid="DiscordExpander" IsEnabled="False">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE90A;" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <TextBlock x:Uid="ComingSoonBadgeDiscord"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <ui:SettingsExpander.Items>
+                            <ui:SettingsCard x:Uid="DiscordColorCard">
+                                <ComboBox MinWidth="180"
+                                          SelectedIndex="{x:Bind ViewModel.DiscordBubbleColorIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="Discord default" />
+                                    <ComboBoxItem Content="Use system setting" />
+                                </ComboBox>
+                            </ui:SettingsCard>
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
 
-                <!-- Discord -->
-                <ui:SettingsExpander x:Uid="DiscordExpander" IsEnabled="False" Margin="0,2,0,0">
-                    <ui:SettingsExpander.HeaderIcon>
-                        <FontIcon Glyph="&#xE90A;" />
-                    </ui:SettingsExpander.HeaderIcon>
-                    <Border Background="{ThemeResource SystemFillColorCautionBrush}" CornerRadius="{ThemeResource ControlCornerRadius}" Padding="4,4">
-                        <TextBlock x:Uid="ComingSoonBadgeDiscord" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                    </Border>
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard x:Uid="DiscordAccentColorCard" Header="Accent colour">
-                            <RadioButtons SelectedIndex="{x:Bind ViewModel.DiscordBubbleColorIndex, Mode=TwoWay}" Margin="0,0,0,0">
-                                <RadioButton x:Uid="DiscordBrandRadio" Content="Discord (default colour scheme)" />
-                                <RadioButton x:Uid="UseSystemSettingDiscordRadio" Content="Use system setting" />
-                            </RadioButtons>
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
+                    <!-- Signal -->
+                    <ui:SettingsExpander x:Uid="SignalExpander" IsEnabled="False">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8F1;" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <TextBlock x:Uid="ComingSoonBadgeSignal"
+                                   Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        <ui:SettingsExpander.Items>
+                            <ui:SettingsCard x:Uid="SignalColorCard">
+                                <ComboBox MinWidth="180"
+                                          SelectedIndex="{x:Bind ViewModel.SignalBubbleColorIndex, Mode=TwoWay}">
+                                    <ComboBoxItem Content="Signal default" />
+                                    <ComboBoxItem Content="Use system setting" />
+                                </ComboBox>
+                            </ui:SettingsCard>
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
 
-                <!-- Signal -->
-                <ui:SettingsExpander x:Uid="SignalExpander" IsEnabled="False" Margin="0,2,0,0">
-                    <ui:SettingsExpander.HeaderIcon>
-                        <FontIcon Glyph="&#xE8F1;" />
-                    </ui:SettingsExpander.HeaderIcon>
-                    <Border Background="{ThemeResource SystemFillColorCautionBrush}" CornerRadius="{ThemeResource ControlCornerRadius}" Padding="4,4">
-                        <TextBlock x:Uid="ComingSoonBadgeSignal" Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorPrimaryBrush}" />
-                    </Border>
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard x:Uid="SignalAccentColorCard" Header="Accent colour">
-                            <RadioButtons SelectedIndex="{x:Bind ViewModel.SignalBubbleColorIndex, Mode=TwoWay}" Margin="0,0,0,0">
-                                <RadioButton x:Uid="SignalBrandRadio" Content="Signal (default colour scheme)" />
-                                <RadioButton x:Uid="UseSystemSettingSignalRadio" Content="Use system setting" />
-                            </RadioButtons>
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
-            </StackPanel>
+                    <!-- Notifications -->
+                    <TextBlock x:Uid="NotificationsHeader"
+                               Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
 
-            <!-- System -->
-            <StackPanel Spacing="2">
-                <TextBlock Text="System" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
+                    <ui:SettingsExpander Header="Message notifications"
+                                         Description="Show Windows notifications when new messages arrive">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xEA8F;" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.NotificationsEnabled, Mode=TwoWay}"
+                                      AutomationProperties.Name="Message notifications"
+                                      AutomationProperties.AutomationId="NotificationsToggle" />
 
-                <ui:SettingsExpander Header="Run at startup" Description="Automatically open when you sign in to Windows">
-                    <ui:SettingsExpander.HeaderIcon>
-                        <FontIcon Glyph="&#xE9D9;" />
-                    </ui:SettingsExpander.HeaderIcon>
-                    <ToggleSwitch IsOn="{x:Bind ViewModel.RunAtStartup, Mode=TwoWay}"
-                                  IsEnabled="{x:Bind ViewModel.CanToggleStartup, Mode=OneWay}"
-                                  AutomationProperties.Name="Run at startup"
-                                  AutomationProperties.AutomationId="RunAtStartupToggle" />
+                        <ui:SettingsExpander.Items>
+                            <ui:SettingsCard Header="Test notification"
+                                             Description="Send a sample notification to verify alert banners">
+                                <Button x:Uid="TestBtn"
+                                        Command="{x:Bind ViewModel.TestNotificationCommand}"
+                                        AutomationProperties.Name="Send test notification"
+                                        AutomationProperties.AutomationId="TestNotifBtn" />
+                            </ui:SettingsCard>
 
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard Header="Start minimized in system tray" Description="Open quietly in the notification area at sign-in">
-                            <ToggleSwitch IsOn="{x:Bind ViewModel.StartMinimizedOnStartup, Mode=TwoWay}"
-                                          IsEnabled="{x:Bind ViewModel.CanStartMinimized, Mode=OneWay}"
-                                          AutomationProperties.Name="Start minimized in system tray"
-                                          AutomationProperties.AutomationId="StartMinimizedToggle" />
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
+                            <ui:SettingsCard Header="Windows notification settings"
+                                             Description="Manage banners, Do not disturb, and notification sounds"
+                                             IsClickEnabled="True"
+                                             Command="{x:Bind ViewModel.OpenWindowsNotificationSettingsCommand}">
+                                <ui:SettingsCard.ActionIcon>
+                                    <FontIcon Glyph="&#xE8A7;" />
+                                </ui:SettingsCard.ActionIcon>
+                            </ui:SettingsCard>
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
 
-                <InfoBar IsOpen="{x:Bind ViewModel.HasStartupNotice, Mode=OneWay}"
-                         Severity="{x:Bind ViewModel.StartupNoticeSeverity, Mode=OneWay}"
-                         Title="{x:Bind ViewModel.StartupNoticeTitle, Mode=OneWay}"
-                         Message="{x:Bind ViewModel.StartupNoticeMessage, Mode=OneWay}"
-                         IsClosable="False"
-                         Margin="0,4,0,0">
-                    <InfoBar.ActionButton>
-                        <Button Content="Open Startup settings"
-                                Command="{x:Bind ViewModel.OpenSystemStartupSettingsCommand}"
-                                Visibility="{x:Bind ViewModel.OpenStartupSettingsVisibility, Mode=OneWay}"
-                                AutomationProperties.AutomationId="OpenWindowsStartupSettingsBtn" />
-                    </InfoBar.ActionButton>
-                </InfoBar>
-            </StackPanel>
+                    <!-- Appearance -->
+                    <TextBlock x:Uid="AppearanceHeader"
+                               Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
 
-            <!-- Taskbar & Notifications -->
-            <StackPanel Spacing="2">
-                <TextBlock x:Uid="TaskbarHeader" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
-                
-                <ui:SettingsExpander x:Uid="TrayExpander">
-                    <ui:SettingsExpander.HeaderIcon>
-                        <FontIcon Glyph="&#xE8A1;" />
-                    </ui:SettingsExpander.HeaderIcon>
-                    <ToggleSwitch IsOn="{x:Bind ViewModel.IsFlyoutEnabled, Mode=TwoWay}" AutomationProperties.Name="Tray icon enabled" AutomationProperties.AutomationId="TrayToggle" />
-                    
-                    <ui:SettingsExpander.Items>
-                        <ui:SettingsCard Header="Unread Badge" Description="Show unread message count in tray">
-                            <ToggleSwitch IsOn="{x:Bind ViewModel.ShowUnreadBadge, Mode=TwoWay}" AutomationProperties.Name="Show unread badge" AutomationProperties.AutomationId="BadgeToggle" />
-                        </ui:SettingsCard>
-                        <ui:SettingsCard Header="Test Notifications" Description="Send a sample notification">
-                            <Button x:Uid="TestBtn" Command="{x:Bind ViewModel.TestNotificationCommand}" AutomationProperties.Name="Test notifications" AutomationProperties.AutomationId="TestNotifBtn" />
-                        </ui:SettingsCard>
-                    </ui:SettingsExpander.Items>
-                </ui:SettingsExpander>
+                    <ui:SettingsCard x:Uid="AppThemeCard">
+                        <ui:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE790;" />
+                        </ui:SettingsCard.HeaderIcon>
+                        <ComboBox MinWidth="180"
+                                  SelectedIndex="{x:Bind ViewModel.SelectedThemeIndex, Mode=TwoWay}"
+                                  AutomationProperties.Name="App theme">
+                            <ComboBoxItem Content="Light" />
+                            <ComboBoxItem Content="Dark" />
+                            <ComboBoxItem Content="Use system setting" />
+                        </ComboBox>
+                    </ui:SettingsCard>
 
-                <ui:SettingsCard Header="Message Notifications" Description="Show Windows notifications for new messages">
-                    <ui:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xEA8F;" />
-                    </ui:SettingsCard.HeaderIcon>
-                    <ToggleSwitch IsOn="{x:Bind ViewModel.NotificationsEnabled, Mode=TwoWay}" AutomationProperties.Name="Message notifications enabled" AutomationProperties.AutomationId="NotificationsToggle" />
-                </ui:SettingsCard>
-            </StackPanel>
+                    <ui:SettingsCard x:Uid="WindowBackdropCard">
+                        <ui:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE81E;" />
+                        </ui:SettingsCard.HeaderIcon>
+                        <ComboBox MinWidth="180"
+                                  SelectedIndex="{x:Bind ViewModel.SelectedBackdropIndex, Mode=TwoWay}"
+                                  AutomationProperties.Name="Window backdrop">
+                            <ComboBoxItem Content="Mica" />
+                            <ComboBoxItem Content="Acrylic" />
+                            <ComboBoxItem Content="Mica Alt" />
+                            <ComboBoxItem Content="None" />
+                        </ComboBox>
+                    </ui:SettingsCard>
 
-            <!-- About -->
-            <StackPanel Spacing="2">
-                <StackPanel.ChildrenTransitions>
-                    <TransitionCollection>
-                        <EntranceThemeTransition IsStaggeringEnabled="True" />
-                        <RepositionThemeTransition IsStaggeringEnabled="False" />
-                    </TransitionCollection>
-                </StackPanel.ChildrenTransitions>
-                <TextBlock x:Uid="AboutHeader" Style="{ThemeResource BodyStrongTextBlockStyle}" Margin="0,0,0,8" />
-                
-                <ui:SettingsCard x:Uid="AboutCard">
-                    <ui:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE946;" />
-                    </ui:SettingsCard.HeaderIcon>
-                    <HyperlinkButton Content="Check for Updates" AutomationProperties.Name="Check for updates" AutomationProperties.AutomationId="UpdateBtn" />
-                </ui:SettingsCard>
+                    <ui:SettingsCard Header="Tray flyout backdrop"
+                                     Description="Select the background material for the taskbar flyout"
+                                     IsEnabled="{x:Bind ViewModel.IsFlyoutEnabled, Mode=OneWay}">
+                        <ui:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xE71D;" />
+                        </ui:SettingsCard.HeaderIcon>
+                        <ComboBox MinWidth="180"
+                                  SelectedIndex="{x:Bind ViewModel.SelectedFlyoutBackdropIndex, Mode=TwoWay}"
+                                  AutomationProperties.Name="Tray flyout backdrop">
+                            <ComboBoxItem Content="Acrylic base" />
+                            <ComboBoxItem Content="Acrylic thin" />
+                        </ComboBox>
+                    </ui:SettingsCard>
 
-                <ui:SettingsCard Header="Onboarding Experience" Description="Revisit the welcome and introduction screen">
-                    <ui:SettingsCard.HeaderIcon>
-                        <FontIcon Glyph="&#xE734;" />
-                    </ui:SettingsCard.HeaderIcon>
-                    <Button Content="Show Onboarding" Click="ReplayOnboarding_Click" AutomationProperties.AutomationId="ReplayOnboardingBtn" />
-                </ui:SettingsCard>
-            </StackPanel>
-            
-        </StackPanel>
-    </ScrollViewer>
+                    <HyperlinkButton Content="Windows color settings"
+                                     Command="{x:Bind ViewModel.OpenWindowsColorSettingsCommand}"
+                                     Margin="0,4,0,0"
+                                     AutomationProperties.Name="Windows color settings" />
+
+                    <!-- System -->
+                    <TextBlock x:Uid="SystemHeader"
+                               Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
+
+                    <ui:SettingsExpander Header="Run at startup"
+                                         Description="Automatically open People when you sign in to Windows">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE9D9;" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.RunAtStartup, Mode=TwoWay}"
+                                      IsEnabled="{x:Bind ViewModel.CanToggleStartup, Mode=OneWay}"
+                                      AutomationProperties.Name="Run at startup"
+                                      AutomationProperties.AutomationId="RunAtStartupToggle" />
+
+                        <ui:SettingsExpander.Items>
+                            <ui:SettingsCard Header="Start minimized in system tray"
+                                             Description="Launch quietly in the taskbar notification area at sign-in">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.StartMinimizedOnStartup, Mode=TwoWay}"
+                                              IsEnabled="{x:Bind ViewModel.CanStartMinimized, Mode=OneWay}"
+                                              AutomationProperties.Name="Start minimized in system tray"
+                                              AutomationProperties.AutomationId="StartMinimizedToggle" />
+                            </ui:SettingsCard>
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
+
+                    <InfoBar IsOpen="{x:Bind ViewModel.HasStartupNotice, Mode=OneWay}"
+                             Severity="{x:Bind ViewModel.StartupNoticeSeverity, Mode=OneWay}"
+                             Title="{x:Bind ViewModel.StartupNoticeTitle, Mode=OneWay}"
+                             Message="{x:Bind ViewModel.StartupNoticeMessage, Mode=OneWay}"
+                             IsClosable="False"
+                             Margin="0,2,0,0">
+                        <InfoBar.ActionButton>
+                            <Button Content="Open Startup settings"
+                                    Command="{x:Bind ViewModel.OpenSystemStartupSettingsCommand}"
+                                    Visibility="{x:Bind ViewModel.OpenStartupSettingsVisibility, Mode=OneWay}"
+                                    AutomationProperties.AutomationId="OpenWindowsStartupSettingsBtn" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+
+                    <ui:SettingsExpander x:Uid="TrayExpander">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <FontIcon Glyph="&#xE8A1;" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <ToggleSwitch IsOn="{x:Bind ViewModel.IsFlyoutEnabled, Mode=TwoWay}"
+                                      AutomationProperties.Name="System tray icon"
+                                      AutomationProperties.AutomationId="TrayToggle" />
+
+                        <ui:SettingsExpander.Items>
+                            <ui:SettingsCard x:Uid="BadgeCard">
+                                <ToggleSwitch IsOn="{x:Bind ViewModel.ShowUnreadBadge, Mode=TwoWay}"
+                                              IsEnabled="{x:Bind ViewModel.IsFlyoutEnabled, Mode=OneWay}"
+                                              AutomationProperties.Name="Unread badge"
+                                              AutomationProperties.AutomationId="BadgeToggle" />
+                            </ui:SettingsCard>
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
+
+                    <!-- About -->
+                    <TextBlock x:Uid="AboutHeader"
+                               Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
+
+                    <ui:SettingsExpander x:Uid="AboutCard">
+                        <ui:SettingsExpander.HeaderIcon>
+                            <BitmapIcon UriSource="ms-appx:///Assets/Square44x44Logo.png" ShowAsMonochrome="False" />
+                        </ui:SettingsExpander.HeaderIcon>
+                        <TextBlock Text="{x:Bind ViewModel.AppVersion}"
+                                   IsTextSelectionEnabled="True"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+
+                        <ui:SettingsExpander.Items>
+                            <ui:SettingsCard Header="Welcome experience"
+                                             Description="Review the initial setup and introduction">
+                                <Button Content="Show welcome"
+                                        Click="ReplayOnboarding_Click"
+                                        AutomationProperties.Name="Show welcome experience"
+                                        AutomationProperties.AutomationId="ReplayOnboardingBtn" />
+                            </ui:SettingsCard>
+
+                            <ui:SettingsCard Header="Windows App SDK"
+                                             Description="Built with WinUI 3 and Fluent Design" />
+                        </ui:SettingsExpander.Items>
+                    </ui:SettingsExpander>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
     </Grid>
 </Page>
-
-
-
-
-
