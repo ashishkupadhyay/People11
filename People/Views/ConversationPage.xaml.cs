@@ -372,6 +372,7 @@ public sealed partial class ConversationPage : Page
 
         UpdateFloatingDatePill();
         UpdateScrollToBottomButton();
+        People.Controls.MessageBubbleRowControl.ClearActiveHover();
         if (_initialLoadComplete)
         {
             ShowFloatingDatePill();
@@ -612,8 +613,24 @@ public sealed partial class ConversationPage : Page
         base.OnNavigatedFrom(e);
     }
 
+    private void MediaAttachment_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is FrameworkElement fe &&
+            fe.Visibility == Visibility.Visible &&
+            e.NewSize.Width > 0 &&
+            fe.DataContext is Message msg)
+        {
+            msg.RenderedMediaWidth = Math.Ceiling(e.NewSize.Width);
+        }
+    }
+
     private void MediaBubble_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
     {
+        if (e.Handled || IsFromInteractiveChild(e.OriginalSource, sender))
+        {
+            e.Handled = true;
+            return;
+        }
         if ((sender as FrameworkElement)?.DataContext is Message msg)
         {
             _ = ViewModel.OpenMediaViewerAsync(msg);
@@ -638,10 +655,35 @@ public sealed partial class ConversationPage : Page
 
     private void DocumentCard_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
     {
+        if (e.Handled || IsFromInteractiveChild(e.OriginalSource, sender))
+        {
+            e.Handled = true;
+            return;
+        }
         if (GetMessageFromSender(sender) is Message msg)
         {
             _ = ViewModel.DownloadAndOpenDocumentAsync(msg);
         }
+    }
+
+    private void DocumentButton_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        e.Handled = true;
+    }
+
+    private static bool IsFromInteractiveChild(object? originalSource, object container)
+    {
+        DependencyObject? current = originalSource as DependencyObject;
+        DependencyObject? stopAt = container as DependencyObject;
+        while (current != null && !ReferenceEquals(current, stopAt))
+        {
+            if (current is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase)
+            {
+                return true;
+            }
+            current = VisualTreeHelper.GetParent(current);
+        }
+        return false;
     }
 
     private void OpenDocumentDefaultApp_Click(object sender, RoutedEventArgs e)

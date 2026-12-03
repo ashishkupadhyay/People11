@@ -1,3 +1,4 @@
+using System;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -6,6 +7,8 @@ namespace People.Controls;
 
 public sealed partial class MessageBubbleRowControl : UserControl
 {
+    private static WeakReference<MessageBubbleRowControl>? s_activeHoveredRow;
+
     public static readonly DependencyProperty IsOutgoingProperty =
         DependencyProperty.Register(
             nameof(IsOutgoing),
@@ -65,14 +68,66 @@ public sealed partial class MessageBubbleRowControl : UserControl
         InitializeComponent();
     }
 
+    public static void ClearActiveHover()
+    {
+        if (s_activeHoveredRow != null && s_activeHoveredRow.TryGetTarget(out var active))
+        {
+            active.SetReactionHoverVisible(false);
+        }
+        s_activeHoveredRow = null;
+    }
+
     private void Row_PointerEntered(object sender, PointerRoutedEventArgs e)
     {
-        VisualStateManager.GoToState(this, "PointerOver", true);
+        if (s_activeHoveredRow != null &&
+            s_activeHoveredRow.TryGetTarget(out var previous) &&
+            !ReferenceEquals(previous, this))
+        {
+            previous.SetReactionHoverVisible(false);
+        }
+
+        s_activeHoveredRow = new WeakReference<MessageBubbleRowControl>(this);
+        SetReactionHoverVisible(true);
     }
 
     private void Row_PointerExited(object sender, PointerRoutedEventArgs e)
     {
-        VisualStateManager.GoToState(this, "Normal", true);
+        ClearIfActive();
+        SetReactionHoverVisible(false);
+    }
+
+    private void Row_Unloaded(object sender, RoutedEventArgs e)
+    {
+        ClearIfActive();
+        SetReactionHoverVisible(false);
+    }
+
+    private void Row_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        ClearIfActive();
+        SetReactionHoverVisible(false);
+    }
+
+    private void ClearIfActive()
+    {
+        if (s_activeHoveredRow != null &&
+            s_activeHoveredRow.TryGetTarget(out var active) &&
+            ReferenceEquals(active, this))
+        {
+            s_activeHoveredRow = null;
+        }
+    }
+
+    private void SetReactionHoverVisible(bool visible)
+    {
+        bool showOutgoing = visible && IsOutgoing;
+        bool showIncoming = visible && !IsOutgoing;
+
+        OutgoingReactionPill.Opacity = showOutgoing ? 1.0 : 0.0;
+        OutgoingReactionPill.IsHitTestVisible = showOutgoing;
+
+        IncomingReactionPill.Opacity = showIncoming ? 1.0 : 0.0;
+        IncomingReactionPill.IsHitTestVisible = showIncoming;
     }
 
     private void ReactionButton_Click(object sender, RoutedEventArgs e)

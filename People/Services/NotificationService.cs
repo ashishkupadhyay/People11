@@ -4,9 +4,13 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Graphics.Canvas;
+using Microsoft.Graphics.Canvas.Text;
+using Microsoft.UI;
 using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
 using People.Core.Interfaces;
@@ -16,6 +20,7 @@ using People.Providers;
 using People.ViewModels;
 using People.Views;
 using Windows.Storage;
+using Windows.UI;
 
 namespace People.Services;
 
@@ -186,9 +191,32 @@ public sealed class NotificationService : INotificationService
             bodyLine = cleanPreview;
         }
 
+        _ = ShowMessageNotificationAsync(
+            chatId,
+            cleanPlatform,
+            titleLine,
+            bodyLine,
+            avatarPath,
+            messageId);
+    }
+
+    private async Task ShowMessageNotificationAsync(
+        string chatId,
+        string cleanPlatform,
+        string titleLine,
+        string bodyLine,
+        string? initialAvatarPath,
+        string? messageId)
+    {
         try
         {
             EnsureEarlyRegistration();
+
+            var logoUri = await ResolveAndStageNotificationLogoAsync(
+                chatId,
+                cleanPlatform,
+                titleLine,
+                initialAvatarPath).ConfigureAwait(false);
 
             var builder = new AppNotificationBuilder()
                 .AddArgument("action", "openChat")
@@ -209,9 +237,9 @@ public sealed class NotificationService : INotificationService
                     .AddArgument("platformId", cleanPlatform)
                     .AddArgument("messageId", messageId ?? string.Empty));
 
-            if (TryGetSafeAvatarUri(avatarPath, out var avatarUri))
+            if (logoUri != null)
             {
-                builder.SetAppLogoOverride(avatarUri, AppNotificationImageCrop.Circle);
+                builder.SetAppLogoOverride(logoUri, AppNotificationImageCrop.Circle);
             }
             else if (TryGetAppIconUri(out var appIconUri))
             {
@@ -503,27 +531,178 @@ public sealed class NotificationService : INotificationService
         return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
     }
 
+    private async Task<Uri?> ResolveAndStageNotificationLogoAsync(
+        string chatId,
+        string platformId,
+        string titleLine,
+        string? initialAvatarPath)
+    {
+        if (TryGetSafeAvatarPath(initialAvatarPath, out var verifiedLocalPath))
+        {
+            var staged = StageAvatarFileToLocalFolder(chatId, verifiedLocalPath);
+            if (staged != null) return staged;
+        }
+
+        // Fallback: query provider directly (checks disk avatar cache first, or fetches/downloads from WhatsApp)
+        try
+        {
+            var providerManager = App.Current.Services.GetService<ProviderManager>();
+            var provider = providerManager?.GetProvider(platformId)
+                ?? App.Current.Services.GetService<IMessagingProvider>();
+
+            if (provider is IWhatsAppProvider waProvider)
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+                var resolved = await waProvider.GetProfilePictureUrlAsync(chatId, cts.Token).ConfigureAwait(false);
+                if (TryGetSafeAvatarPath(resolved, out verifiedLocalPath))
+                {
+                    var staged = StageAvatarFileToLocalFolder(chatId, verifiedLocalPath);
+                    if (staged != null) return staged;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogDebug(ex, "Notification avatar lookup timed out or failed for chat {ChatId}.", chatId);
+        }
+
+        // If contact/group has no profile picture, render a crisp circular initials badge in LocalState
+        return await RenderFallbackInitialsAvatarAsync(chatId, titleLine).ConfigureAwait(false);
+    }
+
+    private static Uri? StageAvatarFileToLocalFolder(string chatId, string sourceFilePath)
+    {
+        try
+        {
+            var stageDir = Path.Combine(ApplicationData.Current.LocalFolder.Path, "NotificationAvatars");
+            Directory.CreateDirectory(stageDir);
+
+            var ext = Path.GetExtension(sourceFilePath).ToLowerInvariant();
+            if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".gif")
+            {
+                ext = ".jpg";
+            }
+
+            var fileHash = ComputeStableKey($"{chatId}|{sourceFilePath}|{new FileInfo(sourceFilePath).Length}");
+            var fileName = $"{fileHash}{ext}";
+            var destPath = Path.Combine(stageDir, fileName);
+
+            if (!File.Exists(destPath) || new FileInfo(destPath).Length == 0)
+            {
+                var tmpPath = destPath + $".tmp.{Guid.NewGuid():N}";
+                File.Copy(sourceFilePath, tmpPath, overwrite: true);
+                File.Move(tmpPath, destPath, overwrite: true);
+            }
+
+            return new Uri($"ms-appdata:///local/NotificationAvatars/{fileName}");
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task<Uri?> RenderFallbackInitialsAvatarAsync(string chatId, string titleLine)
+    {
+        try
+        {
+            var initials = ExtractInitials(titleLine);
+            var stageDir = Path.Combine(ApplicationData.Current.LocalFolder.Path, "NotificationAvatars");
+            Directory.CreateDirectory(stageDir);
+
+            var bg = PickBadgeColor(chatId);
+            var key = ComputeStableKey($"fallback|{initials}|{bg.R:X2}{bg.G:X2}{bg.B:X2}");
+            var fileName = $"init_{key}.png";
+            var destPath = Path.Combine(stageDir, fileName);
+
+            if (!File.Exists(destPath) || new FileInfo(destPath).Length == 0)
+            {
+                const int size = 96;
+                var device = CanvasDevice.GetSharedDevice();
+                using var target = new CanvasRenderTarget(device, size, size, 96f);
+                using (var ds = target.CreateDrawingSession())
+                {
+                    ds.Clear(bg);
+                    using var format = new CanvasTextFormat
+                    {
+                        FontFamily = "Segoe UI Variable Display",
+                        FontSize = 38f,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        HorizontalAlignment = CanvasHorizontalAlignment.Center,
+                        VerticalAlignment = CanvasVerticalAlignment.Center
+                    };
+                    ds.DrawText(initials, new Windows.Foundation.Rect(0, 0, size, size), Colors.White, format);
+                }
+
+                var tmpPath = destPath + $".tmp.{Guid.NewGuid():N}";
+                using (var fs = File.Create(tmpPath))
+                using (var ras = fs.AsRandomAccessStream())
+                {
+                    await target.SaveAsync(ras, CanvasBitmapFileFormat.Png).AsTask().ConfigureAwait(false);
+                }
+                File.Move(tmpPath, destPath, overwrite: true);
+            }
+
+            return new Uri($"ms-appdata:///local/NotificationAvatars/{fileName}");
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string ExtractInitials(string title)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return "?";
+        var parts = title.Split(new[] { ' ', '-', '_', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
+        var letters = new StringBuilder(2);
+        foreach (var part in parts)
+        {
+            foreach (char ch in part)
+            {
+                if (char.IsLetterOrDigit(ch))
+                {
+                    letters.Append(char.ToUpperInvariant(ch));
+                    break;
+                }
+            }
+            if (letters.Length >= 2) break;
+        }
+        return letters.Length > 0 ? letters.ToString() : "?";
+    }
+
+    private static Color PickBadgeColor(string seed)
+    {
+        ReadOnlySpan<Color> palette = stackalloc Color[]
+        {
+            Color.FromArgb(255, 0, 120, 212),
+            Color.FromArgb(255, 16, 124, 16),
+            Color.FromArgb(255, 0, 130, 114),
+            Color.FromArgb(255, 135, 100, 184),
+            Color.FromArgb(255, 202, 80, 16),
+            Color.FromArgb(255, 194, 57, 179),
+            Color.FromArgb(255, 3, 131, 135)
+        };
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(seed));
+        return palette[hash[0] % palette.Length];
+    }
+
     private static bool TryGetAppIconUri(out Uri uri)
     {
         uri = new Uri("ms-appx:///Assets/Icons/TrayIcons/TrayIcon_Color.png");
         return true;
     }
 
-    private static bool TryGetSafeAvatarUri(string? avatarPath, out Uri uri)
+    private static bool TryGetSafeAvatarPath(string? avatarPath, out string fullPath)
     {
-        uri = null!;
+        fullPath = string.Empty;
         if (string.IsNullOrWhiteSpace(avatarPath)) return false;
-
-        if (avatarPath.StartsWith("ms-appx:///", StringComparison.OrdinalIgnoreCase))
-        {
-            return Uri.TryCreate(avatarPath, UriKind.Absolute, out uri!);
-        }
 
         try
         {
             if (!Path.IsPathRooted(avatarPath)) return false;
-            var fullPath = Path.GetFullPath(avatarPath);
-            var ext = Path.GetExtension(fullPath);
+            var resolved = Path.GetFullPath(avatarPath);
+            var ext = Path.GetExtension(resolved);
             if (!ext.Equals(".png", StringComparison.OrdinalIgnoreCase) &&
                 !ext.Equals(".jpg", StringComparison.OrdinalIgnoreCase) &&
                 !ext.Equals(".jpeg", StringComparison.OrdinalIgnoreCase) &&
@@ -533,7 +712,8 @@ public sealed class NotificationService : INotificationService
                 return false;
             }
 
-            if (!File.Exists(fullPath)) return false;
+            var fi = new FileInfo(resolved);
+            if (!fi.Exists || fi.Length <= 0) return false;
 
             var localFolder = Path.GetFullPath(ApplicationData.Current.LocalFolder.Path);
             var avatarCacheDir = Path.GetFullPath(Path.Combine(
@@ -544,14 +724,14 @@ public sealed class NotificationService : INotificationService
             var baseDir = Path.GetFullPath(AppContext.BaseDirectory);
 
             bool isUnderAllowedRoot =
-                fullPath.StartsWith(localFolder, StringComparison.OrdinalIgnoreCase) ||
-                fullPath.StartsWith(avatarCacheDir, StringComparison.OrdinalIgnoreCase) ||
-                fullPath.StartsWith(tempFolder, StringComparison.OrdinalIgnoreCase) ||
-                fullPath.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase);
+                resolved.StartsWith(localFolder, StringComparison.OrdinalIgnoreCase) ||
+                resolved.StartsWith(avatarCacheDir, StringComparison.OrdinalIgnoreCase) ||
+                resolved.StartsWith(tempFolder, StringComparison.OrdinalIgnoreCase) ||
+                resolved.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase);
 
             if (!isUnderAllowedRoot) return false;
 
-            uri = new Uri(fullPath);
+            fullPath = resolved;
             return true;
         }
         catch

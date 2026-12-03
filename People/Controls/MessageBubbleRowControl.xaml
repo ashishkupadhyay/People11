@@ -5,7 +5,9 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:converters="using:People.Converters"
-    mc:Ignorable="d">
+    mc:Ignorable="d"
+    Unloaded="Row_Unloaded"
+    DataContextChanged="Row_DataContextChanged">
 
     <UserControl.Resources>
         <converters:OutgoingAlignmentConverter x:Key="OutgoingAlignmentConverter" />
@@ -16,18 +18,9 @@
     <Grid HorizontalAlignment="Stretch"
           Background="Transparent"
           PointerEntered="Row_PointerEntered"
-          PointerExited="Row_PointerExited">
-        <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup x:Name="CommonStates">
-                <VisualState x:Name="Normal" />
-                <VisualState x:Name="PointerOver">
-                    <VisualState.Setters>
-                        <Setter Target="OutgoingReactionPill.Opacity" Value="1" />
-                        <Setter Target="IncomingReactionPill.Opacity" Value="1" />
-                    </VisualState.Setters>
-                </VisualState>
-            </VisualStateGroup>
-        </VisualStateManager.VisualStateGroups>
+          PointerExited="Row_PointerExited"
+          PointerCanceled="Row_PointerExited"
+          PointerCaptureLost="Row_PointerExited">
 
         <Grid HorizontalAlignment="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource OutgoingAlignmentConverter}}"
               ColumnSpacing="6">
@@ -44,12 +37,13 @@
                     CornerRadius="14"
                     VerticalAlignment="Center"
                     Opacity="0"
+                    IsHitTestVisible="False"
                     Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     Visibility="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                 <Border.OpacityTransition>
-                    <ScalarTransition Duration="0:0:0.15" />
+                    <ScalarTransition Duration="0:0:0.12" />
                 </Border.OpacityTransition>
                 <Button x:Name="OutgoingReactionButton"
                         Style="{ThemeResource SubtleButtonStyle}"
@@ -83,12 +77,13 @@
                     CornerRadius="14"
                     VerticalAlignment="Center"
                     Opacity="0"
+                    IsHitTestVisible="False"
                     Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
                     BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                     BorderThickness="1"
                     Visibility="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
                 <Border.OpacityTransition>
-                    <ScalarTransition Duration="0:0:0.15" />
+                    <ScalarTransition Duration="0:0:0.12" />
                 </Border.OpacityTransition>
                 <Button x:Name="IncomingReactionButton"
                         Style="{ThemeResource SubtleButtonStyle}"

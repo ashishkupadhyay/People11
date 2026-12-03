@@ -211,6 +211,7 @@
                                                                FontSize="12"
                                                                Foreground="{ThemeResource AppAccentBrush}"
                                                                Visibility="{x:Bind Converter={StaticResource GroupSenderVisibilityConverter}}"
+                                                               MaxWidth="{x:Bind CaptionMaxWidth, Mode=OneWay}"
                                                                TextTrimming="CharacterEllipsis" />
 
                                                     <!-- Quoted / Reply Preview -->
@@ -220,7 +221,8 @@
                                                             BorderThickness="3,0,0,0"
                                                             CornerRadius="4"
                                                             Padding="8,4"
-                                                            Margin="-8,-4,-8,4">
+                                                            Margin="-8,-4,-8,4"
+                                                            MaxWidth="{x:Bind CaptionMaxWidth, Mode=OneWay}">
                                                         <StackPanel Spacing="2">
                                                             <TextBlock Text="{x:Bind QuotedSender, Mode=OneTime}"
                                                                        FontWeight="SemiBold"
@@ -240,7 +242,9 @@
                                                     <Border Visibility="{x:Bind Content.IsImage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                             CornerRadius="6"
                                                             Margin="-8,-4,-8,2"
-                                                            MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}">
+                                                            HorizontalAlignment="Left"
+                                                            MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}"
+                                                            SizeChanged="MediaAttachment_SizeChanged">
                                                         <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
                                                             <!-- Image element (when EffectiveImagePath has value) -->
                                                             <Image Source="{x:Bind Content.EffectiveImagePath, Mode=OneWay, Converter={StaticResource StringToImageSourceConverter}}"
@@ -283,8 +287,10 @@
                                                     <Grid Visibility="{x:Bind Content.IsVideo, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                           CornerRadius="6"
                                                           Margin="-8,-4,-8,2"
+                                                          HorizontalAlignment="Left"
                                                           MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}"
                                                           Background="Transparent"
+                                                          SizeChanged="MediaAttachment_SizeChanged"
                                                           Tapped="MediaBubble_Tapped">
                                                         <!-- Image element (thumbnail/poster) -->
                                                         <Image Source="{x:Bind Content.EffectiveImagePath, Mode=OneWay, Converter={StaticResource StringToImageSourceConverter}}"
@@ -353,8 +359,10 @@
                                                             CornerRadius="8"
                                                             Padding="12,10"
                                                             Margin="-8,-4,-8,4"
+                                                            HorizontalAlignment="Left"
                                                             MinWidth="200"
                                                             MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}"
+                                                            SizeChanged="MediaAttachment_SizeChanged"
                                                             Tapped="DocumentCard_Tapped">
                                                         <StackPanel Spacing="6">
                                                             <Grid ColumnSpacing="12">
@@ -398,13 +406,15 @@
                                                             <!-- Downloaded Action Buttons: Side-by-side Open & Save as -->
                                                             <Grid Visibility="{x:Bind Content.IsDownloaded, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                                   ColumnSpacing="8"
-                                                                  Margin="0,4,0,0">
+                                                                  Margin="0,4,0,0"
+                                                                  Tapped="DocumentButton_Tapped">
                                                                 <Grid.ColumnDefinitions>
                                                                     <ColumnDefinition Width="*" />
                                                                     <ColumnDefinition Width="*" />
                                                                 </Grid.ColumnDefinitions>
                                                                 <Button Grid.Column="0"
                                                                         Click="OpenDocumentDefaultApp_Click"
+                                                                        Tapped="DocumentButton_Tapped"
                                                                         HorizontalAlignment="Stretch"
                                                                         Padding="8,5"
                                                                         CornerRadius="4">
@@ -415,6 +425,7 @@
                                                                 </Button>
                                                                 <Button Grid.Column="1"
                                                                         Click="SaveMediaAs_Click"
+                                                                        Tapped="DocumentButton_Tapped"
                                                                         HorizontalAlignment="Stretch"
                                                                         Padding="8,5"
                                                                         CornerRadius="4">
@@ -435,8 +446,10 @@
                                                             CornerRadius="8"
                                                             Padding="10,8"
                                                             Margin="-8,-4,-8,4"
+                                                            HorizontalAlignment="Left"
                                                             MinWidth="200"
-                                                            MaxWidth="{x:Bind MaxBubbleWidth, Mode=OneWay}">
+                                                            MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}"
+                                                            SizeChanged="MediaAttachment_SizeChanged">
                                                         <Grid ColumnSpacing="10">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="Auto" />

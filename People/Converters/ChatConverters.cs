@@ -164,10 +164,9 @@ public class StringToImageSourceConverter : IValueConverter
 
                     if (bytes != null && bytes.Length > 0)
                     {
-                        var blurred = DecodeAndBlurThumbnail(bytes);
+                        var blurred = DecodeAndBlurThumbnail(bytes, url);
                         if (blurred != null)
                         {
-                            _blurCache[url] = blurred;
                             return blurred;
                         }
                     }
@@ -223,6 +222,24 @@ public class StringToImageSourceConverter : IValueConverter
 
                 if (System.IO.File.Exists(url))
                 {
+                    if (string.Equals(parameter?.ToString(), "Blur", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var cacheKey = "blurfile|" + url;
+                        if (_blurCache.TryGetValue(cacheKey, out var cachedFileBlur))
+                        {
+                            return cachedFileBlur;
+                        }
+                        var fileBytes = System.IO.File.ReadAllBytes(url);
+                        if (fileBytes.Length > 0)
+                        {
+                            var blurred = DecodeAndBlurThumbnail(fileBytes, cacheKey);
+                            if (blurred != null)
+                            {
+                                return blurred;
+                            }
+                        }
+                    }
+
                     var bmp = new BitmapImage();
                     if (string.Equals(parameter?.ToString(), "Avatar", StringComparison.OrdinalIgnoreCase))
                     {
@@ -294,7 +311,7 @@ public class StringToImageSourceConverter : IValueConverter
         return false;
     }
 
-    private static ImageSource? DecodeAndBlurThumbnail(byte[] bytes)
+    private static ImageSource? DecodeAndBlurThumbnail(byte[] bytes, string cacheKey)
     {
         try
         {
@@ -305,47 +322,47 @@ public class StringToImageSourceConverter : IValueConverter
                 srcH = 30;
             }
 
-            // Keep 4x upscaled minimum 160x120 while preserving aspect ratio for pre-allocated WriteableBitmap
-            int targetW = Math.Clamp(srcW * 4, 160, 320);
-            int targetH = Math.Clamp(srcH * 4, 120, 320);
+            // Preserve aspect ratio while ensuring crisp blur canvas (>= 180 short side, <= 320 long side)
+            double scaleUp = Math.Max(4.0, 180.0 / Math.Max(1, Math.Min(srcW, srcH)));
+            scaleUp = Math.Min(scaleUp, 320.0 / Math.Max(1, Math.Max(srcW, srcH)));
+            int targetW = Math.Clamp((int)Math.Round(srcW * scaleUp), 140, 320);
+            int targetH = Math.Clamp((int)Math.Round(srcH * scaleUp), 140, 320);
 
             var dispatcher = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
             var wb = new WriteableBitmap(targetW, targetH);
 
-            // Decode, scale, and blur completely off the UI thread so scrolling/navigation never stalls
+            // Decode, scale, and blur off the UI thread so scrolling/navigation never stalls
             _ = System.Threading.Tasks.Task.Run(async () =>
             {
                 try
                 {
                     using var ras = new Windows.Storage.Streams.InMemoryRandomAccessStream();
-                    using (var stream = ras.AsStreamForWrite())
+                    using (var writer = new Windows.Storage.Streams.DataWriter(ras.GetOutputStreamAt(0)))
                     {
-                        await stream.WriteAsync(bytes, 0, bytes.Length);
-                        await stream.FlushAsync();
+                        writer.WriteBytes(bytes);
+                        await writer.StoreAsync().AsTask().ConfigureAwait(false);
+                        await writer.FlushAsync().AsTask().ConfigureAwait(false);
+                        writer.DetachStream();
                     }
                     ras.Seek(0);
 
-                    var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(ras);
-                    if (decoder.PixelWidth <= 0 || decoder.PixelHeight <= 0) return;
-
-                    var transform = new Windows.Graphics.Imaging.BitmapTransform
-                    {
-                        ScaledWidth = (uint)targetW,
-                        ScaledHeight = (uint)targetH,
-                        InterpolationMode = Windows.Graphics.Imaging.BitmapInterpolationMode.Linear
-                    };
+                    var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(ras).AsTask().ConfigureAwait(false);
+                    int orientedW = (int)decoder.OrientedPixelWidth;
+                    int orientedH = (int)decoder.OrientedPixelHeight;
+                    if (orientedW <= 0 || orientedH <= 0) return;
 
                     var pixelProvider = await decoder.GetPixelDataAsync(
                         Windows.Graphics.Imaging.BitmapPixelFormat.Bgra8,
                         Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied,
-                        transform,
+                        new Windows.Graphics.Imaging.BitmapTransform(),
                         Windows.Graphics.Imaging.ExifOrientationMode.RespectExifOrientation,
-                        Windows.Graphics.Imaging.ColorManagementMode.ColorManageToSRgb);
+                        Windows.Graphics.Imaging.ColorManagementMode.ColorManageToSRgb).AsTask().ConfigureAwait(false);
 
-                    byte[] px = pixelProvider.DetachPixelData();
-                    if (px == null || px.Length == 0) return;
+                    byte[] srcPx = pixelProvider.DetachPixelData();
+                    if (srcPx == null || srcPx.Length < orientedW * orientedH * 4) return;
 
-                    ApplyFastStackBlur(px, targetW, targetH, 10);
+                    byte[] scaledPx = UpscaleBilinear(srcPx, orientedW, orientedH, targetW, targetH);
+                    ApplyFastStackBlur(scaledPx, targetW, targetH, 14);
 
                     var dq = dispatcher ?? wb.DispatcherQueue;
                     dq?.TryEnqueue(() =>
@@ -353,9 +370,14 @@ public class StringToImageSourceConverter : IValueConverter
                         try
                         {
                             using var pixelStream = wb.PixelBuffer.AsStream();
-                            int len = Math.Min(px.Length, (int)pixelStream.Length);
-                            pixelStream.Write(px, 0, len);
+                            int len = Math.Min(scaledPx.Length, (int)pixelStream.Length);
+                            pixelStream.Write(scaledPx, 0, len);
                             wb.Invalidate();
+                            if (_blurCache.Count > 250)
+                            {
+                                _blurCache.Clear();
+                            }
+                            _blurCache[cacheKey] = wb;
                         }
                         catch { }
                     });
@@ -369,6 +391,64 @@ public class StringToImageSourceConverter : IValueConverter
         {
             return null;
         }
+    }
+
+    private static byte[] UpscaleBilinear(byte[] src, int sw, int sh, int dw, int dh)
+    {
+        byte[] dst = new byte[dw * dh * 4];
+        if (sw <= 1 || sh <= 1)
+        {
+            for (int i = 0; i < dst.Length; i += 4)
+            {
+                dst[i] = src[0];
+                dst[i + 1] = src[1];
+                dst[i + 2] = src[2];
+                dst[i + 3] = src[3];
+            }
+            return dst;
+        }
+
+        float xRatio = (float)(sw - 1) / Math.Max(1, dw - 1);
+        float yRatio = (float)(sh - 1) / Math.Max(1, dh - 1);
+
+        for (int y = 0; y < dh; y++)
+        {
+            float sy = y * yRatio;
+            int y0 = (int)sy;
+            int y1 = Math.Min(y0 + 1, sh - 1);
+            float fy = sy - y0;
+            float invFy = 1f - fy;
+            int row0 = y0 * sw * 4;
+            int row1 = y1 * sw * 4;
+            int dstRow = y * dw * 4;
+
+            for (int x = 0; x < dw; x++)
+            {
+                float sx = x * xRatio;
+                int x0 = (int)sx;
+                int x1 = Math.Min(x0 + 1, sw - 1);
+                float fx = sx - x0;
+                float invFx = 1f - fx;
+
+                int idx00 = row0 + x0 * 4;
+                int idx10 = row0 + x1 * 4;
+                int idx01 = row1 + x0 * 4;
+                int idx11 = row1 + x1 * 4;
+                int dIdx = dstRow + x * 4;
+
+                float w00 = invFx * invFy;
+                float w10 = fx * invFy;
+                float w01 = invFx * fy;
+                float w11 = fx * fy;
+
+                dst[dIdx] = (byte)(src[idx00] * w00 + src[idx10] * w10 + src[idx01] * w01 + src[idx11] * w11);
+                dst[dIdx + 1] = (byte)(src[idx00 + 1] * w00 + src[idx10 + 1] * w10 + src[idx01 + 1] * w01 + src[idx11 + 1] * w11);
+                dst[dIdx + 2] = (byte)(src[idx00 + 2] * w00 + src[idx10 + 2] * w10 + src[idx01 + 2] * w01 + src[idx11 + 2] * w11);
+                dst[dIdx + 3] = (byte)(src[idx00 + 3] * w00 + src[idx10 + 3] * w10 + src[idx01 + 3] * w01 + src[idx11 + 3] * w11);
+            }
+        }
+
+        return dst;
     }
 
     private static void ApplyFastStackBlur(byte[] pixels, int w, int h, int radius)

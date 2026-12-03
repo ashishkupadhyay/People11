@@ -49,9 +49,40 @@ public class Message : INotifyPropertyChanged
 
     public double MaxBubbleWidth => _sharedMaxBubbleWidth;
     public double MaxMediaWidth => Math.Min(_sharedMaxMediaWidth, _sharedMaxBubbleWidth);
-    public double CaptionMaxWidth => (Content?.IsImage == true || Content?.IsVideo == true)
-        ? Math.Max(120, MaxMediaWidth - 8)
-        : MaxBubbleWidth;
+
+    private double _renderedMediaWidth;
+    [System.Text.Json.Serialization.JsonIgnore]
+    [NotMapped]
+    public double RenderedMediaWidth
+    {
+        get => _renderedMediaWidth;
+        set
+        {
+            if (Math.Abs(_renderedMediaWidth - value) > 1.0)
+            {
+                _renderedMediaWidth = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CaptionMaxWidth));
+            }
+        }
+    }
+
+    public double CaptionMaxWidth
+    {
+        get
+        {
+            if (Content?.IsMedia == true)
+            {
+                double ceiling = Math.Max(120, MaxMediaWidth - 16);
+                if (_renderedMediaWidth > 140)
+                {
+                    return Math.Clamp(_renderedMediaWidth - 16, 120, ceiling);
+                }
+                return ceiling;
+            }
+            return MaxBubbleWidth;
+        }
+    }
 
     public Message()
     {
@@ -110,6 +141,7 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(ShowStatusIcon));
                 OnPropertyChanged(nameof(CanReact));
+                OnPropertyChanged(nameof(CaptionMaxWidth));
             }
         }
     }
@@ -127,6 +159,7 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(ShowStatusIcon));
                 OnPropertyChanged(nameof(CanReact));
+                OnPropertyChanged(nameof(CaptionMaxWidth));
             }
         }
     }
