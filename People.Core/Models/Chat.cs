@@ -122,9 +122,17 @@ public partial class Chat : ObservableObject
 
     public string Initials => IsGroup ? string.Empty : ExtractInitials(Title);
 
+    public string ColorSeed => !string.IsNullOrWhiteSpace(Id) ? Id : Title;
+
+    partial void OnIdChanged(string value)
+    {
+        OnPropertyChanged(nameof(ColorSeed));
+    }
+
     partial void OnTitleChanged(string value)
     {
         OnPropertyChanged(nameof(Initials));
+        OnPropertyChanged(nameof(ColorSeed));
     }
 
     partial void OnIsGroupChanged(bool value)

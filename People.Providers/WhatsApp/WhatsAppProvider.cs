@@ -743,6 +743,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     IsRevoked = isRevoked,
                     QuotedText = GetOptionalString(root, "quotedText"),
                     QuotedSender = GetOptionalString(root, "quotedSender"),
+                    QuotedParticipant = GetOptionalString(root, "quotedParticipant"),
                     Reactions = reactionsList
                 };
 
@@ -1365,6 +1366,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             IsEdited = !isRevoked && dto.IsEdited,
             QuotedText = isRevoked ? null : dto.QuotedText,
             QuotedSender = isRevoked ? null : dto.QuotedSender,
+            QuotedParticipant = isRevoked ? null : dto.QuotedParticipant,
             Reactions = isRevoked ? new() : (dto.ReactionDetails?.ToList() ?? dto.Reactions?.Select(e => new MessageReaction { Emoji = e, SenderId = "peer", SenderName = null, IsFromMe = false }).ToList() ?? new())
         };
     }
@@ -2148,6 +2150,22 @@ public class WhatsAppProvider : IWhatsAppProvider
                 WhatsAppNative.wa_free_string(ptr);
             }
         }, ct);
+    }
+
+    public string? TryGetCachedProfilePicture(string chatId)
+    {
+        if (string.IsNullOrWhiteSpace(chatId))
+            return null;
+
+        var cleanId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
+        var canonKey = string.Equals(cleanId, "self", StringComparison.OrdinalIgnoreCase)
+            ? "self"
+            : CanonicalizeCacheKey(cleanId);
+
+        if (string.Equals(canonKey, "self", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return TryFindExistingLocalAvatar(canonKey);
     }
 
     public Task<string?> GetProfilePictureUrlAsync(string chatId, CancellationToken ct = default)
@@ -3246,6 +3264,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         public string? MediaType { get; set; }
         public string? QuotedText { get; set; }
         public string? QuotedSender { get; set; }
+        public string? QuotedParticipant { get; set; }
         public List<string>? Reactions { get; set; }
         public List<MessageReaction>? ReactionDetails { get; set; }
         public long Timestamp { get; set; }

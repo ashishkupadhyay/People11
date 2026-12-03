@@ -24,6 +24,7 @@ public interface IWhatsAppProvider : IMessagingProvider
     string? GetContactName(string chatId);
     string? GetPushName(string chatId);
     string? GetPhoneNumber(string chatId);
+    string? TryGetCachedProfilePicture(string chatId);
     Task<string?> GetProfilePictureUrlAsync(string chatId, CancellationToken ct = default);
     Task RefreshMissingProfilePicturesAsync(System.Collections.Generic.IReadOnlyList<Chat> chats, CancellationToken ct = default);
     (bool IsSyncing, int Progress) GetNativeSyncStatus();

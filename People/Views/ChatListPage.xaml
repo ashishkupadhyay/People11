@@ -6,6 +6,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:converters="using:People.Converters"
     xmlns:models="using:People.Core.Models"
+    xmlns:helpers="using:People.Helpers"
     xmlns:lottie="using:CommunityToolkit.WinUI.Lottie"
     mc:Ignorable="d"
     Background="Transparent">
@@ -187,6 +188,7 @@
                                                                    ProfilePicture="{x:Bind ProfilePictureUrl, Mode=OneWay, Converter={StaticResource StringToImageSourceConverter}, ConverterParameter=Avatar}"
                                                                    Initials="{x:Bind Initials, Mode=OneWay}"
                                                                    DisplayName="{x:Bind Name, Mode=OneWay, Converter={StaticResource PersonPictureDisplayNameConverter}}" 
+                                                                   helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed, Mode=OneWay}"
                                                                    Width="36" Height="36" Margin="0,0,10,0"/>
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                                         <TextBlock Text="{x:Bind Name, Mode=OneTime}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
@@ -266,6 +268,7 @@
                                            IsGroup="{x:Bind ShowGroupPlaceholder, Mode=OneWay}"
                                            Initials="{x:Bind Initials, Mode=OneWay}"
                                            DisplayName="{x:Bind Title, Mode=OneWay, Converter={StaticResource PersonPictureDisplayNameConverter}}" 
+                                           helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed, Mode=OneWay}"
                                            Width="48" Height="48" Margin="0,0,12,0"/>
                             
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">

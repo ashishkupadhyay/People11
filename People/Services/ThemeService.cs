@@ -24,6 +24,15 @@ public class ThemeService : IThemeService
     private string _currentTheme = "Default";
     private string? _activePlatform;
 
+    public bool IsDarkTheme => _currentTheme switch
+    {
+        "Dark" => true,
+        "Light" => false,
+        _ => (App.Current.MainWindow?.Content is FrameworkElement root && root.ActualTheme != ElementTheme.Default)
+            ? root.ActualTheme == ElementTheme.Dark
+            : App.Current.RequestedTheme == ApplicationTheme.Dark
+    };
+
     public ThemeService(ISettingsService settingsService, IDispatcherService dispatcherService)
     {
         _settingsService = settingsService;
