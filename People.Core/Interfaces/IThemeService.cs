@@ -2,6 +2,7 @@ namespace People.Core.Interfaces;
 
 public interface IThemeService
 {
+    bool IsDarkTheme { get; }
     void Initialize();
     void SetTheme(string theme);
     void SetBackdrop(string backdrop);

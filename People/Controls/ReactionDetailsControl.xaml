@@ -6,6 +6,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:models="using:People.Core.Models"
     xmlns:converters="using:People.Converters"
+    xmlns:helpers="using:People.Helpers"
     mc:Ignorable="d">
 
     <UserControl.Resources>
@@ -73,7 +74,12 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <PersonPicture Grid.Column="0" Width="32" Height="32" DisplayName="{x:Bind DisplayName}" />
+                            <PersonPicture Grid.Column="0"
+                                           Width="32"
+                                           Height="32"
+                                           Initials="{x:Bind Initials}"
+                                           DisplayName="{x:Bind DisplayName}"
+                                           helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed}" />
 
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind DisplayName}" FontSize="13" FontWeight="Medium" Foreground="{ThemeResource TextFillColorPrimaryBrush}" TextTrimming="CharacterEllipsis" />

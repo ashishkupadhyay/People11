@@ -6,6 +6,7 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:converters="using:People.Converters"
     xmlns:models="using:People.Core.Models"
+    xmlns:helpers="using:People.Helpers"
     xmlns:local="using:People.Views.Dialogs"
     mc:Ignorable="d"
     Title="Forward message"
@@ -50,7 +51,8 @@
                                            ProfilePicture="{x:Bind PictureUrl, Mode=OneWay, Converter={StaticResource StringToImageSourceConverter}, ConverterParameter=Avatar}"
                                            IsGroup="{x:Bind ShowGroupPlaceholder, Mode=OneWay}"
                                            Initials="{x:Bind Initials, Mode=OneWay}"
-                                           DisplayName="{x:Bind Title, Mode=OneWay, Converter={StaticResource PersonPictureDisplayNameConverter}}" />
+                                           DisplayName="{x:Bind Title, Mode=OneWay, Converter={StaticResource PersonPictureDisplayNameConverter}}"
+                                           helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed, Mode=OneWay}" />
                             <TextBlock Grid.Column="1"
                                        Text="{x:Bind Title, Mode=OneWay}"
                                        FontWeight="Medium"

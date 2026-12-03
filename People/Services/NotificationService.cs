@@ -39,15 +39,18 @@ public sealed class NotificationService : INotificationService
     private readonly ISettingsService _settingsService;
     private readonly IDispatcherService _dispatcherService;
     private readonly ILogger<NotificationService>? _logger;
+    private readonly IThemeService? _themeService;
 
     public NotificationService(
         ISettingsService settingsService,
         IDispatcherService dispatcherService,
-        ILogger<NotificationService>? logger = null)
+        ILogger<NotificationService>? logger = null,
+        IThemeService? themeService = null)
     {
         _settingsService = settingsService;
         _dispatcherService = dispatcherService;
         _logger = logger;
+        _themeService = themeService;
     }
 
     /// <summary>
@@ -567,7 +570,16 @@ public sealed class NotificationService : INotificationService
         }
 
         // If contact/group has no profile picture, render a crisp circular initials badge in LocalState
-        return await RenderFallbackInitialsAvatarAsync(chatId, titleLine).ConfigureAwait(false);
+        return await RenderFallbackInitialsAvatarAsync(chatId, titleLine, IsDarkThemeActive()).ConfigureAwait(false);
+    }
+
+    private bool IsDarkThemeActive()
+    {
+        if (_themeService != null)
+        {
+            return _themeService.IsDarkTheme;
+        }
+        return Microsoft.UI.Xaml.Application.Current?.RequestedTheme == Microsoft.UI.Xaml.ApplicationTheme.Dark;
     }
 
     private static Uri? StageAvatarFileToLocalFolder(string chatId, string sourceFilePath)
@@ -602,16 +614,25 @@ public sealed class NotificationService : INotificationService
         }
     }
 
-    private static async Task<Uri?> RenderFallbackInitialsAvatarAsync(string chatId, string titleLine)
+    private static async Task<Uri?> RenderFallbackInitialsAvatarAsync(string chatId, string titleLine, bool isDarkTheme)
     {
         try
         {
-            var initials = ExtractInitials(titleLine);
+            var initials = Chat.ExtractInitials(titleLine);
+            bool useGlyph = string.IsNullOrEmpty(initials);
+            string drawText = useGlyph ? "\uE77B" : initials;
+
             var stageDir = Path.Combine(ApplicationData.Current.LocalFolder.Path, "NotificationAvatars");
             Directory.CreateDirectory(stageDir);
 
-            var bg = PickBadgeColor(chatId);
-            var key = ComputeStableKey($"fallback|{initials}|{bg.R:X2}{bg.G:X2}{bg.B:X2}");
+            var colorSeed = !string.IsNullOrWhiteSpace(chatId) ? chatId : titleLine;
+            var entry = People.Core.Helpers.ParticipantColorHelper.GetEntry(colorSeed, isDarkTheme);
+            var bg = Color.FromArgb(255, entry.AvatarBackground.R, entry.AvatarBackground.G, entry.AvatarBackground.B);
+            var fg = Color.FromArgb(255, entry.AvatarForeground.R, entry.AvatarForeground.G, entry.AvatarForeground.B);
+
+            var modeTag = isDarkTheme ? "d" : "l";
+            var glyphTag = useGlyph ? "glyph" : initials;
+            var key = ComputeStableKey($"fallback|{modeTag}|{glyphTag}|{bg.R:X2}{bg.G:X2}{bg.B:X2}|{fg.R:X2}{fg.G:X2}{fg.B:X2}");
             var fileName = $"init_{key}.png";
             var destPath = Path.Combine(stageDir, fileName);
 
@@ -625,13 +646,13 @@ public sealed class NotificationService : INotificationService
                     ds.Clear(bg);
                     using var format = new CanvasTextFormat
                     {
-                        FontFamily = "Segoe UI Variable Display",
-                        FontSize = 38f,
-                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        FontFamily = useGlyph ? "Segoe Fluent Icons" : "Segoe UI Variable Display",
+                        FontSize = useGlyph ? 42f : 38f,
+                        FontWeight = useGlyph ? Microsoft.UI.Text.FontWeights.Normal : Microsoft.UI.Text.FontWeights.SemiBold,
                         HorizontalAlignment = CanvasHorizontalAlignment.Center,
                         VerticalAlignment = CanvasVerticalAlignment.Center
                     };
-                    ds.DrawText(initials, new Windows.Foundation.Rect(0, 0, size, size), Colors.White, format);
+                    ds.DrawText(drawText, new Windows.Foundation.Rect(0, 0, size, size), fg, format);
                 }
 
                 var tmpPath = destPath + $".tmp.{Guid.NewGuid():N}";
@@ -649,42 +670,6 @@ public sealed class NotificationService : INotificationService
         {
             return null;
         }
-    }
-
-    private static string ExtractInitials(string title)
-    {
-        if (string.IsNullOrWhiteSpace(title)) return "?";
-        var parts = title.Split(new[] { ' ', '-', '_', '(', ')' }, StringSplitOptions.RemoveEmptyEntries);
-        var letters = new StringBuilder(2);
-        foreach (var part in parts)
-        {
-            foreach (char ch in part)
-            {
-                if (char.IsLetterOrDigit(ch))
-                {
-                    letters.Append(char.ToUpperInvariant(ch));
-                    break;
-                }
-            }
-            if (letters.Length >= 2) break;
-        }
-        return letters.Length > 0 ? letters.ToString() : "?";
-    }
-
-    private static Color PickBadgeColor(string seed)
-    {
-        ReadOnlySpan<Color> palette = stackalloc Color[]
-        {
-            Color.FromArgb(255, 0, 120, 212),
-            Color.FromArgb(255, 16, 124, 16),
-            Color.FromArgb(255, 0, 130, 114),
-            Color.FromArgb(255, 135, 100, 184),
-            Color.FromArgb(255, 202, 80, 16),
-            Color.FromArgb(255, 194, 57, 179),
-            Color.FromArgb(255, 3, 131, 135)
-        };
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(seed));
-        return palette[hash[0] % palette.Length];
     }
 
     private static bool TryGetAppIconUri(out Uri uri)

@@ -48,7 +48,10 @@ public class Message : INotifyPropertyChanged
     public static event EventHandler? SharedMaxWidthChanged;
 
     public double MaxBubbleWidth => _sharedMaxBubbleWidth;
-    public double MaxMediaWidth => Math.Min(_sharedMaxMediaWidth, _sharedMaxBubbleWidth);
+    public double ContentMaxWidth => IsIncomingGroupMessage
+        ? Math.Max(160, _sharedMaxBubbleWidth - 38)
+        : _sharedMaxBubbleWidth;
+    public double MaxMediaWidth => Math.Min(_sharedMaxMediaWidth, ContentMaxWidth);
 
     private double _renderedMediaWidth;
     [System.Text.Json.Serialization.JsonIgnore]
@@ -80,7 +83,7 @@ public class Message : INotifyPropertyChanged
                 }
                 return ceiling;
             }
-            return MaxBubbleWidth;
+            return ContentMaxWidth;
         }
     }
 
@@ -89,16 +92,160 @@ public class Message : INotifyPropertyChanged
         SharedMaxWidthChanged += (s, e) =>
         {
             OnPropertyChanged(nameof(MaxBubbleWidth));
+            OnPropertyChanged(nameof(ContentMaxWidth));
             OnPropertyChanged(nameof(MaxMediaWidth));
             OnPropertyChanged(nameof(CaptionMaxWidth));
         };
     }
     public string Id { get; set; } = string.Empty;
-    public string ChatId { get; set; } = string.Empty;
+    private string _chatId = string.Empty;
+    public string ChatId
+    {
+        get => _chatId;
+        set
+        {
+            if (_chatId != value)
+            {
+                _chatId = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsGroupChat));
+                OnPropertyChanged(nameof(IsIncomingGroupMessage));
+                OnPropertyChanged(nameof(ContentMaxWidth));
+                OnPropertyChanged(nameof(MaxMediaWidth));
+                OnPropertyChanged(nameof(CaptionMaxWidth));
+                OnPropertyChanged(nameof(QuotedGroupColorSeed));
+            }
+        }
+    }
     public string PlatformId { get; set; } = string.Empty;
-    public string SenderId { get; set; } = string.Empty;
-    public string? SenderName { get; set; }
-    public bool IsOutgoing { get; set; }
+    private string _senderId = string.Empty;
+    public string SenderId
+    {
+        get => _senderId;
+        set
+        {
+            if (_senderId != value)
+            {
+                _senderId = value ?? string.Empty;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SenderColorSeed));
+            }
+        }
+    }
+    private string? _senderName;
+    public string? SenderName
+    {
+        get => _senderName;
+        set
+        {
+            if (_senderName != value)
+            {
+                _senderName = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(SenderInitials));
+                OnPropertyChanged(nameof(SenderAvatarDisplayName));
+                OnPropertyChanged(nameof(SenderColorSeed));
+            }
+        }
+    }
+
+    private string? _senderPhoneNumber;
+    [System.Text.Json.Serialization.JsonIgnore]
+    [NotMapped]
+    public string? SenderPhoneNumber
+    {
+        get => _senderPhoneNumber;
+        set
+        {
+            if (_senderPhoneNumber != value)
+            {
+                _senderPhoneNumber = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasSenderPhoneNumber));
+            }
+        }
+    }
+
+    private string? _senderPictureUrl;
+    [System.Text.Json.Serialization.JsonIgnore]
+    [NotMapped]
+    public string? SenderPictureUrl
+    {
+        get => _senderPictureUrl;
+        set
+        {
+            if (_senderPictureUrl != value)
+            {
+                _senderPictureUrl = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    private bool _isOutgoing;
+    public bool IsOutgoing
+    {
+        get => _isOutgoing;
+        set
+        {
+            if (_isOutgoing != value)
+            {
+                _isOutgoing = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsIncomingGroupMessage));
+                OnPropertyChanged(nameof(ContentMaxWidth));
+                OnPropertyChanged(nameof(MaxMediaWidth));
+                OnPropertyChanged(nameof(CaptionMaxWidth));
+                OnPropertyChanged(nameof(ShowStatusIcon));
+                OnPropertyChanged(nameof(RevokedDisplayText));
+            }
+        }
+    }
+
+    [NotMapped]
+    public bool IsGroupChat => !string.IsNullOrEmpty(ChatId) &&
+        (ChatId.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase) || ChatId.Contains("group", StringComparison.OrdinalIgnoreCase));
+
+    [NotMapped]
+    public bool IsIncomingGroupMessage => !IsOutgoing && !IsSystemNotice && IsGroupChat;
+
+    [NotMapped]
+    public bool HasSenderPhoneNumber => !string.IsNullOrWhiteSpace(_senderPhoneNumber);
+
+    [NotMapped]
+    public string SenderColorSeed => !string.IsNullOrWhiteSpace(_senderId) ? _senderId : (_senderName ?? string.Empty);
+
+    [NotMapped]
+    public string SenderInitials
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_senderName)) return string.Empty;
+            var cleaned = _senderName.Trim().TrimStart('~').Trim();
+            if (string.Equals(cleaned, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase) ||
+                People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(cleaned))
+            {
+                return string.Empty;
+            }
+            return Chat.ExtractInitials(cleaned);
+        }
+    }
+
+    [NotMapped]
+    public string SenderAvatarDisplayName
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_senderName)) return string.Empty;
+            var cleaned = _senderName.Trim().TrimStart('~').Trim();
+            if (string.Equals(cleaned, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase) ||
+                People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(cleaned))
+            {
+                return string.Empty;
+            }
+            return cleaned;
+        }
+    }
     public DateTimeOffset Timestamp { get; set; }
     private bool _isEdited;
     public bool IsEdited
@@ -175,9 +322,65 @@ public class Message : INotifyPropertyChanged
 
     // Reply / Quote information
     public string? QuotedText { get; set; }
-    public string? QuotedSender { get; set; }
+
+    private string? _quotedSender;
+    public string? QuotedSender
+    {
+        get => _quotedSender;
+        set
+        {
+            if (_quotedSender != value)
+            {
+                _quotedSender = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(QuotedGroupColorSeed));
+            }
+        }
+    }
+
     public string? QuotedMessageId { get; set; }
-    public string? QuotedParticipant { get; set; }
+
+    private string? _quotedParticipant;
+    public string? QuotedParticipant
+    {
+        get => _quotedParticipant;
+        set
+        {
+            if (_quotedParticipant != value)
+            {
+                _quotedParticipant = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(QuotedGroupColorSeed));
+            }
+        }
+    }
+
+    private string? _quotedSenderPhoneNumber;
+    [System.Text.Json.Serialization.JsonIgnore]
+    [NotMapped]
+    public string? QuotedSenderPhoneNumber
+    {
+        get => _quotedSenderPhoneNumber;
+        set
+        {
+            if (_quotedSenderPhoneNumber != value)
+            {
+                _quotedSenderPhoneNumber = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasQuotedSenderPhoneNumber));
+            }
+        }
+    }
+
+    [NotMapped]
+    public bool HasQuotedSenderPhoneNumber => !string.IsNullOrWhiteSpace(_quotedSenderPhoneNumber);
+
+    [NotMapped]
+    public string? QuotedGroupColorSeed => IsGroupChat
+        ? (!string.IsNullOrWhiteSpace(_quotedParticipant)
+            ? _quotedParticipant
+            : (!string.IsNullOrWhiteSpace(_quotedSender) ? _quotedSender : null))
+        : null;
 
     // Reactions
     private List<MessageReaction> _reactions = new();

@@ -11,4 +11,14 @@ public class MessageReaction
     public DateTimeOffset Timestamp { get; set; } = DateTimeOffset.UtcNow;
 
     public string DisplayName => IsFromMe ? "You" : (!string.IsNullOrWhiteSpace(SenderName) ? SenderName : (!string.IsNullOrWhiteSpace(SenderId) ? SenderId : "Unknown"));
+
+    public string Initials => Chat.ExtractInitials(DisplayName);
+
+    public string ColorSeed => IsFromMe
+        ? "me"
+        : (!string.IsNullOrWhiteSpace(SenderId) &&
+           !SenderId.Equals("unknown", StringComparison.OrdinalIgnoreCase) &&
+           !SenderId.Equals("peer", StringComparison.OrdinalIgnoreCase)
+            ? SenderId
+            : DisplayName);
 }
