@@ -307,11 +307,16 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
     }
 
-    public async Task ReauthenticateAsync(CancellationToken ct = default)
+    public async Task SignOutAsync(CancellationToken ct = default)
     {
-        _logger?.LogInformation("Starting WhatsApp reauthentication: cleaning session and restarting QR flow.");
+        _logger?.LogInformation("Signing out of WhatsApp: stopping backend and clearing session.");
         _memoryMessageCache.Clear();
         _pdoAttemptedChats.Clear();
+        _localAvatarPathCache.Clear();
+        _lastAvatarAttempt.Clear();
+        _inflightPictureLookups.Clear();
+        _inflightAvatarDownloads.Clear();
+
         await DisconnectAsync();
 
         try
@@ -319,8 +324,14 @@ public class WhatsAppProvider : IWhatsAppProvider
             var dbPath = GetSessionDbPath();
             await Task.Run(() => WhatsAppNative.wa_clear_session(dbPath), ct);
 
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 15; i++)
             {
+                bool anyLeft = File.Exists(dbPath)
+                    || File.Exists(dbPath + "-shm")
+                    || File.Exists(dbPath + "-wal");
+                if (!anyLeft && !File.Exists(dbPath + ".cache.json"))
+                    break;
+
                 try
                 {
                     if (File.Exists(dbPath)) File.Delete(dbPath);
@@ -328,7 +339,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                     if (File.Exists(dbPath + "-wal")) File.Delete(dbPath + "-wal");
                     var cachePath = dbPath + ".cache.json";
                     if (File.Exists(cachePath)) File.Delete(cachePath);
-                    break;
+                    var tmpCachePath = dbPath + ".cache.json.tmp";
+                    if (File.Exists(tmpCachePath)) File.Delete(tmpCachePath);
                 }
                 catch
                 {
@@ -340,6 +352,11 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             _logger?.LogWarning(ex, "Failed to clean some WhatsApp session files.");
         }
+    }
+
+    public async Task ReauthenticateAsync(CancellationToken ct = default)
+    {
+        await SignOutAsync(ct);
 
         ConnectionState = ConnectionState.Connecting;
         OnConnectionStateChanged(ConnectionState);
@@ -419,19 +436,22 @@ public class WhatsAppProvider : IWhatsAppProvider
             }
         }
 
-        _ = Task.Run(async () =>
+        _ = Task.Run(() =>
         {
             try
             {
                 if (instance._clientPtr != IntPtr.Zero)
                 {
-                    var latest = instance.ReadMessagesFromNative(instance._clientPtr, cleanId, 0, 100);
+                    var latest = instance.ReadMessagesFromNative(instance._clientPtr, cleanId, 0, 60);
                     if (latest.Count > 0)
                     {
                         instance.UpsertMemoryCacheMessages(cleanId, latest);
                         if (instance._messageRepository != null)
                         {
-                            try { await instance._messageRepository.SaveManyAsync(latest); } catch { }
+                            foreach (var m in latest)
+                            {
+                                instance._messageSaveChannel.Writer.TryWrite(CloneMessage(m));
+                            }
                         }
                     }
                 }
@@ -555,9 +575,18 @@ public class WhatsAppProvider : IWhatsAppProvider
                                 var picMap = await instance._chatRepository.GetPictureUrlsByPlatformAsync(instance.PlatformId).ConfigureAwait(false);
                                 foreach (var rc in chats)
                                 {
-                                    if (string.IsNullOrEmpty(rc.PictureUrl) && picMap.TryGetValue(rc.Id, out var cachedPic))
+                                    if (string.IsNullOrEmpty(rc.PictureUrl) &&
+                                        instance.TryResolvePictureFromMap(picMap, rc.Id, out var cachedPic))
                                     {
                                         rc.PictureUrl = instance.TryFindExistingLocalAvatar(rc.Id, cachedPic) ?? cachedPic;
+                                    }
+                                    else
+                                    {
+                                        var localPic = instance.TryFindExistingLocalAvatar(rc.Id, rc.PictureUrl);
+                                        if (!string.IsNullOrEmpty(localPic))
+                                        {
+                                            rc.PictureUrl = localPic;
+                                        }
                                     }
                                 }
                             }
@@ -833,7 +862,8 @@ public class WhatsAppProvider : IWhatsAppProvider
 
                         foreach (var rc in remoteChats)
                         {
-                            if (string.IsNullOrEmpty(rc.PictureUrl) && picMap.TryGetValue(rc.Id, out var cachedPic))
+                            if (string.IsNullOrEmpty(rc.PictureUrl) &&
+                                TryResolvePictureFromMap(picMap, rc.Id, out var cachedPic))
                             {
                                 rc.PictureUrl = cachedPic;
                             }
@@ -845,6 +875,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                         }
                     }
                     catch { }
+
+                    PrewarmTopMemoryCaches(remoteChats);
 
                     _ = Task.Run(async () =>
                     {
@@ -881,6 +913,65 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
 
         return Array.Empty<Chat>();
+    }
+
+    private bool TryResolvePictureFromMap(Dictionary<string, string> picMap, string chatId, out string? pictureUrl)
+    {
+        pictureUrl = null;
+        if (picMap == null || picMap.Count == 0 || string.IsNullOrWhiteSpace(chatId))
+            return false;
+
+        if (picMap.TryGetValue(chatId, out var direct) && !string.IsNullOrWhiteSpace(direct))
+        {
+            pictureUrl = direct;
+            return true;
+        }
+
+        var clean = CanonicalizeCacheKey(chatId);
+        if (!string.IsNullOrEmpty(clean))
+        {
+            if (picMap.TryGetValue(clean, out var byClean) && !string.IsNullOrWhiteSpace(byClean))
+            {
+                pictureUrl = byClean;
+                return true;
+            }
+            if (picMap.TryGetValue("wa_" + clean, out var byPrefixed) && !string.IsNullOrWhiteSpace(byPrefixed))
+            {
+                pictureUrl = byPrefixed;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int _prewarmedOnce;
+
+    private void PrewarmTopMemoryCaches(IReadOnlyList<Chat> chats)
+    {
+        if (chats.Count == 0 || _clientPtr == IntPtr.Zero) return;
+        if (Interlocked.CompareExchange(ref _prewarmedOnce, 1, 0) != 0) return;
+
+        var topChats = chats.Take(8).Select(c => c.Id).Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
+        if (topChats.Count == 0) return;
+
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                foreach (var cid in topChats)
+                {
+                    if (_clientPtr == IntPtr.Zero || _providerLifetimeCts.IsCancellationRequested) break;
+                    var clean = CanonicalizeCacheKey(cid);
+                    if (string.IsNullOrEmpty(clean) || _memoryMessageCache.ContainsKey(clean)) continue;
+                    var msgs = ReadMessagesFromNative(_clientPtr, cid, 0, 30);
+                    if (msgs.Count > 0)
+                    {
+                        UpsertMemoryCacheMessages(clean, msgs);
+                    }
+                }
+            }
+            catch { }
+        });
     }
 
     public string? GetContactName(string chatId)
@@ -1257,6 +1348,16 @@ public class WhatsAppProvider : IWhatsAppProvider
                     if (m.IsEdited)
                     {
                         existing.IsEdited = true;
+                    }
+                    if (!m.IsOutgoing &&
+                        !string.IsNullOrWhiteSpace(m.SenderName) &&
+                        !string.Equals(m.SenderName, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase) &&
+                        !People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(m.SenderName) &&
+                        (string.IsNullOrWhiteSpace(existing.SenderName) ||
+                         string.Equals(existing.SenderName, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase) ||
+                         People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(existing.SenderName)))
+                    {
+                        existing.SenderName = m.SenderName;
                     }
                     if (m.Content != null && (existing.Content == null ||
                         existing.Content.IsRevoked != m.Content.IsRevoked ||
@@ -2986,19 +3087,27 @@ public class WhatsAppProvider : IWhatsAppProvider
             await File.WriteAllBytesAsync(tmpPath, bytes).ConfigureAwait(false);
             File.Move(tmpPath, targetPath, overwrite: true);
 
-            try
+            _localAvatarPathCache[canonicalChatId] = targetPath;
+
+            var dir = _avatarCacheDir;
+            var keepPath = targetPath;
+            var filePattern = $"{prefix}__*.jpg";
+            _ = Task.Run(async () =>
             {
-                foreach (var oldFile in Directory.EnumerateFiles(_avatarCacheDir, $"{prefix}__*.jpg"))
+                try
                 {
-                    if (!string.Equals(oldFile, targetPath, StringComparison.OrdinalIgnoreCase))
+                    await Task.Delay(2000).ConfigureAwait(false);
+                    foreach (var oldFile in Directory.EnumerateFiles(dir, filePattern))
                     {
-                        try { File.Delete(oldFile); } catch { }
+                        if (!string.Equals(oldFile, keepPath, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { File.Delete(oldFile); } catch { }
+                        }
                     }
                 }
-            }
-            catch { }
+                catch { }
+            });
 
-            _localAvatarPathCache[canonicalChatId] = targetPath;
             return targetPath;
         }
         catch

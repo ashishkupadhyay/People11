@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -137,6 +138,7 @@ public partial class App : Application
                             await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
                             await db.Database.ExecuteSqlRawAsync("PRAGMA busy_timeout=5000;");
                             await db.Database.ExecuteSqlRawAsync("PRAGMA synchronous=NORMAL;");
+                            _ = await db.Messages.AsNoTracking().OrderByDescending(m => m.Timestamp).Take(1).ToListAsync();
                         }
                         catch { }
                     }

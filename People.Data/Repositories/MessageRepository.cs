@@ -303,7 +303,18 @@ public class MessageRepository : IMessageRepository
         if (existing.Status != incoming.Status) existing.Status = incoming.Status;
         if (existing.SenderName != incoming.SenderName && !string.IsNullOrEmpty(incoming.SenderName))
         {
-            existing.SenderName = incoming.SenderName;
+            bool existingIsPlaceholder = string.IsNullOrWhiteSpace(existing.SenderName)
+                || string.Equals(existing.SenderName, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase)
+                || existing.SenderName.TrimStart().StartsWith('+')
+                || People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(existing.SenderName);
+            bool incomingIsPlaceholder = string.Equals(incoming.SenderName, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase)
+                || incoming.SenderName.TrimStart().StartsWith('+')
+                || People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(incoming.SenderName);
+
+            if (existingIsPlaceholder || !incomingIsPlaceholder)
+            {
+                existing.SenderName = incoming.SenderName;
+            }
         }
         if (existing.IsEdited != incoming.IsEdited) existing.IsEdited = incoming.IsEdited;
         if (incoming.Content != null) existing.Content = incoming.Content;

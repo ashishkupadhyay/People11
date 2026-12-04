@@ -248,11 +248,7 @@
                       AutomationProperties.Name="Chats list"
                       AutomationProperties.AutomationId="ChatsListView">
                 <ListView.ItemContainerTransitions>
-                    <TransitionCollection>
-                        <EntranceThemeTransition IsStaggeringEnabled="True" />
-                        <AddDeleteThemeTransition />
-                        <ReorderThemeTransition />
-                    </TransitionCollection>
+                    <TransitionCollection />
                 </ListView.ItemContainerTransitions>
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="models:Chat">

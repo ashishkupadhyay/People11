@@ -113,36 +113,31 @@ public sealed partial class ConversationPage : Page
             _isRestoringScrollAnchor = false;
             ScrollToTarget();
 
-            // Perform post-layout adjustment once virtualization containers begin measuring
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
                 if (token.IsCancellationRequested) return;
                 ScrollToTarget();
+                _lastScrollVerticalOffset = _messagesScrollViewer?.VerticalOffset ?? 0;
+                _initialLoadComplete = true;
             });
 
-            // Allow the layout pass and container virtualization to settle at the true scroll extent
-            _ = Task.Run(async () =>
+            if (ViewModel.Messages.Any(m => m.ShowUnreadSeparator))
             {
-                try
+                _ = Task.Run(async () =>
                 {
-                    await Task.Delay(80, token);
-                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                    try
                     {
-                        if (token.IsCancellationRequested) return;
-                        ScrollToTarget();
-                    });
-
-                    await Task.Delay(180, token);
-                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-                    {
-                        if (token.IsCancellationRequested) return;
-                        ScrollToTarget();
-                        _lastScrollVerticalOffset = _messagesScrollViewer?.VerticalOffset ?? 0;
-                        _initialLoadComplete = true;
-                    });
-                }
-                catch (OperationCanceledException) { }
-            }, token);
+                        await Task.Delay(75, token);
+                        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                        {
+                            if (token.IsCancellationRequested) return;
+                            ScrollToTarget();
+                            _lastScrollVerticalOffset = _messagesScrollViewer?.VerticalOffset ?? 0;
+                        });
+                    }
+                    catch (OperationCanceledException) { }
+                }, token);
+            }
         };
 
         ViewModel.OlderMessagesLoaded += (s, anchor) =>
@@ -151,11 +146,12 @@ public sealed partial class ConversationPage : Page
             {
                 _isRestoringScrollAnchor = true;
                 MessagesListView.ScrollIntoView(anchor, ScrollIntoViewAlignment.Leading);
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () =>
+                EnsureContainerBelowHeader(anchor, 8);
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 {
                     try
                     {
-                        await Task.Delay(120);
+                        EnsureContainerBelowHeader(anchor, 8);
                         _lastScrollVerticalOffset = _messagesScrollViewer?.VerticalOffset ?? 0;
                     }
                     finally
@@ -172,9 +168,13 @@ public sealed partial class ConversationPage : Page
             {
                 if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
                 {
-                    MediaViewerPlayer.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path));
+                    if (MediaViewerPlayer == null) FindName(nameof(MediaViewerOverlay));
+                    if (MediaViewerPlayer != null)
+                    {
+                        MediaViewerPlayer.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path));
+                    }
                 }
-                else
+                else if (MediaViewerPlayer != null)
                 {
                     MediaViewerPlayer.MediaPlayer?.Pause();
                     MediaViewerPlayer.Source = null;
@@ -184,7 +184,7 @@ public sealed partial class ConversationPage : Page
 
         KeyDown += (s, e) =>
         {
-            if (WhiteBoardOverlay.Visibility == Visibility.Visible && e.Key == Windows.System.VirtualKey.Escape)
+            if (WhiteBoardOverlay?.Visibility == Visibility.Visible && e.Key == Windows.System.VirtualKey.Escape)
             {
                 WhiteBoardOverlay.Visibility = Visibility.Collapsed;
                 e.Handled = true;
@@ -204,7 +204,12 @@ public sealed partial class ConversationPage : Page
             {
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    try { LightboxEntranceStoryboard?.Begin(); } catch { }
+                    try
+                    {
+                        if (MediaViewerOverlay == null) FindName(nameof(MediaViewerOverlay));
+                        LightboxEntranceStoryboard?.Begin();
+                    }
+                    catch { }
                 });
             }
         };
@@ -220,10 +225,9 @@ public sealed partial class ConversationPage : Page
     {
         if (ViewModel == null || ViewModel.Messages.Count == 0) return;
 
-        MessagesListView.UpdateLayout();
-
         if (_messagesScrollViewer == null)
         {
+            MessagesListView.UpdateLayout();
             _messagesScrollViewer = FindVisualChild<ScrollViewer>(MessagesListView);
         }
 
@@ -231,6 +235,7 @@ public sealed partial class ConversationPage : Page
         if (unreadTarget != null)
         {
             MessagesListView.ScrollIntoView(unreadTarget, ScrollIntoViewAlignment.Leading);
+            EnsureContainerBelowHeader(unreadTarget, 12);
         }
         else
         {
@@ -242,6 +247,37 @@ public sealed partial class ConversationPage : Page
         }
 
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateScrollToBottomButton);
+    }
+
+    private void EnsureContainerBelowHeader(object targetItem, double extraGap)
+    {
+        MessagesListView.UpdateLayout();
+        if (_messagesScrollViewer == null)
+        {
+            _messagesScrollViewer = FindVisualChild<ScrollViewer>(MessagesListView);
+        }
+        if (_messagesScrollViewer == null) return;
+
+        double headerH = ConversationHeaderBorder?.ActualHeight ?? 0;
+        if (headerH <= 0 && HeaderSpacer != null) headerH = HeaderSpacer.Height;
+        if (headerH <= 0) headerH = 73;
+        double desiredTop = headerH + extraGap;
+
+        if (MessagesListView.ContainerFromItem(targetItem) is FrameworkElement container)
+        {
+            var topY = container.TransformToVisual(MessagesListView).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+            if (topY < desiredTop)
+            {
+                double delta = desiredTop - topY;
+                double targetOffset = Math.Max(0, _messagesScrollViewer.VerticalOffset - delta);
+                _messagesScrollViewer.ChangeView(null, targetOffset, null, disableAnimation: true);
+            }
+        }
+        else if (_messagesScrollViewer.VerticalOffset > 0)
+        {
+            double targetOffset = Math.Max(0, _messagesScrollViewer.VerticalOffset - desiredTop);
+            _messagesScrollViewer.ChangeView(null, targetOffset, null, disableAnimation: true);
+        }
     }
 
     private bool _isScrollToBottomVisible;
@@ -1397,8 +1433,12 @@ public sealed partial class ConversationPage : Page
     private void AttachWhiteBoard_Click(object sender, RoutedEventArgs e)
     {
         AttachFlyout?.Hide();
-        WhiteBoard.Reset();
-        WhiteBoardOverlay.Visibility = Visibility.Visible;
+        if (WhiteBoardOverlay == null) FindName(nameof(WhiteBoardOverlay));
+        WhiteBoard?.Reset();
+        if (WhiteBoardOverlay != null)
+        {
+            WhiteBoardOverlay.Visibility = Visibility.Visible;
+        }
     }
 
     private void WhiteBoard_CancelClicked(object sender, EventArgs e)

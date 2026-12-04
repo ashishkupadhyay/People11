@@ -16,6 +16,7 @@ public interface IWhatsAppProvider : IMessagingProvider
     event EventHandler<(string ChatId, string? PictureUrl)>? ChatPictureUpdated;
     event EventHandler<(string MessageId, long BytesReceived, long TotalBytes)>? MediaDownloadProgress;
     Task AuthenticateAsync(CancellationToken ct = default);
+    Task SignOutAsync(CancellationToken ct = default);
     Task ReauthenticateAsync(CancellationToken ct = default);
     Task<System.Collections.Generic.IReadOnlyList<Contact>> GetContactsAsync(CancellationToken ct = default);
     System.Collections.Generic.IReadOnlyList<Chat> GetCachedChats();

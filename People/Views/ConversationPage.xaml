@@ -839,10 +839,10 @@
 
         <!-- In-App Media Viewer Lightbox Modal -->
         <Grid x:Name="MediaViewerOverlay"
+              x:Load="{x:Bind ViewModel.IsMediaViewerOpen, Mode=OneWay}"
               Grid.RowSpan="3"
               Canvas.ZIndex="1000"
               Background="#E6000000"
-              Visibility="{x:Bind ViewModel.IsMediaViewerOpen, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
               HorizontalAlignment="Stretch"
               VerticalAlignment="Stretch">
             <Grid.Resources>
@@ -986,6 +986,7 @@
 
         <!-- In-App White Board Inking Overlay -->
         <Grid x:Name="WhiteBoardOverlay"
+              x:Load="False"
               Grid.RowSpan="3"
               Canvas.ZIndex="1100"
               Background="{StaticResource WhiteBoardBackdropAcrylicBrush}"

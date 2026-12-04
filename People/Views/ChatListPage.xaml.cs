@@ -124,7 +124,51 @@ public sealed partial class ChatListPage : Page
             QrLinkOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
             SyncingOverlay.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
             OnboardingDoodleHost.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+            SchedulePrewarmDetailPage();
         }
+    }
+
+    private bool _isPrewarmingDetail;
+    private bool _hasPrewarmedDetail;
+
+    private void SchedulePrewarmDetailPage()
+    {
+        if (_hasPrewarmedDetail || DetailFrame.Content is ConversationPage) return;
+        _hasPrewarmedDetail = true;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (DetailFrame.Content is ConversationPage ||
+                ViewModel.IsWelcomeVisible ||
+                ViewModel.IsQrLinkVisible ||
+                ViewModel.IsInitialSyncing)
+            {
+                if (DetailFrame.Content is not ConversationPage)
+                    _hasPrewarmedDetail = false;
+                return;
+            }
+
+            _isPrewarmingDetail = true;
+            try
+            {
+                DetailFrame.Navigate(
+                    typeof(ConversationPage),
+                    null,
+                    new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
+                DetailFrame.Navigate(
+                    typeof(Page),
+                    null,
+                    new Microsoft.UI.Xaml.Media.Animation.SuppressNavigationTransitionInfo());
+            }
+            catch { }
+            finally
+            {
+                _isPrewarmingDetail = false;
+            }
+
+            DetailFrame.IsHitTestVisible = false;
+            DetailFrame.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+            DetailFrame.BackStack.Clear();
+        });
     }
 
     private void ChatListPage_SizeChanged(object sender, Microsoft.UI.Xaml.SizeChangedEventArgs e)
@@ -134,6 +178,13 @@ public sealed partial class ChatListPage : Page
 
     private void DetailFrame_Navigated(object sender, Microsoft.UI.Xaml.Navigation.NavigationEventArgs e)
     {
+        if (_isPrewarmingDetail)
+        {
+            DetailFrame.IsHitTestVisible = false;
+            DetailFrame.Visibility = Microsoft.UI.Xaml.Visibility.Collapsed;
+            return;
+        }
+
         bool hasConv = DetailFrame.Content is ConversationPage;
         if (!hasConv)
         {
@@ -302,6 +353,7 @@ public sealed partial class ChatListPage : Page
         {
             MainContentGrid.Visibility = Microsoft.UI.Xaml.Visibility.Visible;
             MainContentGrid.Opacity = 1.0;
+            SchedulePrewarmDetailPage();
         }
 
         UpdateAccentColor();
