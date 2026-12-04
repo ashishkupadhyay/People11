@@ -21,6 +21,7 @@
         <converters:StringNullOrEmptyToVisibilityConverter x:Key="StringNullOrEmptyToVisibilityConverter" />
         <converters:CollectionToVisibilityConverter x:Key="CollectionToVisibilityConverter" />
         <converters:GroupSenderVisibilityConverter x:Key="GroupSenderVisibilityConverter" />
+        <converters:GroupAttachmentMarginConverter x:Key="GroupAttachmentMarginConverter" />
         <converters:StringToImageSourceConverter x:Key="StringToImageSourceConverter" />
         <converters:PersonPictureDisplayNameConverter x:Key="PersonPictureDisplayNameConverter" />
         <converters:QuotedBackgroundConverter x:Key="QuotedBackgroundConverter" />
@@ -254,7 +255,7 @@
                                                                 BorderThickness="3,0,0,0"
                                                                 CornerRadius="4"
                                                                 Padding="8,4"
-                                                                Margin="-8,-4,-8,4"
+                                                                Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=quote}"
                                                                 MaxWidth="{x:Bind CaptionMaxWidth, Mode=OneWay}">
                                                             <StackPanel Spacing="2">
                                                                 <Grid ColumnSpacing="12"
@@ -288,7 +289,7 @@
                                                     <!-- Photo Bubble -->
                                                     <Border Visibility="{x:Bind Content.IsImage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                             CornerRadius="6"
-                                                            Margin="-8,-4,-8,2"
+                                                            Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=2}"
                                                             HorizontalAlignment="Left"
                                                             MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}"
                                                             SizeChanged="MediaAttachment_SizeChanged">
@@ -333,7 +334,7 @@
                                                     <!-- Video Bubble -->
                                                     <Grid Visibility="{x:Bind Content.IsVideo, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                           CornerRadius="6"
-                                                          Margin="-8,-4,-8,2"
+                                                          Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=2}"
                                                           HorizontalAlignment="Left"
                                                           MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}"
                                                           Background="Transparent"
@@ -405,10 +406,9 @@
                                                             BorderThickness="1"
                                                             CornerRadius="8"
                                                             Padding="12,10"
-                                                            Margin="-8,-4,-8,4"
+                                                            Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=4}"
                                                             HorizontalAlignment="Left"
-                                                            MinWidth="200"
-                                                            MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}"
+                                                            Width="{x:Bind MaxMediaWidth, Mode=OneWay}"
                                                             SizeChanged="MediaAttachment_SizeChanged"
                                                             Tapped="DocumentCard_Tapped">
                                                         <StackPanel Spacing="6">
@@ -492,7 +492,7 @@
                                                             BorderThickness="1"
                                                             CornerRadius="8"
                                                             Padding="10,8"
-                                                            Margin="-8,-4,-8,4"
+                                                            Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=4}"
                                                             HorizontalAlignment="Left"
                                                             MinWidth="200"
                                                             MaxWidth="{x:Bind MaxMediaWidth, Mode=OneWay}"
@@ -621,11 +621,20 @@
                                         </Grid>
                                     </controls:MessageBubbleRowControl.BubbleContent>
                                     <controls:MessageBubbleRowControl.ReactionPillContent>
-                                        <!-- Single Unified Reaction Pill with Bouncy Pop-In/Pop-Out/Pulse Animation -->
-                                        <controls:ReactionPillControl Message="{x:Bind Mode=OneWay}"
-                                                                      Click="ReactionPill_Click"
-                                                                      HorizontalAlignment="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingAlignmentConverter}}"
-                                                                      Margin="4,-4,4,0" />
+                                        <!-- Single Unified Reaction Pill aligned to the bubble edge -->
+                                        <Grid HorizontalAlignment="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource OutgoingAlignmentConverter}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0"
+                                                    Width="38"
+                                                    Visibility="{x:Bind IsIncomingGroupMessage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                            <controls:ReactionPillControl Grid.Column="1"
+                                                                          Message="{x:Bind Mode=OneWay}"
+                                                                          Click="ReactionPill_Click"
+                                                                          Margin="6,-4,6,0" />
+                                        </Grid>
                                     </controls:MessageBubbleRowControl.ReactionPillContent>
                                 </controls:MessageBubbleRowControl>
                             </Grid>

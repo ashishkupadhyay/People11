@@ -312,7 +312,10 @@ public class MessageRepository : IMessageRepository
         if (!string.IsNullOrEmpty(incoming.QuotedSender)) existing.QuotedSender = incoming.QuotedSender;
         if (!string.IsNullOrEmpty(incoming.QuotedMessageId)) existing.QuotedMessageId = incoming.QuotedMessageId;
         if (!string.IsNullOrEmpty(incoming.QuotedParticipant)) existing.QuotedParticipant = incoming.QuotedParticipant;
-        if (incoming.Reactions != null && incoming.Reactions.Count > 0) existing.Reactions = incoming.Reactions;
+        if (incoming.Reactions != null && (incoming.Reactions.Count > 0 || (existing.Reactions?.Count > 0 && incoming.Status != MessageStatus.Sending)))
+        {
+            existing.Reactions = incoming.Reactions;
+        }
     }
 
     private static async Task EnsureValidChatIdsAsync(PeopleDbContext context, IEnumerable<Message> messages)

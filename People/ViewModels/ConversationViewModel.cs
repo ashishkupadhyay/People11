@@ -442,6 +442,7 @@ public partial class ConversationViewModel : ViewModelBase
                                 {
                                     existing.QuotedParticipant = msg.QuotedParticipant;
                                 }
+                                MergeReactionsIfChanged(existing, msg);
                             }
                             else
                             {
@@ -554,6 +555,7 @@ public partial class ConversationViewModel : ViewModelBase
                         {
                             existing.Content = msg.Content;
                         }
+                        MergeReactionsIfChanged(existing, msg);
                     }
                     else
                     {
@@ -781,6 +783,7 @@ public partial class ConversationViewModel : ViewModelBase
                         {
                             existingById.Status = msg.Status;
                         }
+                        MergeReactionsIfChanged(existingById, msg);
                         continue;
                     }
 
@@ -944,6 +947,38 @@ public partial class ConversationViewModel : ViewModelBase
                 }
             });
         }
+    }
+
+    private static void MergeReactionsIfChanged(Message existing, Message incoming)
+    {
+        if (incoming.Reactions == null) return;
+        if (incoming.Reactions.Count == 0 && incoming.Status == MessageStatus.Sending) return;
+
+        var current = existing.Reactions;
+        if (current.Count == incoming.Reactions.Count)
+        {
+            bool identical = true;
+            for (int i = 0; i < current.Count; i++)
+            {
+                if (!string.Equals(current[i].Emoji, incoming.Reactions[i].Emoji, StringComparison.Ordinal) ||
+                    !string.Equals(current[i].SenderId, incoming.Reactions[i].SenderId, StringComparison.OrdinalIgnoreCase) ||
+                    current[i].IsFromMe != incoming.Reactions[i].IsFromMe)
+                {
+                    identical = false;
+                    break;
+                }
+            }
+            if (identical) return;
+        }
+
+        existing.Reactions = incoming.Reactions.Select(r => new MessageReaction
+        {
+            Emoji = r.Emoji,
+            SenderId = r.SenderId,
+            SenderName = r.SenderName,
+            IsFromMe = r.IsFromMe,
+            Timestamp = r.Timestamp
+        }).ToList();
     }
 
     public void RecalculateDateSeparators()
