@@ -261,7 +261,7 @@ public partial class SettingsViewModel : ViewModelBase
             var provider = App.Current.Services.GetService<IMessagingProvider>();
             if (provider is IWhatsAppProvider waProvider)
             {
-                await waProvider.ReauthenticateAsync();
+                await waProvider.SignOutAsync();
             }
         }
 

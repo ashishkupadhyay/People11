@@ -96,18 +96,18 @@ public partial class ChatListViewModel : ViewModelBase
     public partial bool IsInitialSyncing { get; set; }
 
     [ObservableProperty]
-    public partial int InitialSyncProgress { get; set; }
+    public partial int InitialSyncProgress { get; set; } = 5;
 
     [ObservableProperty]
-    public partial bool IsInitialSyncIndeterminate { get; set; } = true;
+    public partial bool IsInitialSyncIndeterminate { get; set; } = false;
 
     partial void OnInitialSyncProgressChanged(int value)
     {
-        IsInitialSyncIndeterminate = value <= 0;
+        IsInitialSyncIndeterminate = false;
     }
 
     [ObservableProperty]
-    public partial string InitialSyncText { get; set; } = "Downloading your recent messages";
+    public partial string InitialSyncText { get; set; } = "Downloading recent messages";
 
     private readonly IMessagingProvider _provider;
     private readonly IDispatcherService _dispatcherService;
@@ -264,17 +264,9 @@ public partial class ChatListViewModel : ViewModelBase
                 if (nativeSyncing)
                 {
                     IsSyncing = true;
-                    if (nativeProgress > 0)
-                    {
-                        SyncProgress = nativeProgress;
-                        IsSyncIndeterminate = false;
-                        SyncStatusText = $"Downloading recent messages ({nativeProgress}%)";
-                    }
-                    else
-                    {
-                        IsSyncIndeterminate = true;
-                        SyncStatusText = "Downloading recent messages...";
-                    }
+                    SyncProgress = nativeProgress > 0 ? nativeProgress : 5;
+                    IsSyncIndeterminate = false;
+                    SyncStatusText = "Downloading recent messages";
                     ArmInlineSyncWatchdog(12);
                 }
                 else if (provider.ConnectionState != ConnectionState.Connecting)
@@ -347,6 +339,9 @@ public partial class ChatListViewModel : ViewModelBase
         _dispatcherService.Enqueue(() =>
         {
             StopQrCountdown();
+            _syncWatchdogTimer?.Change(Timeout.Infinite, Timeout.Infinite);
+            DisarmInlineSyncWatchdog();
+            _completingInitialSync = 0;
             _isFirstQrInSession = true;
             _stalledRefreshSeconds = 0;
             _isRefreshingSession = false;
@@ -359,7 +354,24 @@ public partial class ChatListViewModel : ViewModelBase
             QrCodeBytes = null;
             IsSyncing = false;
             IsInitialSyncing = false;
+            InitialSyncProgress = 5;
+            InitialSyncText = "Downloading recent messages";
+            SyncStatusText = string.Empty;
             Chats.Clear();
+            _allMasterChats.Clear();
+            lock (_contactsLock) { _allContacts.Clear(); }
+            FilteredContacts.Clear();
+            lock (_contactNamesById) { _contactNamesById.Clear(); }
+            lock (_contactNamesByPhoneDigits) { _contactNamesByPhoneDigits.Clear(); }
+            UpdateTrayUnreadBadge();
+
+            var convVm = App.Current.Services.GetService<ConversationViewModel>();
+            convVm?.CancelLoading();
+            if (convVm != null)
+            {
+                convVm.CurrentChat = null;
+                convVm.Messages.Clear();
+            }
         });
     }
 
@@ -452,18 +464,24 @@ public partial class ChatListViewModel : ViewModelBase
         }
     }
 
+    private DateTimeOffset _lastInitialSyncActivity = DateTimeOffset.MinValue;
+    private int _completingInitialSync;
+
     private void StartSyncWatchdog()
     {
-        _initialSyncStartTime = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.UtcNow;
+        _initialSyncStartTime = now;
+        _lastInitialSyncActivity = now;
+        _completingInitialSync = 0;
         _syncWatchdogTimer?.Dispose();
-        _syncWatchdogTimer = new System.Threading.Timer(OnSyncWatchdogTick, null, 8000, 2000);
+        _syncWatchdogTimer = new System.Threading.Timer(OnSyncWatchdogTick, null, 4000, 1500);
     }
 
     private void ResetSyncWatchdog()
     {
         if (IsInitialSyncing)
         {
-            _syncWatchdogTimer?.Change(6000, 2000);
+            _lastInitialSyncActivity = DateTimeOffset.UtcNow;
         }
     }
 
@@ -475,12 +493,23 @@ public partial class ChatListViewModel : ViewModelBase
             return;
         }
 
-        var elapsedSec = (DateTimeOffset.UtcNow - _initialSyncStartTime).TotalSeconds;
+        if (_provider is IWhatsAppProvider waProvider)
+        {
+            var (nativeSyncing, _) = waProvider.GetNativeSyncStatus();
+            if (nativeSyncing)
+            {
+                _lastInitialSyncActivity = DateTimeOffset.UtcNow;
+            }
+        }
+
+        var idleSec = (DateTimeOffset.UtcNow - _lastInitialSyncActivity).TotalSeconds;
+        var totalSec = (DateTimeOffset.UtcNow - _initialSyncStartTime).TotalSeconds;
         var cached = (_provider as IWhatsAppProvider)?.GetCachedChats();
         bool hasChats = (cached != null && cached.Count > 0) || Chats.Count > 0;
 
-        // Dismiss if chunks have completed/paused for at least 6s of complete silence and we have cached chats, or if hard timeout (45s) elapsed
-        if ((hasChats && elapsedSec >= 6) || elapsedSec >= 45)
+        // Only dismiss when native sync is genuinely idle for >= 3.5s (with chats), or hard cap of 75s
+        bool nativeIdleLongEnough = _provider is not IWhatsAppProvider wp || !wp.GetNativeSyncStatus().IsSyncing;
+        if ((hasChats && nativeIdleLongEnough && idleSec >= 3.5 && totalSec >= 4.0) || totalSec >= 75)
         {
             CompleteInitialSync();
         }
@@ -488,20 +517,82 @@ public partial class ChatListViewModel : ViewModelBase
 
     private void CompleteInitialSync()
     {
-        _dispatcherService.Enqueue(async () =>
+        if (Interlocked.CompareExchange(ref _completingInitialSync, 1, 0) != 0)
+            return;
+
+        _ = Task.Run(async () =>
         {
-            if (!IsInitialSyncing) return;
-            _syncWatchdogTimer?.Change(Timeout.Infinite, Timeout.Infinite);
-            InitialSyncProgress = 100;
-            InitialSyncText = "Finishing sync...";
+            try
+            {
+                _syncWatchdogTimer?.Change(Timeout.Infinite, Timeout.Infinite);
 
-            // Ensure chats and recent messages are fully loaded into the collection before dismissing overlay
-            await LoadChatsAsync();
+                _dispatcherService.Enqueue(() =>
+                {
+                    if (!IsInitialSyncing) return;
+                    InitialSyncText = "Downloading recent messages";
+                    InitialSyncProgress = Math.Max(InitialSyncProgress, 85);
+                });
 
-            IsInitialSyncing = false;
-            IsSyncing = false;
-            SyncStatusText = string.Empty;
-            RequestDrillInToMain?.Invoke(this, EventArgs.Empty);
+                // 1. Finish contacts (Windows + WhatsApp) before showing chat list
+                try { await RebuildContactsAsync(); } catch { }
+
+                _dispatcherService.Enqueue(() =>
+                {
+                    if (IsInitialSyncing)
+                        InitialSyncProgress = Math.Max(InitialSyncProgress, 90);
+                });
+
+                // 2. Load fully synced chats + prewarm top conversation caches
+                await LoadChatsAsync(triggerAvatarRefresh: false);
+
+                _dispatcherService.Enqueue(() =>
+                {
+                    if (IsInitialSyncing)
+                        InitialSyncProgress = Math.Max(InitialSyncProgress, 94);
+                });
+
+                // 3. Complete initial avatar & group picture caching with bounded wait so ChatList opens populated
+                if (_provider is IWhatsAppProvider waPicProvider && Chats.Count > 0)
+                {
+                    var snapshot = Chats.ToList();
+                    try
+                    {
+                        await Task.WhenAny(
+                            waPicProvider.RefreshMissingProfilePicturesAsync(snapshot),
+                            Task.Delay(8000));
+                    }
+                    catch { }
+                }
+
+                // Final pass into Chats after avatars settle
+                await LoadChatsAsync(triggerAvatarRefresh: false);
+
+                _dispatcherService.Enqueue(async () =>
+                {
+                    if (!IsInitialSyncing) return;
+                    InitialSyncProgress = 100;
+                    await Task.Delay(120);
+
+                    IsInitialSyncing = false;
+                    IsSyncing = false;
+                    SyncStatusText = string.Empty;
+                    RequestDrillInToMain?.Invoke(this, EventArgs.Empty);
+                });
+            }
+            catch
+            {
+                _dispatcherService.Enqueue(() =>
+                {
+                    IsInitialSyncing = false;
+                    IsSyncing = false;
+                    SyncStatusText = string.Empty;
+                    RequestDrillInToMain?.Invoke(this, EventArgs.Empty);
+                });
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _completingInitialSync, 0);
+            }
         });
     }
 
@@ -543,7 +634,7 @@ public partial class ChatListViewModel : ViewModelBase
                     {
                         SyncProgress = nativeProgress;
                         IsSyncIndeterminate = false;
-                        SyncStatusText = $"Downloading recent messages ({nativeProgress}%)";
+                        SyncStatusText = "Downloading recent messages";
                     }
                     ArmInlineSyncWatchdog(10);
                 });
@@ -572,18 +663,18 @@ public partial class ChatListViewModel : ViewModelBase
                 if (progress >= 100)
                 {
                     SyncProgress = 100;
+                    InitialSyncProgress = Math.Max(InitialSyncProgress, 85);
                     CompleteInitialSync();
-                }
-                else if (progress == -2)
-                {
-                    IsInitialSyncIndeterminate = true;
-                    InitialSyncText = "Reconnecting to continue sync...";
                 }
                 else if (progress >= 0)
                 {
-                    SyncProgress = progress;
-                    InitialSyncProgress = progress;
-                    InitialSyncText = "Downloading your recent messages";
+                    int scaled = Math.Clamp((int)Math.Round(5 + progress * 0.80), 5, 85);
+                    SyncProgress = scaled;
+                    if (scaled > InitialSyncProgress)
+                    {
+                        InitialSyncProgress = scaled;
+                    }
+                    InitialSyncText = "Downloading recent messages";
                 }
             }
             else
@@ -591,8 +682,8 @@ public partial class ChatListViewModel : ViewModelBase
                 if (progress == -2)
                 {
                     IsSyncing = true;
-                    IsSyncIndeterminate = true;
-                    SyncStatusText = "Reconnecting to continue sync...";
+                    IsSyncIndeterminate = false;
+                    SyncStatusText = "Downloading recent messages";
                     ArmInlineSyncWatchdog(15);
                 }
                 else if (progress >= 100 || progress < 0)
@@ -612,18 +703,17 @@ public partial class ChatListViewModel : ViewModelBase
                     DisarmInlineSyncWatchdog();
                     IsInitialSyncing = true;
                     StartSyncWatchdog();
-                    SyncProgress = progress;
-                    InitialSyncProgress = progress;
-                    InitialSyncText = "Downloading your recent messages";
+                    int scaled = Math.Clamp((int)Math.Round(5 + progress * 0.80), 5, 85);
+                    SyncProgress = scaled;
+                    InitialSyncProgress = scaled;
+                    InitialSyncText = "Downloading recent messages";
                 }
                 else
                 {
                     IsSyncing = true;
-                    SyncProgress = progress;
-                    IsSyncIndeterminate = progress <= 0;
-                    SyncStatusText = progress > 0
-                        ? $"Downloading recent messages ({progress}%)"
-                        : "Downloading recent messages...";
+                    SyncProgress = Math.Max(progress, 5);
+                    IsSyncIndeterminate = false;
+                    SyncStatusText = "Downloading recent messages";
                     ArmInlineSyncWatchdog(15);
                 }
             }
@@ -632,24 +722,13 @@ public partial class ChatListViewModel : ViewModelBase
 
     private void OnChatUpdated(object? sender, ChatUpdatedEventArgs e)
     {
-        if (IsInitialSyncing && Chats.Count == 0)
+        if (IsInitialSyncing)
         {
             ResetSyncWatchdog();
-            var cached = (_provider as IWhatsAppProvider)?.GetCachedChats();
-            if (cached != null && cached.Count > 0)
-            {
-                _dispatcherService.Enqueue(() =>
-                {
-                    if (IsInitialSyncing && Chats.Count == 0)
-                    {
-                        InitialSyncText = $"Downloading your recent messages ({cached.Count} chats)...";
-                    }
-                });
-            }
             return;
         }
 
-        ScheduleDebouncedLoadChats(300);
+        ScheduleDebouncedLoadChats(450);
     }
 
     private void OnChatMarkedRead(object? sender, string chatId)
@@ -676,6 +755,10 @@ public partial class ChatListViewModel : ViewModelBase
             {
                 if (ConversationViewModel.ChatIdsMatch(c.Id, e.ChatId))
                 {
+                    if (string.IsNullOrWhiteSpace(e.PictureUrl) && !string.IsNullOrEmpty(c.PictureUrl) && System.IO.File.Exists(c.PictureUrl))
+                    {
+                        continue;
+                    }
                     if (!string.Equals(c.PictureUrl, e.PictureUrl, StringComparison.Ordinal))
                     {
                         c.PictureUrl = e.PictureUrl;
@@ -686,6 +769,10 @@ public partial class ChatListViewModel : ViewModelBase
             {
                 if (ConversationViewModel.ChatIdsMatch(c.Id, e.ChatId))
                 {
+                    if (string.IsNullOrWhiteSpace(e.PictureUrl) && !string.IsNullOrEmpty(c.PictureUrl) && System.IO.File.Exists(c.PictureUrl))
+                    {
+                        continue;
+                    }
                     if (!string.Equals(c.PictureUrl, e.PictureUrl, StringComparison.Ordinal))
                     {
                         c.PictureUrl = e.PictureUrl;
@@ -896,9 +983,9 @@ public partial class ChatListViewModel : ViewModelBase
                 _chatUpdateFirstPending = now;
             }
 
-            // Cap starvation under continuous sync bursts at 250ms from first dirty signal
+            // Cap starvation under continuous sync bursts at 500ms from first dirty signal
             var elapsedMs = (int)(now - _chatUpdateFirstPending).TotalMilliseconds;
-            int remainingCapMs = Math.Max(0, 250 - elapsedMs);
+            int remainingCapMs = Math.Max(0, 500 - elapsedMs);
             int targetDelayMs = Math.Min(delayMs, remainingCapMs);
 
             if (_chatUpdateDebounceTimer == null)
@@ -933,8 +1020,8 @@ public partial class ChatListViewModel : ViewModelBase
                     IsQrLinkVisible = false;
                     ShowQrCode = false;
                     IsInitialSyncing = true;
-                    InitialSyncProgress = 0;
-                    InitialSyncText = "Downloading your recent messages";
+                    InitialSyncProgress = 5;
+                    InitialSyncText = "Downloading recent messages";
                     StartSyncWatchdog();
                     RequestDrillInToSync?.Invoke(this, EventArgs.Empty);
                 }
@@ -981,8 +1068,11 @@ public partial class ChatListViewModel : ViewModelBase
         }
     }
 
-    public async Task LoadChatsAsync()
+    private volatile bool _needsAvatarRefreshOnReload;
+
+    public async Task LoadChatsAsync(bool triggerAvatarRefresh = true)
     {
+        if (triggerAvatarRefresh) _needsAvatarRefreshOnReload = true;
         if (System.Threading.Interlocked.Exchange(ref _isLoadingChats, 1) != 0)
         {
             _needsReloadChats = true;
@@ -994,7 +1084,9 @@ public partial class ChatListViewModel : ViewModelBase
             do
             {
                 _needsReloadChats = false;
-                await ExecuteLoadChatsAsync();
+                bool refreshAvatars = _needsAvatarRefreshOnReload;
+                _needsAvatarRefreshOnReload = false;
+                await ExecuteLoadChatsAsync(refreshAvatars);
             } while (_needsReloadChats);
         }
         finally
@@ -1003,7 +1095,7 @@ public partial class ChatListViewModel : ViewModelBase
         }
     }
 
-    private async Task ExecuteLoadChatsAsync()
+    private async Task ExecuteLoadChatsAsync(bool triggerAvatarRefresh)
     {
         try
         {
@@ -1240,7 +1332,7 @@ public partial class ChatListViewModel : ViewModelBase
                 UpdateTrayUnreadBadge();
             });
 
-            if (_provider is IWhatsAppProvider waPicProvider && sortedIncoming.Count > 0)
+            if (triggerAvatarRefresh && _provider is IWhatsAppProvider waPicProvider && sortedIncoming.Count > 0)
             {
                 _ = Task.Run(() => waPicProvider.RefreshMissingProfilePicturesAsync(sortedIncoming));
             }
@@ -1522,6 +1614,55 @@ public partial class ChatListViewModel : ViewModelBase
                 FilterContacts(string.Empty);
             }
         });
+    }
+
+    /// <summary>
+    /// Looks up a saved contact name from the in-memory address-book/synced maps by JID or phone digits.
+    /// Safe to call from any thread.
+    /// </summary>
+    public string? TryLookupSavedContactName(string? chatId, string? digits = null)
+    {
+        if (!string.IsNullOrWhiteSpace(chatId))
+        {
+            lock (_contactNamesById)
+            {
+                if (_contactNamesById.TryGetValue(chatId, out var found) && !string.IsNullOrWhiteSpace(found))
+                    return found;
+
+                int colonIdx = chatId.IndexOf(':');
+                int atIdx = chatId.IndexOf('@');
+                if (colonIdx > 0 && atIdx > colonIdx)
+                {
+                    var normalizedJid = string.Concat(chatId.AsSpan(0, colonIdx), chatId.AsSpan(atIdx));
+                    if (_contactNamesById.TryGetValue(normalizedJid, out found) && !string.IsNullOrWhiteSpace(found))
+                        return found;
+                }
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(digits) && !string.IsNullOrWhiteSpace(chatId) &&
+            !chatId.EndsWith("@lid", StringComparison.OrdinalIgnoreCase) &&
+            !chatId.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase))
+        {
+            var userPart = chatId.Split('@')[0].Split(':')[0];
+            var extracted = new string(userPart.Where(char.IsDigit).ToArray());
+            if (extracted.Length >= 7) digits = extracted;
+        }
+
+        if (!string.IsNullOrWhiteSpace(digits) && digits.Length >= 7)
+        {
+            lock (_contactNamesByPhoneDigits)
+            {
+                if (_contactNamesByPhoneDigits.TryGetValue(digits, out var found) && !string.IsNullOrWhiteSpace(found))
+                    return found;
+                if (digits.Length > 10 &&
+                    _contactNamesByPhoneDigits.TryGetValue(digits.Substring(digits.Length - 10), out found) &&
+                    !string.IsNullOrWhiteSpace(found))
+                    return found;
+            }
+        }
+
+        return null;
     }
 
     private readonly List<Chat> _allMasterChats = new();

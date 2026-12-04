@@ -127,6 +127,7 @@ public class StringToVisibilityConverter : IValueConverter
 public class StringToImageSourceConverter : IValueConverter
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource> _blurCache = new(StringComparer.Ordinal);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapImage> _avatarCache = new(StringComparer.Ordinal);
 
     public object? Convert(object value, Type targetType, object parameter, string language)
     {
@@ -240,11 +241,30 @@ public class StringToImageSourceConverter : IValueConverter
                         }
                     }
 
-                    var bmp = new BitmapImage();
-                    if (string.Equals(parameter?.ToString(), "Avatar", StringComparison.OrdinalIgnoreCase))
+                    bool isAvatar = string.Equals(parameter?.ToString(), "Avatar", StringComparison.OrdinalIgnoreCase);
+                    if (isAvatar)
                     {
-                        bmp.DecodePixelWidth = 128;
+                        var ticks = System.IO.File.GetLastWriteTimeUtc(url).Ticks;
+                        var avatarKey = $"{url}|{ticks}";
+                        if (_avatarCache.TryGetValue(avatarKey, out var cachedAvatar))
+                        {
+                            return cachedAvatar;
+                        }
+
+                        var cachedBmp = new BitmapImage
+                        {
+                            DecodePixelWidth = 128,
+                            UriSource = new Uri(url)
+                        };
+                        if (_avatarCache.Count >= 300)
+                        {
+                            _avatarCache.Clear();
+                        }
+                        _avatarCache[avatarKey] = cachedBmp;
+                        return cachedBmp;
                     }
+
+                    var bmp = new BitmapImage();
                     bmp.UriSource = new Uri(url);
                     return bmp;
                 }
