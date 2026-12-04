@@ -333,7 +333,7 @@ public sealed partial class ConversationPage : Page
         // ListView padding (16*2=32) + Reaction trigger button (28) + column spacing (6) + bubble tail margins (14) = 80
         double computedBubbleWidth = availableWidth - 80;
         double bubbleMax = Math.Clamp(computedBubbleWidth, 180, 480);
-        double mediaMax = Math.Clamp(computedBubbleWidth, 160, 320);
+        double mediaMax = Math.Clamp(computedBubbleWidth - 38, 160, 320);
 
         People.Core.Models.Message.SharedMaxBubbleWidth = bubbleMax;
         People.Core.Models.Message.SharedMaxMediaWidth = mediaMax;

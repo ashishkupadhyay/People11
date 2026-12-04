@@ -64,7 +64,7 @@ public sealed partial class ReactionPillControl : UserControl
             {
                 control.SubscribeToMessage(msg);
             }
-            control.UpdateUI(isInitial: !control._hasRenderedOnce);
+            control.UpdateUI(isInitial: true);
         }
     }
 
@@ -131,7 +131,11 @@ public sealed partial class ReactionPillControl : UserControl
 
         if (isInitial || !IsLoaded)
         {
-            // Initial render or pre-load without animation
+            // Initial render, container recycle, or pre-load without stale animations
+            PopInStoryboard.Stop();
+            PopOutStoryboard.Stop();
+            PopOutInStoryboard.Stop();
+            BouncePulseStoryboard.Stop();
             PillScale.ScaleX = 1.0;
             PillScale.ScaleY = 1.0;
             PillBorder.Opacity = 1.0;

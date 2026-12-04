@@ -1042,3 +1042,26 @@ public class StringNullOrEmptyToVisibilityConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
 }
+
+public class GroupAttachmentMarginConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, string language)
+    {
+        string param = parameter as string ?? "4";
+        if (value is People.Core.Models.Message msg)
+        {
+            if (string.Equals(param, "quote", StringComparison.OrdinalIgnoreCase))
+            {
+                return new Thickness(-8, msg.IsIncomingGroupMessage ? 4 : -4, -8, 4);
+            }
+
+            double bottom = double.TryParse(param, out var parsed) ? parsed : 4;
+            bool directlyBelowGroupName = msg.IsIncomingGroupMessage && string.IsNullOrWhiteSpace(msg.QuotedText);
+            return new Thickness(-8, directlyBelowGroupName ? 4 : -4, -8, bottom);
+        }
+
+        return new Thickness(-8, -4, -8, 4);
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
+}

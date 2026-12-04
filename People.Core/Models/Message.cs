@@ -51,7 +51,7 @@ public class Message : INotifyPropertyChanged
     public double ContentMaxWidth => IsIncomingGroupMessage
         ? Math.Max(160, _sharedMaxBubbleWidth - 38)
         : _sharedMaxBubbleWidth;
-    public double MaxMediaWidth => Math.Min(_sharedMaxMediaWidth, ContentMaxWidth);
+    public double MaxMediaWidth => Math.Min(_sharedMaxMediaWidth, _sharedMaxBubbleWidth);
 
     private double _renderedMediaWidth;
     [System.Text.Json.Serialization.JsonIgnore]

@@ -1266,6 +1266,17 @@ public class WhatsAppProvider : IWhatsAppProvider
                     {
                         existing.Content = CloneContent(m.Content);
                     }
+                    if (m.Reactions != null && (m.Reactions.Count > 0 || (existing.Reactions?.Count > 0 && m.Status != MessageStatus.Sending)))
+                    {
+                        existing.Reactions = m.Reactions.Select(r => new MessageReaction
+                        {
+                            Emoji = r.Emoji,
+                            SenderId = r.SenderId,
+                            SenderName = r.SenderName,
+                            IsFromMe = r.IsFromMe,
+                            Timestamp = r.Timestamp
+                        }).ToList();
+                    }
                 }
                 else
                 {
