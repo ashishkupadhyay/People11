@@ -441,8 +441,9 @@ public class WhatsAppProvider : IWhatsAppProvider
             }
         }
 
+        var cleanKey = instance.CanonicalizeCacheKey(cleanId);
         var (nativeSyncing, _) = instance.GetNativeSyncStatus();
-        if (nativeSyncing)
+        if (nativeSyncing && !instance._memoryMessageCache.ContainsKey(cleanKey))
         {
             instance.HistoryMessagesUpdated?.Invoke(instance, cleanId);
             return;
@@ -827,6 +828,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                     Reactions = reactionsList
                 };
 
+                _activeInstance.EnrichLocalMessagesFromNative(new[] { msg });
+
                 var shouldAutoDownload = contentType switch
                 {
                     MessageContentType.Image => _activeInstance._settingsService?.GetValue<bool>("WhatsAppAutoDownloadPhotos", true) ?? true,
@@ -1105,6 +1108,28 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
     }
 
+    public void ResolveParticipantsInfo(string chatId, IEnumerable<string> participantIds)
+    {
+        if (IsTestingMode || _clientPtr == IntPtr.Zero || string.IsNullOrWhiteSpace(chatId)) return;
+        var list = participantIds?
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (list == null || list.Count == 0) return;
+
+        var cleanChat = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                if (_clientPtr == IntPtr.Zero) return;
+                var json = JsonSerializer.Serialize(list);
+                WhatsAppNative.wa_resolve_participants_info(_clientPtr, cleanChat, json);
+            }
+            catch { }
+        });
+    }
+
     public IReadOnlyList<Chat> GetCachedChats()
     {
         if (IsTestingMode) return GetTestingChats();
@@ -1312,6 +1337,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             try
             {
                 var localMsgs = await _messageRepository.GetByChatIdAsync(chatId, offset, limit);
+                EnrichLocalMessagesFromNative(localMsgs);
                 resultList.AddRange(localMsgs);
             }
             catch (Exception ex)
@@ -1411,13 +1437,41 @@ public class WhatsAppProvider : IWhatsAppProvider
                         existing.IsEdited = true;
                     }
                     if (!m.IsOutgoing &&
-                        People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, m.SenderName))
+                        (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, m.SenderName) ||
+                         (m.SenderName == null && !string.IsNullOrEmpty(m.SenderPhoneNumber) && People.Core.Helpers.ContactNameHelper.IsPlaceholderOrPhone(existing.SenderName))))
                     {
                         existing.SenderName = m.SenderName;
                     }
-                    if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.QuotedSender, m.QuotedSender))
+                    if (!m.IsOutgoing && !string.Equals(existing.SenderPhoneNumber, m.SenderPhoneNumber, StringComparison.Ordinal))
+                    {
+                        if (People.Core.Helpers.ContactNameHelper.GetNameRank(existing.SenderName) == People.Core.Helpers.ContactNameHelper.RankSavedName)
+                        {
+                            existing.SenderPhoneNumber = null;
+                        }
+                        else if (!string.IsNullOrEmpty(m.SenderPhoneNumber))
+                        {
+                            existing.SenderPhoneNumber = m.SenderPhoneNumber;
+                        }
+                    }
+                    if (string.IsNullOrEmpty(existing.SenderPictureUrl) && !string.IsNullOrEmpty(m.SenderPictureUrl))
+                    {
+                        existing.SenderPictureUrl = m.SenderPictureUrl;
+                    }
+                    if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.QuotedSender, m.QuotedSender) ||
+                        (m.QuotedSender == null && !string.IsNullOrEmpty(m.QuotedSenderPhoneNumber) && People.Core.Helpers.ContactNameHelper.IsPlaceholderOrPhone(existing.QuotedSender)))
                     {
                         existing.QuotedSender = m.QuotedSender;
+                    }
+                    if (!string.Equals(existing.QuotedSenderPhoneNumber, m.QuotedSenderPhoneNumber, StringComparison.Ordinal))
+                    {
+                        if (People.Core.Helpers.ContactNameHelper.GetNameRank(existing.QuotedSender) == People.Core.Helpers.ContactNameHelper.RankSavedName)
+                        {
+                            existing.QuotedSenderPhoneNumber = null;
+                        }
+                        else if (!string.IsNullOrEmpty(m.QuotedSenderPhoneNumber))
+                        {
+                            existing.QuotedSenderPhoneNumber = m.QuotedSenderPhoneNumber;
+                        }
                     }
                     if (!string.IsNullOrEmpty(m.QuotedMessageId) && string.IsNullOrEmpty(existing.QuotedMessageId))
                     {
@@ -1474,11 +1528,154 @@ public class WhatsAppProvider : IWhatsAppProvider
         return merged;
     }
 
+    private sealed record NativeGroupParticipantSnapshot(string? DisplayName, string? PhoneNumber, string? CachedPicture, bool IsSaved);
+
+    private NativeGroupParticipantSnapshot ResolveNativeGroupParticipant(
+        string participantId,
+        string? existingName,
+        bool includePicture)
+    {
+        var cleanId = participantId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? participantId[3..] : participantId;
+        var isLid = cleanId.EndsWith("@lid", StringComparison.OrdinalIgnoreCase);
+        var bareUser = cleanId.Split('@')[0].Split(':')[0];
+        var digits = new string(bareUser.Where(char.IsDigit).ToArray());
+
+        string? savedName = GetContactName(participantId);
+        if (People.Core.Helpers.ContactNameHelper.IsPlaceholderOrPhone(savedName) && !isLid && digits.Length >= 5)
+        {
+            savedName = GetContactName(digits);
+        }
+        if (People.Core.Helpers.ContactNameHelper.GetNameRank(savedName) != People.Core.Helpers.ContactNameHelper.RankSavedName)
+        {
+            savedName = null;
+        }
+
+        string? cachedPic = includePicture ? TryGetCachedProfilePicture(participantId) : null;
+        if (!string.IsNullOrWhiteSpace(savedName))
+        {
+            return new NativeGroupParticipantSnapshot(savedName.Trim(), null, cachedPic, true);
+        }
+
+        string? formattedPhone = null;
+        if (!isLid && digits.Length >= 5)
+        {
+            formattedPhone = People.Core.Helpers.PhoneNumberHelper.FormatPhoneNumber($"+{digits}");
+        }
+        else
+        {
+            var rawPhone = GetPhoneNumber(participantId);
+            if (!string.IsNullOrWhiteSpace(rawPhone))
+            {
+                formattedPhone = People.Core.Helpers.PhoneNumberHelper.FormatPhoneNumber(rawPhone);
+            }
+        }
+
+        string? pushName = GetPushName(participantId);
+        if (string.IsNullOrWhiteSpace(pushName) && !isLid && digits.Length >= 5)
+        {
+            pushName = GetPushName(digits) ?? GetPushName($"{digits}@s.whatsapp.net");
+        }
+        if (string.IsNullOrWhiteSpace(pushName) && People.Core.Helpers.ContactNameHelper.IsValidPushNameCandidate(existingName))
+        {
+            pushName = People.Core.Helpers.ContactNameHelper.StripPushPrefix(existingName);
+        }
+
+        if (People.Core.Helpers.ContactNameHelper.IsValidPushNameCandidate(pushName))
+        {
+            return new NativeGroupParticipantSnapshot(
+                People.Core.Helpers.ContactNameHelper.FormatPushName(pushName!),
+                formattedPhone,
+                cachedPic,
+                false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(formattedPhone))
+        {
+            return new NativeGroupParticipantSnapshot(null, formattedPhone, cachedPic, false);
+        }
+
+        var fallback = People.Core.Helpers.ContactNameHelper.IsPlaceholderName(existingName) ? null : existingName;
+        return new NativeGroupParticipantSnapshot(fallback, null, cachedPic, false);
+    }
+
     private void EnrichLocalMessagesFromNative(IReadOnlyList<Message> messages)
     {
         if (messages.Count == 0) return;
+        Dictionary<string, NativeGroupParticipantSnapshot>? groupCache = null;
+
         foreach (var m in messages)
         {
+            bool isGroup = m.IsGroupChat ||
+                (!string.IsNullOrEmpty(m.ChatId) && m.ChatId.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase));
+
+            if (isGroup)
+            {
+                groupCache ??= new Dictionary<string, NativeGroupParticipantSnapshot>(StringComparer.OrdinalIgnoreCase);
+
+                if (!m.IsOutgoing && !m.IsSystemNotice &&
+                    !string.IsNullOrWhiteSpace(m.SenderId) &&
+                    !m.SenderId.Equals("peer", StringComparison.OrdinalIgnoreCase))
+                {
+                    var senderKey = People.Core.Helpers.ParticipantColorHelper.NormalizeColorKey(m.SenderId);
+                    if (!groupCache.TryGetValue(senderKey, out var snap))
+                    {
+                        snap = ResolveNativeGroupParticipant(m.SenderId, m.SenderName, includePicture: true);
+                        groupCache[senderKey] = snap;
+                    }
+                    else if (string.IsNullOrWhiteSpace(snap.DisplayName) &&
+                             People.Core.Helpers.ContactNameHelper.IsValidPushNameCandidate(m.SenderName))
+                    {
+                        snap = snap with { DisplayName = People.Core.Helpers.ContactNameHelper.FormatPushName(m.SenderName!) };
+                        groupCache[senderKey] = snap;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(snap.DisplayName))
+                    {
+                        if (snap.IsSaved ||
+                            People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(m.SenderName, snap.DisplayName))
+                        {
+                            m.SenderName = snap.DisplayName;
+                        }
+                    }
+                    else if (People.Core.Helpers.ContactNameHelper.IsPlaceholderOrPhone(m.SenderName))
+                    {
+                        m.SenderName = null;
+                    }
+
+                    m.SenderPhoneNumber = snap.IsSaved ? null : snap.PhoneNumber;
+                    if (!string.IsNullOrWhiteSpace(snap.CachedPicture) && string.IsNullOrWhiteSpace(m.SenderPictureUrl))
+                    {
+                        m.SenderPictureUrl = snap.CachedPicture;
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(m.QuotedText) &&
+                    !string.IsNullOrWhiteSpace(m.QuotedParticipant) &&
+                    !m.QuotedParticipant.Equals("me", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(m.QuotedSender, "You", StringComparison.OrdinalIgnoreCase))
+                {
+                    var qKey = People.Core.Helpers.ParticipantColorHelper.NormalizeColorKey(m.QuotedParticipant);
+                    if (!groupCache.TryGetValue(qKey, out var qSnap))
+                    {
+                        qSnap = ResolveNativeGroupParticipant(m.QuotedParticipant, m.QuotedSender, includePicture: false);
+                        groupCache[qKey] = qSnap;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(qSnap.DisplayName) &&
+                        (qSnap.IsSaved || People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(m.QuotedSender, qSnap.DisplayName)))
+                    {
+                        m.QuotedSender = qSnap.DisplayName;
+                    }
+                    else if (People.Core.Helpers.ContactNameHelper.IsPlaceholderOrPhone(m.QuotedSender) &&
+                             !string.IsNullOrWhiteSpace(qSnap.PhoneNumber))
+                    {
+                        m.QuotedSender = null;
+                    }
+                    m.QuotedSenderPhoneNumber = qSnap.IsSaved ? null : qSnap.PhoneNumber;
+                }
+                continue;
+            }
+
             if (m.IsOutgoing) continue;
             if (!string.IsNullOrWhiteSpace(m.SenderId) &&
                 m.SenderId != "peer" &&
@@ -1635,6 +1832,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 }
             }
 
+            EnrichLocalMessagesFromNative(messages);
             return messages;
         }
         catch (Exception ex)
@@ -2977,12 +3175,16 @@ public class WhatsAppProvider : IWhatsAppProvider
             PlatformId = src.PlatformId,
             SenderId = src.SenderId,
             SenderName = src.SenderName,
+            SenderPhoneNumber = src.SenderPhoneNumber,
+            SenderPictureUrl = src.SenderPictureUrl,
             IsOutgoing = src.IsOutgoing,
             Timestamp = src.Timestamp,
             Status = src.Status,
             IsEdited = src.IsEdited,
+            IsRevoked = src.IsRevoked,
             QuotedText = src.QuotedText,
             QuotedSender = src.QuotedSender,
+            QuotedSenderPhoneNumber = src.QuotedSenderPhoneNumber,
             QuotedMessageId = src.QuotedMessageId,
             QuotedParticipant = src.QuotedParticipant,
             Content = CloneContent(src.Content),

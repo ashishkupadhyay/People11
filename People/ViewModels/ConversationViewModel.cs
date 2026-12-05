@@ -294,7 +294,6 @@ public partial class ConversationViewModel : ViewModelBase
         var token = _loadChatCts.Token;
 
         _requestedGroupAvatarKeys.Clear();
-        _groupParticipantCache.Clear();
         Interlocked.Increment(ref _participantEnrichGeneration);
         Interlocked.Increment(ref _headerResolveGeneration);
         CurrentChat = chat;
@@ -354,6 +353,8 @@ public partial class ConversationViewModel : ViewModelBase
                 PlatformId = chat.LastMessage.PlatformId,
                 SenderId = chat.LastMessage.SenderId,
                 SenderName = chat.LastMessage.SenderName,
+                SenderPhoneNumber = chat.LastMessage.SenderPhoneNumber,
+                SenderPictureUrl = chat.LastMessage.SenderPictureUrl,
                 IsOutgoing = chat.LastMessage.IsOutgoing,
                 Timestamp = chat.LastMessage.Timestamp,
                 Status = chat.LastMessage.Status,
@@ -361,6 +362,7 @@ public partial class ConversationViewModel : ViewModelBase
                 IsRevoked = chat.LastMessage.IsRevoked,
                 QuotedText = chat.LastMessage.QuotedText,
                 QuotedSender = chat.LastMessage.QuotedSender,
+                QuotedSenderPhoneNumber = chat.LastMessage.QuotedSenderPhoneNumber,
                 QuotedMessageId = chat.LastMessage.QuotedMessageId,
                 QuotedParticipant = chat.LastMessage.QuotedParticipant,
                 Content = chat.LastMessage.Content,
@@ -459,6 +461,10 @@ public partial class ConversationViewModel : ViewModelBase
                         if (dbCached != null && dbCached.Count > 0)
                         {
                             var orderedDb = dbCached.OrderBy(m => m.Timestamp).ToList();
+                            if (chat.IsGroup && _provider is IWhatsAppProvider waDbProvider)
+                            {
+                                PreEnrichGroupMessagesOnBackground(chat.Id, orderedDb, waDbProvider, token);
+                            }
                             _dispatcherService.Enqueue(() =>
                             {
                                 if (token.IsCancellationRequested || CurrentChat?.Id != chat.Id) return;
@@ -1084,15 +1090,43 @@ public partial class ConversationViewModel : ViewModelBase
             existing.Status = incoming.Status;
         }
         if (!incoming.IsOutgoing &&
-            People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, incoming.SenderName))
+            (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, incoming.SenderName) ||
+             (incoming.SenderName == null && !string.IsNullOrEmpty(incoming.SenderPhoneNumber) && IsPlaceholderContactName(existing.SenderName))))
         {
             existing.SenderName = incoming.SenderName;
             nameChanged = true;
         }
-        if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.QuotedSender, incoming.QuotedSender))
+        if (!incoming.IsOutgoing && !string.Equals(existing.SenderPhoneNumber, incoming.SenderPhoneNumber, StringComparison.Ordinal))
+        {
+            if (People.Core.Helpers.ContactNameHelper.GetNameRank(existing.SenderName) == People.Core.Helpers.ContactNameHelper.RankSavedName)
+            {
+                existing.SenderPhoneNumber = null;
+            }
+            else if (!string.IsNullOrEmpty(incoming.SenderPhoneNumber))
+            {
+                existing.SenderPhoneNumber = incoming.SenderPhoneNumber;
+            }
+        }
+        if (string.IsNullOrWhiteSpace(existing.SenderPictureUrl) && !string.IsNullOrWhiteSpace(incoming.SenderPictureUrl))
+        {
+            existing.SenderPictureUrl = incoming.SenderPictureUrl;
+        }
+        if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.QuotedSender, incoming.QuotedSender) ||
+            (incoming.QuotedSender == null && !string.IsNullOrEmpty(incoming.QuotedSenderPhoneNumber) && IsPlaceholderContactName(existing.QuotedSender)))
         {
             existing.QuotedSender = incoming.QuotedSender;
             nameChanged = true;
+        }
+        if (!string.Equals(existing.QuotedSenderPhoneNumber, incoming.QuotedSenderPhoneNumber, StringComparison.Ordinal))
+        {
+            if (People.Core.Helpers.ContactNameHelper.GetNameRank(existing.QuotedSender) == People.Core.Helpers.ContactNameHelper.RankSavedName)
+            {
+                existing.QuotedSenderPhoneNumber = null;
+            }
+            else if (!string.IsNullOrEmpty(incoming.QuotedSenderPhoneNumber))
+            {
+                existing.QuotedSenderPhoneNumber = incoming.QuotedSenderPhoneNumber;
+            }
         }
         if (string.IsNullOrWhiteSpace(existing.QuotedParticipant) && !string.IsNullOrWhiteSpace(incoming.QuotedParticipant))
         {
@@ -1170,6 +1204,7 @@ public partial class ConversationViewModel : ViewModelBase
             return;
 
         var waProvider = _provider as IWhatsAppProvider;
+        var chatListVmSync = App.Current.Services.GetService<ChatListViewModel>();
         var missingToResolve = new Dictionary<string, (string RawId, string? ExistingName, bool IncludePic)>(StringComparer.OrdinalIgnoreCase);
         List<(string ColorKey, string SenderId)>? avatarsToFetch = null;
 
@@ -1203,6 +1238,17 @@ public partial class ConversationViewModel : ViewModelBase
                         {
                             msg.SenderPhoneNumber = info.PhoneNumber;
                         }
+                        else
+                        {
+                            if (IsPlaceholderContactName(msg.SenderName))
+                            {
+                                msg.SenderName = null;
+                            }
+                            if (string.IsNullOrWhiteSpace(msg.SenderPhoneNumber) && !string.IsNullOrWhiteSpace(info.PhoneNumber))
+                            {
+                                msg.SenderPhoneNumber = info.PhoneNumber;
+                            }
+                        }
 
                         if (!missingToResolve.ContainsKey(senderKey) || IsValidPushNameCandidate(msg.SenderName))
                         {
@@ -1225,6 +1271,7 @@ public partial class ConversationViewModel : ViewModelBase
                 }
                 else
                 {
+                    ApplyInstantParticipantFallback(msg, chatListVmSync);
                     if (!missingToResolve.TryGetValue(senderKey, out var req))
                     {
                         missingToResolve[senderKey] = (msg.SenderId, msg.SenderName, true);
@@ -1265,6 +1312,17 @@ public partial class ConversationViewModel : ViewModelBase
                         {
                             msg.QuotedSenderPhoneNumber = qInfo.PhoneNumber;
                         }
+                        else
+                        {
+                            if (IsPlaceholderContactName(msg.QuotedSender))
+                            {
+                                msg.QuotedSender = null;
+                            }
+                            if (string.IsNullOrWhiteSpace(msg.QuotedSenderPhoneNumber) && !string.IsNullOrWhiteSpace(qInfo.PhoneNumber))
+                            {
+                                msg.QuotedSenderPhoneNumber = qInfo.PhoneNumber;
+                            }
+                        }
 
                         if (!missingToResolve.ContainsKey(quoteKey) || IsValidPushNameCandidate(msg.QuotedSender))
                         {
@@ -1272,9 +1330,13 @@ public partial class ConversationViewModel : ViewModelBase
                         }
                     }
                 }
-                else if (!missingToResolve.ContainsKey(quoteKey))
+                else
                 {
-                    missingToResolve[quoteKey] = (msg.QuotedParticipant, msg.QuotedSender, false);
+                    ApplyInstantQuotedFallback(msg, chatListVmSync);
+                    if (!missingToResolve.ContainsKey(quoteKey))
+                    {
+                        missingToResolve[quoteKey] = (msg.QuotedParticipant, msg.QuotedSender, false);
+                    }
                 }
             }
             else if (string.Equals(msg.QuotedSender, "You", StringComparison.OrdinalIgnoreCase) ||
@@ -1308,6 +1370,7 @@ public partial class ConversationViewModel : ViewModelBase
                     if (token.IsCancellationRequested || enrichGen != Volatile.Read(ref _participantEnrichGeneration))
                         return;
 
+                    List<string>? unresolvedIds = null;
                     foreach (var kvp in batch)
                     {
                         if (token.IsCancellationRequested || enrichGen != Volatile.Read(ref _participantEnrichGeneration))
@@ -1316,6 +1379,16 @@ public partial class ConversationViewModel : ViewModelBase
                         var resolved = ResolveParticipantInfo(waProvider, chatListVm, kvp.Value.RawId, kvp.Value.ExistingName, kvp.Value.IncludePic);
                         var pic = resolved.CachedPicture ?? (_groupParticipantCache.TryGetValue(kvp.Key, out var old) ? old.CachedPicture : null);
                         _groupParticipantCache[kvp.Key] = new ParticipantMetadata(resolved.DisplayName, resolved.PhoneNumber, pic, resolved.IsNameResolved);
+                        if (!resolved.IsNameResolved && !string.IsNullOrWhiteSpace(kvp.Value.RawId))
+                        {
+                            unresolvedIds ??= new List<string>();
+                            unresolvedIds.Add(kvp.Value.RawId);
+                        }
+                    }
+
+                    if (unresolvedIds is { Count: > 0 })
+                    {
+                        waProvider.ResolveParticipantsInfo(chatId, unresolvedIds);
                     }
 
                     _dispatcherService.Enqueue(() =>
@@ -1381,6 +1454,10 @@ public partial class ConversationViewModel : ViewModelBase
                                     {
                                         m.QuotedSender = qInfo.DisplayName;
                                     }
+                                    else if (string.IsNullOrWhiteSpace(qInfo.DisplayName) && IsPlaceholderContactName(m.QuotedSender))
+                                    {
+                                        m.QuotedSender = null;
+                                    }
                                     if (!string.Equals(m.QuotedSenderPhoneNumber, qInfo.PhoneNumber, StringComparison.Ordinal))
                                     {
                                         m.QuotedSenderPhoneNumber = qInfo.PhoneNumber;
@@ -1400,6 +1477,134 @@ public partial class ConversationViewModel : ViewModelBase
                 }
                 catch { }
             }, token);
+        }
+    }
+
+    private static void ApplyInstantParticipantFallback(Message msg, ChatListViewModel? chatListVm)
+    {
+        var (name, phone) = ResolveInstantFallback(msg.SenderId, msg.SenderName, msg.SenderPhoneNumber, chatListVm);
+        msg.SenderName = name;
+        msg.SenderPhoneNumber = phone;
+    }
+
+    private static void ApplyInstantQuotedFallback(Message msg, ChatListViewModel? chatListVm)
+    {
+        var (name, phone) = ResolveInstantFallback(msg.QuotedParticipant, msg.QuotedSender, msg.QuotedSenderPhoneNumber, chatListVm);
+        msg.QuotedSender = name;
+        msg.QuotedSenderPhoneNumber = phone;
+    }
+
+    private static (string? Name, string? Phone) ResolveInstantFallback(
+        string? rawId,
+        string? currentName,
+        string? currentPhone,
+        ChatListViewModel? chatListVm)
+    {
+        if (string.IsNullOrWhiteSpace(rawId) || rawId.Equals("peer", StringComparison.OrdinalIgnoreCase))
+            return (currentName, currentPhone);
+
+        var cleanId = rawId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? rawId[3..] : rawId;
+        if (cleanId.EndsWith("@lid", StringComparison.OrdinalIgnoreCase))
+            return (currentName, currentPhone);
+
+        var bareUser = cleanId.Split('@')[0].Split(':')[0];
+        var digits = new string(bareUser.Where(char.IsDigit).ToArray());
+        if (digits.Length < 5)
+            return (currentName, currentPhone);
+
+        var savedName = chatListVm?.TryLookupSavedContactName(cleanId, digits);
+        if (!IsPlaceholderContactName(savedName))
+            return (savedName!.Trim(), null);
+
+        if (People.Core.Helpers.ContactNameHelper.GetNameRank(currentName) == People.Core.Helpers.ContactNameHelper.RankSavedName)
+            return (currentName, null);
+
+        var formattedPhone = People.Core.Helpers.PhoneNumberHelper.FormatPhoneNumber($"+{digits}");
+        if (!string.IsNullOrWhiteSpace(formattedPhone))
+        {
+            var nextName = IsPlaceholderContactName(currentName) ? null : currentName;
+            var nextPhone = string.IsNullOrWhiteSpace(currentPhone) ? formattedPhone : currentPhone;
+            return (nextName, nextPhone);
+        }
+
+        return (currentName, currentPhone);
+    }
+
+    private void PreEnrichGroupMessagesOnBackground(string chatId, List<Message> messages, IWhatsAppProvider waProvider, CancellationToken token)
+    {
+        var chatListVm = App.Current.Services.GetService<ChatListViewModel>();
+        HashSet<string>? unresolvedIds = null;
+        foreach (var msg in messages)
+        {
+            if (token.IsCancellationRequested) return;
+            if (msg.IsSystemNotice) continue;
+            msg.IsGroupChat = true;
+
+            if (!msg.IsOutgoing && !string.IsNullOrWhiteSpace(msg.SenderId))
+            {
+                var key = People.Core.Helpers.ParticipantColorHelper.NormalizeColorKey(msg.SenderId);
+                if (!_groupParticipantCache.TryGetValue(key, out var meta))
+                {
+                    var resolved = ResolveParticipantInfo(waProvider, chatListVm, msg.SenderId, msg.SenderName, true);
+                    meta = new ParticipantMetadata(resolved.DisplayName, resolved.PhoneNumber, resolved.CachedPicture, resolved.IsNameResolved);
+                    _groupParticipantCache[key] = meta;
+                }
+                if (!meta.IsNameResolved)
+                {
+                    unresolvedIds ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    unresolvedIds.Add(msg.SenderId);
+                }
+                if (!string.IsNullOrWhiteSpace(meta.DisplayName))
+                {
+                    if (meta.IsNameResolved || IsPlaceholderContactName(msg.SenderName))
+                    {
+                        msg.SenderName = meta.DisplayName;
+                    }
+                }
+                else if (IsPlaceholderContactName(msg.SenderName))
+                {
+                    msg.SenderName = null;
+                }
+                msg.SenderPhoneNumber = meta.PhoneNumber;
+                if (!string.IsNullOrWhiteSpace(meta.CachedPicture))
+                {
+                    msg.SenderPictureUrl = meta.CachedPicture;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(msg.QuotedText) &&
+                !string.IsNullOrWhiteSpace(msg.QuotedParticipant) &&
+                !msg.QuotedParticipant.Equals("me", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(msg.QuotedSender, "You", StringComparison.OrdinalIgnoreCase))
+            {
+                var qKey = People.Core.Helpers.ParticipantColorHelper.NormalizeColorKey(msg.QuotedParticipant);
+                if (!_groupParticipantCache.TryGetValue(qKey, out var qMeta))
+                {
+                    var resolved = ResolveParticipantInfo(waProvider, chatListVm, msg.QuotedParticipant, msg.QuotedSender, false);
+                    qMeta = new ParticipantMetadata(resolved.DisplayName, resolved.PhoneNumber, resolved.CachedPicture, resolved.IsNameResolved);
+                    _groupParticipantCache[qKey] = qMeta;
+                }
+                if (!qMeta.IsNameResolved)
+                {
+                    unresolvedIds ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    unresolvedIds.Add(msg.QuotedParticipant);
+                }
+                if (!string.IsNullOrWhiteSpace(qMeta.DisplayName) &&
+                    (qMeta.IsNameResolved || string.IsNullOrWhiteSpace(msg.QuotedSender) || IsPlaceholderContactName(msg.QuotedSender)))
+                {
+                    msg.QuotedSender = qMeta.DisplayName;
+                }
+                else if (string.IsNullOrWhiteSpace(qMeta.DisplayName) && IsPlaceholderContactName(msg.QuotedSender))
+                {
+                    msg.QuotedSender = null;
+                }
+                msg.QuotedSenderPhoneNumber = qMeta.PhoneNumber;
+            }
+        }
+
+        if (unresolvedIds is { Count: > 0 } && !token.IsCancellationRequested)
+        {
+            waProvider.ResolveParticipantsInfo(chatId, unresolvedIds);
         }
     }
 

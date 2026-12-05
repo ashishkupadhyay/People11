@@ -259,7 +259,7 @@
                                                                 Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=quote}"
                                                                 MaxWidth="{x:Bind CaptionMaxWidth, Mode=OneWay}">
                                                             <StackPanel Spacing="2">
-                                                                <Grid Visibility="{x:Bind QuotedSender, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+                                                                <Grid Visibility="{x:Bind ShowQuotedSenderHeader, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="*" />
                                                                         <ColumnDefinition Width="Auto" />
