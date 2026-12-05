@@ -125,6 +125,9 @@ public class MessageContent : INotifyPropertyChanged
         }
     }
 
+    private string? _cachedLocalExistsPath;
+    private bool _cachedLocalExistsResult;
+
     private string? _localFilePath;
     public string? LocalFilePath
     {
@@ -134,6 +137,7 @@ public class MessageContent : INotifyPropertyChanged
             if (_localFilePath != value)
             {
                 _localFilePath = value;
+                _cachedLocalExistsPath = null;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsDownloaded));
                 OnPropertyChanged(nameof(ShowDownloadIcon));
@@ -258,6 +262,34 @@ public class MessageContent : INotifyPropertyChanged
     public bool IsDocument => Type == MessageContentType.Document;
     public bool IsMedia => IsImage || IsVideo || IsAudio || IsDocument;
 
+    private bool CheckLocalPathExistsCached(string path)
+    {
+        if (string.Equals(_cachedLocalExistsPath, path, StringComparison.Ordinal))
+        {
+            return _cachedLocalExistsResult;
+        }
+        bool exists = false;
+        try
+        {
+            if (System.IO.File.Exists(path))
+            {
+                exists = true;
+            }
+            else
+            {
+                var combined = System.IO.Path.Combine(AppContext.BaseDirectory, path);
+                exists = System.IO.File.Exists(combined)
+                    || path.StartsWith("ms-appx:", StringComparison.OrdinalIgnoreCase)
+                    || path.Contains("winui_gallery_ink_canvas", StringComparison.OrdinalIgnoreCase);
+            }
+        }
+        catch { }
+
+        _cachedLocalExistsPath = path;
+        _cachedLocalExistsResult = exists;
+        return exists;
+    }
+
     public bool IsDownloaded
     {
         get
@@ -265,24 +297,7 @@ public class MessageContent : INotifyPropertyChanged
             if (string.IsNullOrEmpty(LocalFilePath))
                 return false;
 
-            if (System.IO.File.Exists(LocalFilePath))
-                return true;
-
-            try
-            {
-                var combined = System.IO.Path.Combine(AppContext.BaseDirectory, LocalFilePath);
-                if (System.IO.File.Exists(combined))
-                    return true;
-
-                if (LocalFilePath.StartsWith("ms-appx:", StringComparison.OrdinalIgnoreCase))
-                    return true;
-
-                if (LocalFilePath.Contains("winui_gallery_ink_canvas", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-            catch { }
-
-            return false;
+            return CheckLocalPathExistsCached(LocalFilePath);
         }
     }
 
@@ -342,19 +357,18 @@ public class MessageContent : INotifyPropertyChanged
             }
             if (!string.IsNullOrEmpty(LocalFilePath))
             {
-                if (System.IO.File.Exists(LocalFilePath))
-                    return LocalFilePath;
-
-                try
+                if (CheckLocalPathExistsCached(LocalFilePath))
                 {
-                    var combined = System.IO.Path.Combine(AppContext.BaseDirectory, LocalFilePath);
-                    if (System.IO.File.Exists(combined))
-                        return combined;
-                }
-                catch { }
-
-                if (LocalFilePath.Contains("winui_gallery_ink_canvas", StringComparison.OrdinalIgnoreCase))
+                    if (!System.IO.Path.IsPathRooted(LocalFilePath) &&
+                        !LocalFilePath.StartsWith("ms-appx:", StringComparison.OrdinalIgnoreCase) &&
+                        !LocalFilePath.Contains("winui_gallery_ink_canvas", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var combined = System.IO.Path.Combine(AppContext.BaseDirectory, LocalFilePath);
+                        if (System.IO.File.Exists(combined))
+                            return combined;
+                    }
                     return LocalFilePath;
+                }
             }
             if (!string.IsNullOrEmpty(ThumbnailUrl))
                 return ThumbnailUrl;

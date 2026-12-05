@@ -113,6 +113,25 @@ public sealed partial class MainShellPage : Page
         }
     }
 
+    public void CloseActiveConversation()
+    {
+        if (ContentFrame.Content is Views.ChatListPage chatListPage)
+        {
+            chatListPage.CloseDetail();
+        }
+        else
+        {
+            var convVm = App.Current.Services.GetService<ConversationViewModel>();
+            if (convVm != null)
+            {
+                convVm.CancelLoading();
+                convVm.ClearUnreadSeparators();
+                convVm.CurrentChat = null;
+                convVm.Messages.Clear();
+            }
+        }
+    }
+
     private void NavView_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var width = e.NewSize.Width;

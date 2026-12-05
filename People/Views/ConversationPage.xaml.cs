@@ -111,9 +111,8 @@ public sealed partial class ConversationPage : Page
 
             _initialLoadComplete = false;
             _isRestoringScrollAnchor = false;
-            ScrollToTarget();
 
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () =>
             {
                 if (token.IsCancellationRequested) return;
                 ScrollToTarget();
@@ -373,6 +372,7 @@ public sealed partial class ConversationPage : Page
 
         People.Core.Models.Message.SharedMaxBubbleWidth = bubbleMax;
         People.Core.Models.Message.SharedMaxMediaWidth = mediaMax;
+        ViewModel?.NotifyBubbleLayoutChanged();
     }
 
     private void MessagesListView_PointerWheelChanged(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
@@ -611,6 +611,8 @@ public sealed partial class ConversationPage : Page
         }
     }
 
+    private string? _loadedChatId;
+
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
         _initialLoadComplete = false;
@@ -632,7 +634,12 @@ public sealed partial class ConversationPage : Page
         }
         if (e.Parameter is Chat chat)
         {
+            _loadedChatId = chat.Id;
             ViewModel.LoadChat(chat);
+        }
+        else
+        {
+            _loadedChatId = null;
         }
         base.OnNavigatedTo(e);
 
@@ -644,8 +651,40 @@ public sealed partial class ConversationPage : Page
 
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
+        var loadedId = _loadedChatId;
+        _loadedChatId = null;
         ViewModel.CancelLoading();
         ViewModel.ClearUnreadSeparators();
+
+        if (!string.IsNullOrEmpty(loadedId))
+        {
+            bool openInOtherWindow = false;
+            var mw = App.Current.MainWindow;
+            if (mw?.Content is MainShellPage shell &&
+                shell.ContentFrameContent is ChatListPage mainList &&
+                this.XamlRoot != mw.Content?.XamlRoot &&
+                mainList.GetActiveConversation() is { } mainChat &&
+                ConversationViewModel.ChatIdsMatch(mainChat.Id, loadedId))
+            {
+                openInOtherWindow = true;
+            }
+            if (!openInOtherWindow &&
+                FlyoutWindow.CurrentFlyoutWindow is { IsFlyoutVisible: true } fw &&
+                this.XamlRoot != fw.Content?.XamlRoot &&
+                fw.GetActiveConversation() is { } flyChat &&
+                ConversationViewModel.ChatIdsMatch(flyChat.Id, loadedId))
+            {
+                openInOtherWindow = true;
+            }
+            if (!openInOtherWindow &&
+                ViewModel.CurrentChat != null &&
+                ConversationViewModel.ChatIdsMatch(ViewModel.CurrentChat.Id, loadedId))
+            {
+                ViewModel.CurrentChat = null;
+                ViewModel.Messages.Clear();
+            }
+        }
+
         base.OnNavigatedFrom(e);
     }
 
@@ -740,8 +779,18 @@ public sealed partial class ConversationPage : Page
 
     private Message? GetMessageFromSender(object sender)
     {
-        if ((sender as FrameworkElement)?.DataContext is Message msg)
-            return msg;
+        if (sender is FrameworkElement fe)
+        {
+            if (fe.DataContext is Message directMsg)
+                return directMsg;
+            DependencyObject? current = fe;
+            while (current != null)
+            {
+                if (current is FrameworkElement elem && elem.DataContext is Message msg)
+                    return msg;
+                current = VisualTreeHelper.GetParent(current);
+            }
+        }
         return _contextMenuTargetMessage;
     }
 
@@ -1457,56 +1506,19 @@ public sealed partial class ConversationPage : Page
 
     private void ReactionButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement fe)
+        if (sender is FrameworkElement fe && GetMessageFromSender(fe) is Message targetMsg)
         {
-            Message? targetMsg = fe.DataContext as Message;
-            if (targetMsg == null)
-            {
-                DependencyObject? current = fe;
-                while (current != null)
-                {
-                    if (current is FrameworkElement elem && elem.DataContext is Message msg)
-                    {
-                        targetMsg = msg;
-                        break;
-                    }
-                    current = VisualTreeHelper.GetParent(current);
-                }
-            }
-
-            if (targetMsg != null)
-            {
-                _activeReactionMessage = targetMsg;
-                _activeReactionButton = fe;
-                GetOrCreateQuickReactionFlyout().ShowAt(fe);
-            }
+            _activeReactionMessage = targetMsg;
+            _activeReactionButton = fe;
+            GetOrCreateQuickReactionFlyout().ShowAt(fe);
         }
     }
 
     private void ReactionPill_Click(object sender, RoutedEventArgs e)
     {
-        Message? targetMsg = null;
-        if (sender is People.Controls.ReactionPillControl pill)
-        {
-            targetMsg = pill.Message;
-        }
-        else if (sender is FrameworkElement fe)
-        {
-            targetMsg = fe.DataContext as Message;
-            if (targetMsg == null)
-            {
-                DependencyObject? current = fe;
-                while (current != null)
-                {
-                    if (current is FrameworkElement elem && elem.DataContext is Message msg)
-                    {
-                        targetMsg = msg;
-                        break;
-                    }
-                    current = VisualTreeHelper.GetParent(current);
-                }
-            }
-        }
+        Message? targetMsg = sender is People.Controls.ReactionPillControl pill
+            ? pill.Message
+            : GetMessageFromSender(sender);
 
         if (targetMsg != null && targetMsg.HasReactions && sender is FrameworkElement anchor)
         {

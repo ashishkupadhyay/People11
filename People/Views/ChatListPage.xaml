@@ -18,10 +18,9 @@
         <converters:StringToImageSourceConverter x:Key="StringToImageSourceConverter" />
         <converters:PersonPictureDisplayNameConverter x:Key="PersonPictureDisplayNameConverter" />
         <converters:ChatTimestampConverter x:Key="ChatTimestampConverter" />
-        <converters:ChatLastMessagePreviewConverter x:Key="ChatLastMessagePreviewConverter" />
         <converters:IntToVisibilityConverter x:Key="IntToVisibilityConverter" />
         <converters:UnreadToTimestampBrushConverter x:Key="UnreadToTimestampBrushConverter" />
-        <converters:InvertedBoolToVisibilityConverter x:Key="InvertedBoolToVisibilityConverter" />
+        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
         <converters:MessageStatusSendingVisibilityConverter x:Key="MessageStatusSendingVisibilityConverter" />
         <converters:MessageStatusSentVisibilityConverter x:Key="MessageStatusSentVisibilityConverter" />
         <converters:MessageStatusDoubleCheckVisibilityConverter x:Key="MessageStatusDoubleCheckVisibilityConverter" />
@@ -109,7 +108,7 @@
         </VisualStateManager.VisualStateGroups>
 
         <Grid x:Name="MainContentGrid"
-              Visibility="{x:Bind ViewModel.IsOnboardingActive, Mode=OneWay, Converter={StaticResource InvertedBoolToVisibilityConverter}}">
+              Visibility="{x:Bind ViewModel.IsOnboardingActive, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
             <Grid.RenderTransform>
                 <CompositeTransform x:Name="MainLayoutTransform" />
             </Grid.RenderTransform>
@@ -525,7 +524,7 @@
                                                Width="256" Height="256"
                                                Visibility="{x:Bind ViewModel.HasQrCodeBytes, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
-                                                    Visibility="{x:Bind ViewModel.HasQrCodeBytes, Mode=OneWay, Converter={StaticResource InvertedBoolToVisibilityConverter}}">
+                                                    Visibility="{x:Bind ViewModel.HasQrCodeBytes, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
                                             <ProgressRing IsActive="True" Width="44" Height="44" Foreground="{ThemeResource AppAccentBrush}" />
                                             <TextBlock Text="Generating QR code..."
                                                        Style="{ThemeResource CaptionTextBlockStyle}"

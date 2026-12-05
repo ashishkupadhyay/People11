@@ -9,12 +9,6 @@
     Unloaded="Row_Unloaded"
     DataContextChanged="Row_DataContextChanged">
 
-    <UserControl.Resources>
-        <converters:OutgoingAlignmentConverter x:Key="OutgoingAlignmentConverter" />
-        <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
-        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
-    </UserControl.Resources>
-
     <Grid HorizontalAlignment="Stretch"
           Background="Transparent"
           PointerEntered="Row_PointerEntered"

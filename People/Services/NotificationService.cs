@@ -470,13 +470,11 @@ public sealed class NotificationService : INotificationService
         return null;
     }
 
-    private static bool IsChatActiveInForeground(string chatId)
+    public bool IsChatActiveInForeground(string chatId) => IsChatActiveInForegroundInternal(chatId);
+
+    private static bool IsChatActiveInForegroundInternal(string chatId)
     {
-        var convVm = App.Current.Services.GetService<ConversationViewModel>();
-        if (convVm?.CurrentChat == null || !ConversationViewModel.ChatIdsMatch(convVm.CurrentChat.Id, chatId))
-        {
-            return false;
-        }
+        if (string.IsNullOrWhiteSpace(chatId)) return false;
 
         IntPtr fgHwnd = GetForegroundWindow();
         if (fgHwnd == IntPtr.Zero) return false;

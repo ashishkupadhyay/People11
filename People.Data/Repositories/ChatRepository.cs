@@ -86,8 +86,6 @@ public class ChatRepository : IChatRepository
             allIds.Add("wa_" + clean);
             if (c.LastMessage != null && !string.IsNullOrWhiteSpace(c.LastMessage.Id))
             {
-                c.LastMessage.Chat = null;
-                c.LastMessage.ChatId = c.Id;
                 lmById.TryAdd(c.LastMessage.Id, c.LastMessage);
             }
         }
@@ -133,12 +131,20 @@ public class ChatRepository : IChatRepository
         foreach (var chat in chatList)
         {
             var incomingLm = chat.LastMessage;
-            chat.LastMessage = null;
 
             if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id) &&
                 existingMsgsById.TryGetValue(incomingLm.Id, out var existingDbMsg))
             {
                 if (incomingLm.Status > existingDbMsg.Status) existingDbMsg.Status = incomingLm.Status;
+                if (!incomingLm.IsOutgoing &&
+                    People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existingDbMsg.SenderName, incomingLm.SenderName))
+                {
+                    existingDbMsg.SenderName = incomingLm.SenderName;
+                }
+                if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existingDbMsg.QuotedSender, incomingLm.QuotedSender))
+                {
+                    existingDbMsg.QuotedSender = incomingLm.QuotedSender;
+                }
                 if (incomingLm.IsEdited) existingDbMsg.IsEdited = true;
                 if (incomingLm.IsRevoked)
                 {
@@ -154,19 +160,32 @@ public class ChatRepository : IChatRepository
 
             if (existingDict.TryGetValue(chat.Id, out var existing))
             {
-                var preservedPic = existing.PictureUrl;
-                var realId = existing.Id;
-                context.Entry(existing).CurrentValues.SetValues(chat);
-                existing.Id = realId;
-                if (string.IsNullOrEmpty(chat.PictureUrl) && !string.IsNullOrEmpty(preservedPic))
+                existing.PlatformId = chat.PlatformId;
+                if (chat.IsGroup)
                 {
-                    existing.PictureUrl = preservedPic;
+                    if (!string.IsNullOrWhiteSpace(chat.Title) && !string.Equals(chat.Title, "Group Chat", StringComparison.OrdinalIgnoreCase))
+                    {
+                        existing.Title = chat.Title;
+                    }
+                }
+                else if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.Title, chat.Title))
+                {
+                    existing.Title = chat.Title;
+                }
+                existing.IsGroup = chat.IsGroup;
+                existing.UnreadCount = chat.UnreadCount;
+                existing.LastMessageTime = chat.LastMessageTime;
+                if (!string.IsNullOrEmpty(chat.PictureUrl))
+                {
+                    existing.PictureUrl = chat.PictureUrl;
                 }
 
                 if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id))
                 {
-                    incomingLm.ChatId = realId;
-                    pendingLastMsgLinks.Add((existing, incomingLm.Id, existingMsgsById.ContainsKey(incomingLm.Id) ? null : incomingLm));
+                    var dbMsg = existingMsgsById.ContainsKey(incomingLm.Id)
+                        ? null
+                        : CloneMessageForDb(incomingLm, existing.Id);
+                    pendingLastMsgLinks.Add((existing, incomingLm.Id, dbMsg));
                 }
             }
             else
@@ -189,12 +208,12 @@ public class ChatRepository : IChatRepository
 
                 if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id))
                 {
-                    incomingLm.ChatId = copy.Id;
-                    pendingLastMsgLinks.Add((copy, incomingLm.Id, existingMsgsById.ContainsKey(incomingLm.Id) ? null : incomingLm));
+                    var dbMsg = existingMsgsById.ContainsKey(incomingLm.Id)
+                        ? null
+                        : CloneMessageForDb(incomingLm, copy.Id);
+                    pendingLastMsgLinks.Add((copy, incomingLm.Id, dbMsg));
                 }
             }
-
-            chat.LastMessage = incomingLm;
         }
 
         await context.SaveChangesAsync();
@@ -212,6 +231,51 @@ public class ChatRepository : IChatRepository
             }
             await context.SaveChangesAsync();
         }
+    }
+
+    private static Message CloneMessageForDb(Message src, string targetChatId)
+    {
+        return new Message
+        {
+            Id = src.Id,
+            ChatId = targetChatId,
+            PlatformId = src.PlatformId,
+            SenderId = src.SenderId,
+            SenderName = src.SenderName,
+            IsOutgoing = src.IsOutgoing,
+            Timestamp = src.Timestamp,
+            Status = src.Status,
+            IsEdited = src.IsEdited,
+            IsRevoked = src.IsRevoked,
+            QuotedText = src.QuotedText,
+            QuotedSender = src.QuotedSender,
+            QuotedMessageId = src.QuotedMessageId,
+            QuotedParticipant = src.QuotedParticipant,
+            Content = src.Content == null
+                ? new MessageContent()
+                : new MessageContent
+                {
+                    Type = src.Content.Type,
+                    Text = src.Content.Text,
+                    MediaUrl = src.Content.MediaUrl,
+                    LocalFilePath = src.Content.LocalFilePath,
+                    FileName = src.Content.FileName,
+                    FileSize = src.Content.FileSize,
+                    MimeType = src.Content.MimeType,
+                    ThumbnailUrl = src.Content.ThumbnailUrl,
+                    Caption = src.Content.Caption,
+                    DurationSeconds = src.Content.DurationSeconds,
+                    IsRevoked = src.Content.IsRevoked
+                },
+            Reactions = src.Reactions?.Select(r => new MessageReaction
+            {
+                Emoji = r.Emoji,
+                SenderId = r.SenderId,
+                SenderName = r.SenderName,
+                IsFromMe = r.IsFromMe,
+                Timestamp = r.Timestamp
+            }).ToList() ?? new List<MessageReaction>()
+        };
     }
 
     public async Task DeleteAsync(string id)

@@ -8,11 +8,10 @@ using Windows.System;
 
 namespace People.Helpers;
 
-public static class LinkifyHelper
+public static partial class LinkifyHelper
 {
-    private static readonly Regex UrlRegex = new(
-        @"(https?:\/\/[^\s]+)",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    [GeneratedRegex(@"(https?:\/\/[^\s]+)", RegexOptions.IgnoreCase)]
+    private static partial Regex UrlRegex();
 
     public static readonly DependencyProperty TextProperty =
         DependencyProperty.RegisterAttached(
@@ -33,7 +32,14 @@ public static class LinkifyHelper
         if (string.IsNullOrEmpty(text)) return;
 
         var paragraph = new Paragraph();
-        var matches = UrlRegex.Matches(text);
+        if (!text.Contains("http", StringComparison.OrdinalIgnoreCase))
+        {
+            paragraph.Inlines.Add(new Run { Text = text });
+            rtb.Blocks.Add(paragraph);
+            return;
+        }
+
+        var matches = UrlRegex().Matches(text);
         int lastIndex = 0;
 
         foreach (Match match in matches)

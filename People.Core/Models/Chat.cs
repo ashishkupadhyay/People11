@@ -147,7 +147,7 @@ public partial class Chat : ObservableObject
 
         var trimmed = title.Trim();
         // If it's an unsaved number (starts with + or contains only digits/separators), return empty so person glyph displays
-        if (trimmed.StartsWith('+') || trimmed.All(c => char.IsDigit(c) || char.IsWhiteSpace(c) || c == '-' || c == '(' || c == ')'))
+        if (People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(trimmed))
         {
             return string.Empty;
         }
