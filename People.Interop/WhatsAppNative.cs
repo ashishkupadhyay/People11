@@ -160,6 +160,9 @@ public static unsafe partial class WhatsAppNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial IntPtr wa_get_group_profile_pictures(IntPtr clientPtr, string jidsJson);
 
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int wa_resolve_participants_info(IntPtr clientPtr, string chatId, string jidsJson);
+
     [LibraryImport(DllName)]
     public static partial IntPtr wa_get_sync_status(IntPtr clientPtr);
 }
