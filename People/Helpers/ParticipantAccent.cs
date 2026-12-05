@@ -67,25 +67,25 @@ public static class ParticipantAccent
     public static string? GetTextSeed(DependencyObject obj) => (string?)obj.GetValue(TextSeedProperty);
     public static void SetTextSeed(DependencyObject obj, string? value) => obj.SetValue(TextSeedProperty, value);
 
-    public static readonly DependencyProperty QuoteBorderMessageProperty =
+    public static readonly DependencyProperty QuoteBorderSeedProperty =
         DependencyProperty.RegisterAttached(
-            "QuoteBorderMessage",
-            typeof(object),
+            "QuoteBorderSeed",
+            typeof(string),
             typeof(ParticipantAccent),
-            new PropertyMetadata(null, OnQuoteBorderMessageChanged));
+            new PropertyMetadata(null, OnQuoteBorderSeedChanged));
 
-    public static object? GetQuoteBorderMessage(DependencyObject obj) => obj.GetValue(QuoteBorderMessageProperty);
-    public static void SetQuoteBorderMessage(DependencyObject obj, object? value) => obj.SetValue(QuoteBorderMessageProperty, value);
+    public static string? GetQuoteBorderSeed(DependencyObject obj) => (string?)obj.GetValue(QuoteBorderSeedProperty);
+    public static void SetQuoteBorderSeed(DependencyObject obj, string? value) => obj.SetValue(QuoteBorderSeedProperty, value);
 
-    public static readonly DependencyProperty QuoteSenderMessageProperty =
+    public static readonly DependencyProperty QuoteSenderSeedProperty =
         DependencyProperty.RegisterAttached(
-            "QuoteSenderMessage",
-            typeof(object),
+            "QuoteSenderSeed",
+            typeof(string),
             typeof(ParticipantAccent),
-            new PropertyMetadata(null, OnQuoteSenderMessageChanged));
+            new PropertyMetadata(null, OnQuoteSenderSeedChanged));
 
-    public static object? GetQuoteSenderMessage(DependencyObject obj) => obj.GetValue(QuoteSenderMessageProperty);
-    public static void SetQuoteSenderMessage(DependencyObject obj, object? value) => obj.SetValue(QuoteSenderMessageProperty, value);
+    public static string? GetQuoteSenderSeed(DependencyObject obj) => (string?)obj.GetValue(QuoteSenderSeedProperty);
+    public static void SetQuoteSenderSeed(DependencyObject obj, string? value) => obj.SetValue(QuoteSenderSeedProperty, value);
 
     private static void EnsureHooked(FrameworkElement element)
     {
@@ -118,9 +118,9 @@ public static class ParticipantAccent
         }
         else if (element is TextBlock tb)
         {
-            if (GetQuoteSenderMessage(tb) != null)
+            if (GetQuoteSenderSeed(tb) != null)
             {
-                ApplyQuoteSender(tb, GetQuoteSenderMessage(tb));
+                ApplyQuoteSender(tb, GetQuoteSenderSeed(tb));
             }
             else
             {
@@ -129,7 +129,7 @@ public static class ParticipantAccent
         }
         else if (element is Border border)
         {
-            ApplyQuoteBorder(border, GetQuoteBorderMessage(border));
+            ApplyQuoteBorder(border, GetQuoteBorderSeed(border));
         }
     }
 
@@ -151,21 +151,21 @@ public static class ParticipantAccent
         }
     }
 
-    private static void OnQuoteBorderMessageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void OnQuoteBorderSeedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is Border border)
         {
             EnsureHooked(border);
-            ApplyQuoteBorder(border, e.NewValue);
+            ApplyQuoteBorder(border, e.NewValue as string);
         }
     }
 
-    private static void OnQuoteSenderMessageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static void OnQuoteSenderSeedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TextBlock tb)
         {
             EnsureHooked(tb);
-            ApplyQuoteSender(tb, e.NewValue);
+            ApplyQuoteSender(tb, e.NewValue as string);
         }
     }
 
@@ -197,44 +197,59 @@ public static class ParticipantAccent
         tb.Foreground = (isDark ? DarkNameTextBrushes : LightNameTextBrushes)[idx];
     }
 
-    private static void ApplyQuoteBorder(Border border, object? value)
+    private static bool TryParseQuoteSeed(string? encoded, out bool isOutgoing, out bool isGroup, out string seed)
     {
-        if (value is not Message msg)
+        isOutgoing = false;
+        isGroup = false;
+        seed = string.Empty;
+        if (string.IsNullOrEmpty(encoded)) return false;
+
+        var parts = encoded.Split(':', 3);
+        if (parts.Length < 3) return false;
+        isOutgoing = parts[0] == "O";
+        isGroup = parts[1] == "G";
+        seed = parts[2];
+        return true;
+    }
+
+    private static void ApplyQuoteBorder(Border border, string? encodedSeed)
+    {
+        if (!TryParseQuoteSeed(encodedSeed, out bool isOutgoing, out bool isGroup, out string seed))
         {
             border.ClearValue(Border.BorderBrushProperty);
             return;
         }
 
         bool isDark = border.ActualTheme == ElementTheme.Dark;
-        if (!msg.IsOutgoing && msg.IsGroupChat && !string.IsNullOrWhiteSpace(msg.QuotedGroupColorSeed))
+        if (!isOutgoing && isGroup && !string.IsNullOrWhiteSpace(seed))
         {
-            int idx = ParticipantColorHelper.GetColorIndex(msg.QuotedGroupColorSeed);
+            int idx = ParticipantColorHelper.GetColorIndex(seed);
             border.BorderBrush = (isDark ? DarkNameTextBrushes : LightNameTextBrushes)[idx];
             return;
         }
 
-        var key = msg.IsOutgoing ? "QuotedOutgoingBorderBrush" : "QuotedIncomingBorderBrush";
+        var key = isOutgoing ? "QuotedOutgoingBorderBrush" : "QuotedIncomingBorderBrush";
         border.BorderBrush = ResolveScopedBrush(border, key) ?? FallbackGrayBrush;
     }
 
-    private static void ApplyQuoteSender(TextBlock tb, object? value)
+    private static void ApplyQuoteSender(TextBlock tb, string? encodedSeed)
     {
-        if (value is not Message msg)
+        if (!TryParseQuoteSeed(encodedSeed, out bool isOutgoing, out bool isGroup, out string seed))
         {
             tb.ClearValue(TextBlock.ForegroundProperty);
             return;
         }
 
         bool isDark = tb.ActualTheme == ElementTheme.Dark;
-        if (!msg.IsOutgoing && msg.IsGroupChat && !string.IsNullOrWhiteSpace(msg.QuotedGroupColorSeed))
+        if (!isOutgoing && isGroup && !string.IsNullOrWhiteSpace(seed))
         {
-            int idx = ParticipantColorHelper.GetColorIndex(msg.QuotedGroupColorSeed);
+            int idx = ParticipantColorHelper.GetColorIndex(seed);
             tb.Foreground = (isDark ? DarkNameTextBrushes : LightNameTextBrushes)[idx];
             return;
         }
 
-        var key = msg.IsOutgoing ? "QuotedOutgoingSenderBrush" : "QuotedIncomingSenderBrush";
-        tb.Foreground = ResolveScopedBrush(tb, key) ?? (msg.IsOutgoing ? FallbackWhiteBrush : FallbackBlackBrush);
+        var key = isOutgoing ? "QuotedOutgoingSenderBrush" : "QuotedIncomingSenderBrush";
+        tb.Foreground = ResolveScopedBrush(tb, key) ?? (isOutgoing ? FallbackWhiteBrush : FallbackBlackBrush);
     }
 
     private static Brush? ResolveScopedBrush(FrameworkElement element, string key)

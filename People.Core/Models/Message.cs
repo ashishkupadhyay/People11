@@ -17,41 +17,23 @@ public enum MessageStatus
 
 public class Message : INotifyPropertyChanged
 {
-    private static double _sharedMaxBubbleWidth = 480;
-    public static double SharedMaxBubbleWidth
+    public static double SharedMaxBubbleWidth { get; set; } = 480;
+
+    public static double SharedMaxMediaWidth { get; set; } = 320;
+
+    public void NotifyBubbleLayoutChanged()
     {
-        get => _sharedMaxBubbleWidth;
-        set
-        {
-            if (Math.Abs(_sharedMaxBubbleWidth - value) > 1)
-            {
-                _sharedMaxBubbleWidth = value;
-                SharedMaxWidthChanged?.Invoke(null, EventArgs.Empty);
-            }
-        }
+        OnPropertyChanged(nameof(MaxBubbleWidth));
+        OnPropertyChanged(nameof(ContentMaxWidth));
+        OnPropertyChanged(nameof(MaxMediaWidth));
+        OnPropertyChanged(nameof(CaptionMaxWidth));
     }
 
-    private static double _sharedMaxMediaWidth = 320;
-    public static double SharedMaxMediaWidth
-    {
-        get => _sharedMaxMediaWidth;
-        set
-        {
-            if (Math.Abs(_sharedMaxMediaWidth - value) > 1)
-            {
-                _sharedMaxMediaWidth = value;
-                SharedMaxWidthChanged?.Invoke(null, EventArgs.Empty);
-            }
-        }
-    }
-
-    public static event EventHandler? SharedMaxWidthChanged;
-
-    public double MaxBubbleWidth => _sharedMaxBubbleWidth;
+    public double MaxBubbleWidth => SharedMaxBubbleWidth;
     public double ContentMaxWidth => IsIncomingGroupMessage
-        ? Math.Max(160, _sharedMaxBubbleWidth - 38)
-        : _sharedMaxBubbleWidth;
-    public double MaxMediaWidth => Math.Min(_sharedMaxMediaWidth, _sharedMaxBubbleWidth);
+        ? Math.Max(160, SharedMaxBubbleWidth - 38)
+        : SharedMaxBubbleWidth;
+    public double MaxMediaWidth => Math.Min(SharedMaxMediaWidth, SharedMaxBubbleWidth);
 
     private double _renderedMediaWidth;
     [System.Text.Json.Serialization.JsonIgnore]
@@ -86,17 +68,6 @@ public class Message : INotifyPropertyChanged
             return ContentMaxWidth;
         }
     }
-
-    public Message()
-    {
-        SharedMaxWidthChanged += (s, e) =>
-        {
-            OnPropertyChanged(nameof(MaxBubbleWidth));
-            OnPropertyChanged(nameof(ContentMaxWidth));
-            OnPropertyChanged(nameof(MaxMediaWidth));
-            OnPropertyChanged(nameof(CaptionMaxWidth));
-        };
-    }
     public string Id { get; set; } = string.Empty;
     private string _chatId = string.Empty;
     public string ChatId
@@ -110,10 +81,12 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsGroupChat));
                 OnPropertyChanged(nameof(IsIncomingGroupMessage));
+                OnPropertyChanged(nameof(ShowGroupSenderHeader));
                 OnPropertyChanged(nameof(ContentMaxWidth));
                 OnPropertyChanged(nameof(MaxMediaWidth));
                 OnPropertyChanged(nameof(CaptionMaxWidth));
                 OnPropertyChanged(nameof(QuotedGroupColorSeed));
+                OnPropertyChanged(nameof(QuoteColorSeed));
             }
         }
     }
@@ -142,6 +115,7 @@ public class Message : INotifyPropertyChanged
             {
                 _senderName = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(ShowGroupSenderHeader));
                 OnPropertyChanged(nameof(SenderInitials));
                 OnPropertyChanged(nameof(SenderAvatarDisplayName));
                 OnPropertyChanged(nameof(SenderColorSeed));
@@ -162,6 +136,7 @@ public class Message : INotifyPropertyChanged
                 _senderPhoneNumber = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasSenderPhoneNumber));
+                OnPropertyChanged(nameof(ShowGroupSenderHeader));
             }
         }
     }
@@ -193,21 +168,46 @@ public class Message : INotifyPropertyChanged
                 _isOutgoing = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsIncomingGroupMessage));
+                OnPropertyChanged(nameof(ShowGroupSenderHeader));
                 OnPropertyChanged(nameof(ContentMaxWidth));
                 OnPropertyChanged(nameof(MaxMediaWidth));
                 OnPropertyChanged(nameof(CaptionMaxWidth));
                 OnPropertyChanged(nameof(ShowStatusIcon));
                 OnPropertyChanged(nameof(RevokedDisplayText));
+                OnPropertyChanged(nameof(QuoteColorSeed));
+            }
+        }
+    }
+
+    private bool? _isGroupChatOverride;
+
+    [NotMapped]
+    public bool IsGroupChat
+    {
+        get => _isGroupChatOverride ?? (!string.IsNullOrEmpty(ChatId) &&
+            (ChatId.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase) || ChatId.Contains("group", StringComparison.OrdinalIgnoreCase)));
+        set
+        {
+            if (_isGroupChatOverride != value)
+            {
+                _isGroupChatOverride = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsIncomingGroupMessage));
+                OnPropertyChanged(nameof(ShowGroupSenderHeader));
+                OnPropertyChanged(nameof(ContentMaxWidth));
+                OnPropertyChanged(nameof(MaxMediaWidth));
+                OnPropertyChanged(nameof(CaptionMaxWidth));
+                OnPropertyChanged(nameof(QuotedGroupColorSeed));
+                OnPropertyChanged(nameof(QuoteColorSeed));
             }
         }
     }
 
     [NotMapped]
-    public bool IsGroupChat => !string.IsNullOrEmpty(ChatId) &&
-        (ChatId.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase) || ChatId.Contains("group", StringComparison.OrdinalIgnoreCase));
+    public bool IsIncomingGroupMessage => !IsOutgoing && !IsSystemNotice && IsGroupChat;
 
     [NotMapped]
-    public bool IsIncomingGroupMessage => !IsOutgoing && !IsSystemNotice && IsGroupChat;
+    public bool ShowGroupSenderHeader => IsIncomingGroupMessage && (!string.IsNullOrWhiteSpace(_senderName) || HasSenderPhoneNumber);
 
     [NotMapped]
     public bool HasSenderPhoneNumber => !string.IsNullOrWhiteSpace(_senderPhoneNumber);
@@ -220,32 +220,13 @@ public class Message : INotifyPropertyChanged
     {
         get
         {
-            if (string.IsNullOrWhiteSpace(_senderName)) return string.Empty;
-            var cleaned = _senderName.Trim().TrimStart('~').Trim();
-            if (string.Equals(cleaned, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase) ||
-                People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(cleaned))
-            {
-                return string.Empty;
-            }
-            return Chat.ExtractInitials(cleaned);
+            var cleaned = People.Core.Helpers.ContactNameHelper.GetAvatarDisplayName(_senderName);
+            return string.IsNullOrEmpty(cleaned) ? string.Empty : Chat.ExtractInitials(cleaned);
         }
     }
 
     [NotMapped]
-    public string SenderAvatarDisplayName
-    {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(_senderName)) return string.Empty;
-            var cleaned = _senderName.Trim().TrimStart('~').Trim();
-            if (string.Equals(cleaned, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase) ||
-                People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(cleaned))
-            {
-                return string.Empty;
-            }
-            return cleaned;
-        }
-    }
+    public string SenderAvatarDisplayName => People.Core.Helpers.ContactNameHelper.GetAvatarDisplayName(_senderName);
     public DateTimeOffset Timestamp { get; set; }
     private bool _isEdited;
     public bool IsEdited
@@ -284,6 +265,13 @@ public class Message : INotifyPropertyChanged
                 _content = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsSystemNotice));
+                OnPropertyChanged(nameof(IsNotSystemNotice));
+                OnPropertyChanged(nameof(IsIncomingGroupMessage));
+                OnPropertyChanged(nameof(ShowGroupSenderHeader));
+                OnPropertyChanged(nameof(IsImageContent));
+                OnPropertyChanged(nameof(IsVideoContent));
+                OnPropertyChanged(nameof(IsDocumentContent));
+                OnPropertyChanged(nameof(IsAudioContent));
                 OnPropertyChanged(nameof(IsRevoked));
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(ShowStatusIcon));
@@ -292,6 +280,21 @@ public class Message : INotifyPropertyChanged
             }
         }
     }
+
+    [NotMapped]
+    public bool IsNotSystemNotice => !IsSystemNotice;
+
+    [NotMapped]
+    public bool IsImageContent => _content?.Type == MessageContentType.Image;
+
+    [NotMapped]
+    public bool IsVideoContent => _content?.Type == MessageContentType.Video;
+
+    [NotMapped]
+    public bool IsDocumentContent => _content?.Type == MessageContentType.Document;
+
+    [NotMapped]
+    public bool IsAudioContent => _content?.Type == MessageContentType.Audio;
 
     [NotMapped]
     public bool IsRevoked
@@ -320,8 +323,23 @@ public class Message : INotifyPropertyChanged
     [NotMapped]
     public bool CanReact => !IsRevoked;
 
-    // Reply / Quote information
-    public string? QuotedText { get; set; }
+    private string? _quotedText;
+    public string? QuotedText
+    {
+        get => _quotedText;
+        set
+        {
+            if (_quotedText != value)
+            {
+                _quotedText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasQuotedText));
+            }
+        }
+    }
+
+    [NotMapped]
+    public bool HasQuotedText => !string.IsNullOrWhiteSpace(_quotedText);
 
     private string? _quotedSender;
     public string? QuotedSender
@@ -334,6 +352,7 @@ public class Message : INotifyPropertyChanged
                 _quotedSender = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(QuotedGroupColorSeed));
+                OnPropertyChanged(nameof(QuoteColorSeed));
             }
         }
     }
@@ -351,6 +370,7 @@ public class Message : INotifyPropertyChanged
                 _quotedParticipant = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(QuotedGroupColorSeed));
+                OnPropertyChanged(nameof(QuoteColorSeed));
             }
         }
     }
@@ -381,6 +401,9 @@ public class Message : INotifyPropertyChanged
             ? _quotedParticipant
             : (!string.IsNullOrWhiteSpace(_quotedSender) ? _quotedSender : null))
         : null;
+
+    [NotMapped]
+    public string QuoteColorSeed => $"{(IsOutgoing ? 'O' : 'I')}:{(IsGroupChat ? 'G' : 'D')}:{QuotedGroupColorSeed}";
 
     // Reactions
     private List<MessageReaction> _reactions = new();

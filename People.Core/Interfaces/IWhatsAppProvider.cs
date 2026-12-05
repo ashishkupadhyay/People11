@@ -28,6 +28,7 @@ public interface IWhatsAppProvider : IMessagingProvider
     string? TryGetCachedProfilePicture(string chatId);
     Task<string?> GetProfilePictureUrlAsync(string chatId, CancellationToken ct = default);
     Task RefreshMissingProfilePicturesAsync(System.Collections.Generic.IReadOnlyList<Chat> chats, CancellationToken ct = default);
+    Task PrewarmTopMemoryCachesAsync(System.Collections.Generic.IReadOnlyList<Chat> chats, int count = 10, CancellationToken ct = default);
     (bool IsSyncing, int Progress) GetNativeSyncStatus();
     Task MarkChatAsReadAsync(string chatId, CancellationToken ct = default);
     void SubscribePresence(string chatId);

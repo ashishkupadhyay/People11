@@ -19,14 +19,10 @@
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
         <converters:StringNullOrEmptyToVisibilityConverter x:Key="StringNullOrEmptyToVisibilityConverter" />
-        <converters:CollectionToVisibilityConverter x:Key="CollectionToVisibilityConverter" />
-        <converters:GroupSenderVisibilityConverter x:Key="GroupSenderVisibilityConverter" />
         <converters:GroupAttachmentMarginConverter x:Key="GroupAttachmentMarginConverter" />
         <converters:StringToImageSourceConverter x:Key="StringToImageSourceConverter" />
         <converters:PersonPictureDisplayNameConverter x:Key="PersonPictureDisplayNameConverter" />
         <converters:QuotedBackgroundConverter x:Key="QuotedBackgroundConverter" />
-        <converters:QuotedBorderBrushConverter x:Key="QuotedBorderBrushConverter" />
-        <converters:QuotedSenderBrushConverter x:Key="QuotedSenderBrushConverter" />
         <converters:QuotedTextBrushConverter x:Key="QuotedTextBrushConverter" />
         <converters:BubbleCornerRadiusConverter x:Key="BubbleCornerRadiusConverter" />
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
@@ -65,10 +61,15 @@
                                helpers:ParticipantAccent.AvatarSeed="{x:Bind ViewModel.CurrentChat.ColorSeed, Mode=OneWay}"
                                Width="40" Height="40" />
                 <StackPanel VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="{x:Bind ViewModel.HeaderTitle, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                    <TextBlock Text="{x:Bind ViewModel.HeaderSubtitle, Mode=OneWay}" 
-                               FontSize="12" 
+                    <TextBlock Text="{x:Bind ViewModel.HeaderTitle, Mode=OneWay}"
+                               Style="{ThemeResource BodyStrongTextBlockStyle}"
+                               TextTrimming="CharacterEllipsis"
+                               MaxLines="1" />
+                    <TextBlock Text="{x:Bind ViewModel.HeaderSubtitle, Mode=OneWay}"
+                               FontSize="12"
                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis"
+                               MaxLines="1"
                                Visibility="{x:Bind ViewModel.HeaderSubtitle, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
                 </StackPanel>
             </StackPanel>
@@ -161,6 +162,7 @@
 
                                 <!-- System Alert / Notice (Centered) -->
                                 <Border Grid.Row="1"
+                                        Visibility="{x:Bind IsSystemNotice, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                         HorizontalAlignment="Center"
                                         Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
                                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
@@ -168,8 +170,7 @@
                                         CornerRadius="8"
                                         Padding="12,6"
                                         Margin="0,4"
-                                        MaxWidth="420"
-                                        Visibility="{x:Bind IsSystemNotice, Mode=OneTime, Converter={StaticResource BoolToVisibilityConverter}}">
+                                        MaxWidth="420">
                                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                         <FontIcon Glyph="&#xE72E;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
                                         <TextBlock Text="{x:Bind Content.Text, Mode=OneTime}"
@@ -182,7 +183,7 @@
 
                                 <!-- Message Bubble Row Container (Spans full horizontal extent for hover hit-testing) -->
                                 <controls:MessageBubbleRowControl Grid.Row="1"
-                                                                  Visibility="{x:Bind IsSystemNotice, Mode=OneTime, Converter={StaticResource InverseBoolToVisibilityConverter}}"
+                                                                  Visibility="{x:Bind IsNotSystemNotice, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                                   IsOutgoing="{x:Bind IsOutgoing, Mode=OneTime}"
                                                                   MaxBubbleWidth="{x:Bind MaxBubbleWidth, Mode=OneWay}"
                                                                   ReactionRequested="ReactionButton_Click">
@@ -195,6 +196,7 @@
 
                                             <!-- Participant Profile Picture (for incoming messages in groups) -->
                                             <PersonPicture Grid.Column="0"
+                                                           Visibility="{x:Bind IsIncomingGroupMessage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                            Width="28"
                                                            Height="28"
                                                            VerticalAlignment="Top"
@@ -202,8 +204,7 @@
                                                            ProfilePicture="{x:Bind SenderPictureUrl, Mode=OneWay, Converter={StaticResource StringToImageSourceConverter}, ConverterParameter=Avatar}"
                                                            Initials="{x:Bind SenderInitials, Mode=OneWay}"
                                                            DisplayName="{x:Bind SenderAvatarDisplayName, Mode=OneWay}"
-                                                           helpers:ParticipantAccent.AvatarSeed="{x:Bind SenderColorSeed, Mode=OneWay}"
-                                                           Visibility="{x:Bind IsIncomingGroupMessage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                           helpers:ParticipantAccent.AvatarSeed="{x:Bind SenderColorSeed, Mode=OneWay}" />
 
                                             <Grid Grid.Column="1">
                                                 <!-- Incoming protruding tail (top-left) -->
@@ -226,9 +227,8 @@
                                                         ContextRequested="MessageBubble_ContextRequested">
                                                     <StackPanel Spacing="4">
                                                         <!-- Sender Name & Unsaved Phone Number Header (for incoming messages in groups) -->
-                                                        <Grid ColumnSpacing="14"
-                                                              MaxWidth="{x:Bind CaptionMaxWidth, Mode=OneWay}"
-                                                              Visibility="{x:Bind IsIncomingGroupMessage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <Grid Visibility="{x:Bind ShowGroupSenderHeader, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                              MaxWidth="{x:Bind CaptionMaxWidth, Mode=OneWay}">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
@@ -245,21 +245,21 @@
                                                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                                        VerticalAlignment="Center"
                                                                        HorizontalAlignment="Right"
+                                                                       Margin="14,0,0,0"
                                                                        Visibility="{x:Bind HasSenderPhoneNumber, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                         </Grid>
 
                                                         <!-- Quoted / Reply Preview -->
-                                                        <Border Visibility="{x:Bind QuotedText, Mode=OneTime, Converter={StaticResource StringToVisibilityConverter}}"
+                                                        <Border Visibility="{x:Bind HasQuotedText, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                                 Background="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource QuotedBackgroundConverter}}"
-                                                                helpers:ParticipantAccent.QuoteBorderMessage="{x:Bind Mode=OneWay}"
+                                                                helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind QuoteColorSeed, Mode=OneWay}"
                                                                 BorderThickness="3,0,0,0"
                                                                 CornerRadius="4"
                                                                 Padding="8,4"
                                                                 Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=quote}"
                                                                 MaxWidth="{x:Bind CaptionMaxWidth, Mode=OneWay}">
                                                             <StackPanel Spacing="2">
-                                                                <Grid ColumnSpacing="12"
-                                                                      Visibility="{x:Bind QuotedSender, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+                                                                <Grid Visibility="{x:Bind QuotedSender, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="*" />
                                                                         <ColumnDefinition Width="Auto" />
@@ -268,7 +268,7 @@
                                                                                Text="{x:Bind QuotedSender, Mode=OneWay}"
                                                                                FontWeight="SemiBold"
                                                                                FontSize="11"
-                                                                               helpers:ParticipantAccent.QuoteSenderMessage="{x:Bind Mode=OneWay}"
+                                                                               helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind QuoteColorSeed, Mode=OneWay}"
                                                                                TextTrimming="CharacterEllipsis"/>
                                                                     <TextBlock Grid.Column="1"
                                                                                Text="{x:Bind QuotedSenderPhoneNumber, Mode=OneWay}"
@@ -276,6 +276,7 @@
                                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                                                VerticalAlignment="Center"
                                                                                HorizontalAlignment="Right"
+                                                                               Margin="12,0,0,0"
                                                                                Visibility="{x:Bind HasQuotedSenderPhoneNumber, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                                 </Grid>
                                                                 <TextBlock Text="{x:Bind QuotedText, Mode=OneTime}"
@@ -287,7 +288,7 @@
                                                         </Border>
 
                                                     <!-- Photo Bubble -->
-                                                    <Border Visibility="{x:Bind Content.IsImage, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                    <Border Visibility="{x:Bind IsImageContent, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                             CornerRadius="6"
                                                             Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=2}"
                                                             HorizontalAlignment="Left"
@@ -332,7 +333,7 @@
                                                     </Border>
 
                                                     <!-- Video Bubble -->
-                                                    <Grid Visibility="{x:Bind Content.IsVideo, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                    <Grid Visibility="{x:Bind IsVideoContent, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                           CornerRadius="6"
                                                           Margin="{x:Bind Mode=OneWay, Converter={StaticResource GroupAttachmentMarginConverter}, ConverterParameter=2}"
                                                           HorizontalAlignment="Left"
@@ -400,7 +401,7 @@
                                                     </Grid>
 
                                                     <!-- Document Card -->
-                                                    <Border Visibility="{x:Bind Content.IsDocument, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                    <Border Visibility="{x:Bind IsDocumentContent, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                             Background="{ThemeResource LayerFillColorDefaultBrush}"
                                                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                             BorderThickness="1"
@@ -486,7 +487,7 @@
                                                     </Border>
 
                                                     <!-- Audio Bubble -->
-                                                    <Border Visibility="{x:Bind Content.IsAudio, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                    <Border Visibility="{x:Bind IsAudioContent, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                             Background="{ThemeResource LayerFillColorDefaultBrush}"
                                                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
                                                             BorderThickness="1"
@@ -622,7 +623,8 @@
                                     </controls:MessageBubbleRowControl.BubbleContent>
                                     <controls:MessageBubbleRowControl.ReactionPillContent>
                                         <!-- Single Unified Reaction Pill aligned to the bubble edge -->
-                                        <Grid HorizontalAlignment="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource OutgoingAlignmentConverter}}">
+                                        <Grid Visibility="{x:Bind HasReactions, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                                              HorizontalAlignment="{x:Bind IsOutgoing, Mode=OneWay, Converter={StaticResource OutgoingAlignmentConverter}}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />

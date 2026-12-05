@@ -404,6 +404,10 @@ public class WhatsAppProvider : IWhatsAppProvider
     private static void OnNativeSyncProgress(int progress)
     {
         if (_activeInstance == null) return;
+        if (progress >= 100)
+        {
+            _activeInstance._latestSyncedChats = null;
+        }
         _activeInstance._logger?.LogInformation("WhatsApp sync progress: {Progress}%", progress);
         _activeInstance.SyncProgressChanged?.Invoke(_activeInstance, progress);
     }
@@ -412,6 +416,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     private static void OnNativeHistoryChunkReceived(IntPtr chatIdPtr)
     {
         if (chatIdPtr == IntPtr.Zero || _activeInstance == null) return;
+        _activeInstance._latestSyncedChats = null;
         string? rawChatId = Marshal.PtrToStringUTF8(chatIdPtr);
         if (string.IsNullOrWhiteSpace(rawChatId)) return;
 
@@ -434,6 +439,13 @@ public class WhatsAppProvider : IWhatsAppProvider
                     }
                 }
             }
+        }
+
+        var (nativeSyncing, _) = instance.GetNativeSyncStatus();
+        if (nativeSyncing)
+        {
+            instance.HistoryMessagesUpdated?.Invoke(instance, cleanId);
+            return;
         }
 
         _ = Task.Run(() =>
@@ -542,7 +554,71 @@ public class WhatsAppProvider : IWhatsAppProvider
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeChatsUpdated()
     {
+        if (_activeInstance != null)
+        {
+            _activeInstance._latestSyncedChats = null;
+        }
         ScheduleChatsUpdatedCoalesced();
+    }
+
+    private readonly SemaphoreSlim _chatsSyncSemaphore = new(1, 1);
+    private IReadOnlyList<Chat>? _latestSyncedChats;
+    private DateTimeOffset _latestSyncedAtUtc;
+
+    private async Task<IReadOnlyList<Chat>> FetchAndPersistNativeChatsAsync(bool persistToDb, CancellationToken ct = default)
+    {
+        if (_clientPtr == IntPtr.Zero) return Array.Empty<Chat>();
+
+        await _chatsSyncSemaphore.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var chats = await FetchChatsFromNativeAsync(ct).ConfigureAwait(false);
+            if (chats.Count > 0 && _chatRepository != null)
+            {
+                try
+                {
+                    var picMap = await _chatRepository.GetPictureUrlsByPlatformAsync(PlatformId).ConfigureAwait(false);
+                    foreach (var rc in chats)
+                    {
+                        if (string.IsNullOrEmpty(rc.PictureUrl) &&
+                            TryResolvePictureFromMap(picMap, rc.Id, out var cachedPic))
+                        {
+                            rc.PictureUrl = TryFindExistingLocalAvatar(rc.Id, cachedPic) ?? cachedPic;
+                        }
+                        else
+                        {
+                            var localPic = TryFindExistingLocalAvatar(rc.Id, rc.PictureUrl);
+                            if (!string.IsNullOrEmpty(localPic))
+                            {
+                                rc.PictureUrl = localPic;
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                _latestSyncedChats = chats;
+                _latestSyncedAtUtc = DateTimeOffset.UtcNow;
+
+                if (persistToDb)
+                {
+                    try { await _chatRepository.SaveManyAsync(chats).ConfigureAwait(false); } catch { }
+                }
+                else
+                {
+                    var snapshot = chats;
+                    _ = Task.Run(async () =>
+                    {
+                        try { await _chatRepository.SaveManyAsync(snapshot).ConfigureAwait(false); } catch { }
+                    }, CancellationToken.None);
+                }
+            }
+            return chats;
+        }
+        finally
+        {
+            _chatsSyncSemaphore.Release();
+        }
     }
 
     private static void ScheduleChatsUpdatedCoalesced()
@@ -560,45 +636,19 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             try
             {
-                await Task.Delay(60).ConfigureAwait(false);
+                await Task.Delay(80).ConfigureAwait(false);
                 while (true)
                 {
                     Interlocked.Exchange(ref instance._chatsNotifyDirty, 0);
 
                     if (instance._chatRepository != null && instance._clientPtr != IntPtr.Zero)
                     {
-                        var chats = await instance.FetchChatsFromNativeAsync().ConfigureAwait(false);
-                        if (chats.Count > 0)
-                        {
-                            try
-                            {
-                                var picMap = await instance._chatRepository.GetPictureUrlsByPlatformAsync(instance.PlatformId).ConfigureAwait(false);
-                                foreach (var rc in chats)
-                                {
-                                    if (string.IsNullOrEmpty(rc.PictureUrl) &&
-                                        instance.TryResolvePictureFromMap(picMap, rc.Id, out var cachedPic))
-                                    {
-                                        rc.PictureUrl = instance.TryFindExistingLocalAvatar(rc.Id, cachedPic) ?? cachedPic;
-                                    }
-                                    else
-                                    {
-                                        var localPic = instance.TryFindExistingLocalAvatar(rc.Id, rc.PictureUrl);
-                                        if (!string.IsNullOrEmpty(localPic))
-                                        {
-                                            rc.PictureUrl = localPic;
-                                        }
-                                    }
-                                }
-                            }
-                            catch { }
-
-                            await instance._chatRepository.SaveManyAsync(chats).ConfigureAwait(false);
-                        }
+                        await instance.FetchAndPersistNativeChatsAsync(persistToDb: true).ConfigureAwait(false);
                     }
 
                     instance.ChatUpdated?.Invoke(instance, new ChatUpdatedEventArgs());
 
-                    await Task.Delay(220).ConfigureAwait(false);
+                    await Task.Delay(250).ConfigureAwait(false);
                     if (Interlocked.CompareExchange(ref instance._chatsNotifyDirty, 0, 0) == 0)
                     {
                         break;
@@ -772,6 +822,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     IsRevoked = isRevoked,
                     QuotedText = GetOptionalString(root, "quotedText"),
                     QuotedSender = GetOptionalString(root, "quotedSender"),
+                    QuotedMessageId = GetOptionalString(root, "quotedMessageId"),
                     QuotedParticipant = GetOptionalString(root, "quotedParticipant"),
                     Reactions = reactionsList
                 };
@@ -848,41 +899,24 @@ public class WhatsAppProvider : IWhatsAppProvider
             return GetTestingChats();
         }
 
-        // 1. If native bridge is connected, fetch chats from native cache (resolves latest group titles and previews)
+        // 1. If native bridge is initialized, return recent coalesced snapshot or fetch once without duplicate DB writes
         if (_clientPtr != IntPtr.Zero)
         {
-            var remoteChats = await FetchChatsFromNativeAsync(ct);
+            IReadOnlyList<Chat> remoteChats;
+            var cachedSnap = _latestSyncedChats;
+            if (offset == 0 && cachedSnap != null && cachedSnap.Count > 0 &&
+                (DateTimeOffset.UtcNow - _latestSyncedAtUtc).TotalMilliseconds < 1500)
+            {
+                remoteChats = cachedSnap;
+            }
+            else
+            {
+                remoteChats = await FetchAndPersistNativeChatsAsync(persistToDb: false, ct).ConfigureAwait(false);
+            }
+
             if (remoteChats.Count > 0)
             {
-                if (_chatRepository != null)
-                {
-                    try
-                    {
-                        var picMap = await _chatRepository.GetPictureUrlsByPlatformAsync(PlatformId);
-
-                        foreach (var rc in remoteChats)
-                        {
-                            if (string.IsNullOrEmpty(rc.PictureUrl) &&
-                                TryResolvePictureFromMap(picMap, rc.Id, out var cachedPic))
-                            {
-                                rc.PictureUrl = cachedPic;
-                            }
-                            var localPic = TryFindExistingLocalAvatar(rc.Id, rc.PictureUrl);
-                            if (!string.IsNullOrEmpty(localPic))
-                            {
-                                rc.PictureUrl = localPic;
-                            }
-                        }
-                    }
-                    catch { }
-
-                    PrewarmTopMemoryCaches(remoteChats);
-
-                    _ = Task.Run(async () =>
-                    {
-                        try { await _chatRepository.SaveManyAsync(remoteChats); } catch { }
-                    }, ct);
-                }
+                PrewarmTopMemoryCaches(remoteChats);
                 return remoteChats;
             }
         }
@@ -949,29 +983,48 @@ public class WhatsAppProvider : IWhatsAppProvider
     private void PrewarmTopMemoryCaches(IReadOnlyList<Chat> chats)
     {
         if (chats.Count == 0 || _clientPtr == IntPtr.Zero) return;
+        if (GetNativeSyncStatus().IsSyncing) return;
         if (Interlocked.CompareExchange(ref _prewarmedOnce, 1, 0) != 0) return;
+        _ = PrewarmTopMemoryCachesAsync(chats, 8, _providerLifetimeCts.Token);
+    }
 
-        var topChats = chats.Take(8).Select(c => c.Id).Where(id => !string.IsNullOrWhiteSpace(id)).ToList();
-        if (topChats.Count == 0) return;
+    public Task PrewarmTopMemoryCachesAsync(IReadOnlyList<Chat> chats, int count = 10, CancellationToken ct = default)
+    {
+        if (chats.Count == 0 || _clientPtr == IntPtr.Zero || count <= 0) return Task.CompletedTask;
 
-        _ = Task.Run(() =>
+        var topChats = chats
+            .OrderByDescending(c => c.LastMessageTime)
+            .Take(count)
+            .Select(c => c.Id)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToList();
+        if (topChats.Count == 0) return Task.CompletedTask;
+
+        return Task.Run(() =>
         {
             try
             {
                 foreach (var cid in topChats)
                 {
-                    if (_clientPtr == IntPtr.Zero || _providerLifetimeCts.IsCancellationRequested) break;
+                    if (_clientPtr == IntPtr.Zero || ct.IsCancellationRequested || _providerLifetimeCts.IsCancellationRequested) break;
                     var clean = CanonicalizeCacheKey(cid);
-                    if (string.IsNullOrEmpty(clean) || _memoryMessageCache.ContainsKey(clean)) continue;
+                    if (string.IsNullOrEmpty(clean)) continue;
                     var msgs = ReadMessagesFromNative(_clientPtr, cid, 0, 30);
                     if (msgs.Count > 0)
                     {
                         UpsertMemoryCacheMessages(clean, msgs);
+                        if (_messageRepository != null)
+                        {
+                            foreach (var m in msgs)
+                            {
+                                _messageSaveChannel.Writer.TryWrite(CloneMessage(m));
+                            }
+                        }
                     }
                 }
             }
             catch { }
-        });
+        }, ct);
     }
 
     public string? GetContactName(string chatId)
@@ -1055,7 +1108,12 @@ public class WhatsAppProvider : IWhatsAppProvider
     public IReadOnlyList<Chat> GetCachedChats()
     {
         if (IsTestingMode) return GetTestingChats();
-        return ReadChatsFromNative(_clientPtr);
+        var chats = ReadChatsFromNative(_clientPtr);
+        if (chats.Count > 0)
+        {
+            PrewarmTopMemoryCaches(chats);
+        }
+        return chats;
     }
 
     public IReadOnlyList<Message> GetMemoryCachedMessages(string chatId, int limit = 30)
@@ -1324,19 +1382,22 @@ public class WhatsAppProvider : IWhatsAppProvider
         var orderedResult = resultList.OrderBy(m => m.Timestamp).ToList();
         if (orderedResult.Count > 0)
         {
-            UpsertMemoryCacheMessages(cleanChatId, orderedResult);
+            return UpsertMemoryCacheMessages(cleanChatId, orderedResult);
         }
-        return orderedResult.Select(CloneMessage).ToList();
+        return orderedResult;
     }
 
-    private void UpsertMemoryCacheMessages(string chatId, IEnumerable<Message> incoming)
+    private IReadOnlyList<Message> UpsertMemoryCacheMessages(string chatId, IEnumerable<Message> incoming)
     {
         var clean = CanonicalizeCacheKey(chatId);
-        if (string.IsNullOrEmpty(clean)) return;
+        var incomingList = incoming as IReadOnlyList<Message> ?? incoming.ToList();
+        if (string.IsNullOrEmpty(clean) || incomingList.Count == 0) return incomingList;
+
+        var merged = new List<Message>(incomingList.Count);
         var list = _memoryMessageCache.GetOrAdd(clean, _ => new List<Message>());
         lock (list)
         {
-            foreach (var m in incoming)
+            foreach (var m in incomingList)
             {
                 var existing = list.FirstOrDefault(x => x.Id == m.Id);
                 if (existing != null)
@@ -1350,14 +1411,21 @@ public class WhatsAppProvider : IWhatsAppProvider
                         existing.IsEdited = true;
                     }
                     if (!m.IsOutgoing &&
-                        !string.IsNullOrWhiteSpace(m.SenderName) &&
-                        !string.Equals(m.SenderName, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase) &&
-                        !People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(m.SenderName) &&
-                        (string.IsNullOrWhiteSpace(existing.SenderName) ||
-                         string.Equals(existing.SenderName, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase) ||
-                         People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(existing.SenderName)))
+                        People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, m.SenderName))
                     {
                         existing.SenderName = m.SenderName;
+                    }
+                    if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.QuotedSender, m.QuotedSender))
+                    {
+                        existing.QuotedSender = m.QuotedSender;
+                    }
+                    if (!string.IsNullOrEmpty(m.QuotedMessageId) && string.IsNullOrEmpty(existing.QuotedMessageId))
+                    {
+                        existing.QuotedMessageId = m.QuotedMessageId;
+                    }
+                    if (!string.IsNullOrEmpty(m.QuotedParticipant) && string.IsNullOrEmpty(existing.QuotedParticipant))
+                    {
+                        existing.QuotedParticipant = m.QuotedParticipant;
                     }
                     if (m.Content != null && (existing.Content == null ||
                         existing.Content.IsRevoked != m.Content.IsRevoked ||
@@ -1365,7 +1433,16 @@ public class WhatsAppProvider : IWhatsAppProvider
                         (existing.Content.Type == MessageContentType.Text && m.Content.Type != MessageContentType.Text) ||
                         (string.IsNullOrEmpty(existing.Content.ThumbnailUrl) && !string.IsNullOrEmpty(m.Content.ThumbnailUrl))))
                     {
+                        var prevLocal = existing.Content?.LocalFilePath;
+                        var prevThumb = existing.Content?.ThumbnailUrl;
                         existing.Content = CloneContent(m.Content);
+                        if (!existing.IsRevoked)
+                        {
+                            if (string.IsNullOrEmpty(existing.Content.LocalFilePath) && !string.IsNullOrEmpty(prevLocal))
+                                existing.Content.LocalFilePath = prevLocal;
+                            if (string.IsNullOrEmpty(existing.Content.ThumbnailUrl) && !string.IsNullOrEmpty(prevThumb))
+                                existing.Content.ThumbnailUrl = prevThumb;
+                        }
                     }
                     if (m.Reactions != null && (m.Reactions.Count > 0 || (existing.Reactions?.Count > 0 && m.Status != MessageStatus.Sending)))
                     {
@@ -1378,12 +1455,14 @@ public class WhatsAppProvider : IWhatsAppProvider
                             Timestamp = r.Timestamp
                         }).ToList();
                     }
+                    merged.Add(CloneMessage(existing));
                 }
                 else
                 {
                     var clone = CloneMessage(m);
                     clone.ChatId = clean;
                     list.Add(clone);
+                    merged.Add(CloneMessage(clone));
                 }
             }
             list.Sort((a, b) => a.Timestamp.CompareTo(b.Timestamp));
@@ -1392,6 +1471,48 @@ public class WhatsAppProvider : IWhatsAppProvider
                 list.RemoveRange(0, list.Count - 500);
             }
         }
+        return merged;
+    }
+
+    private void EnrichLocalMessagesFromNative(IReadOnlyList<Message> messages)
+    {
+        if (messages.Count == 0) return;
+        foreach (var m in messages)
+        {
+            if (m.IsOutgoing) continue;
+            if (!string.IsNullOrWhiteSpace(m.SenderId) &&
+                m.SenderId != "peer" &&
+                People.Core.Helpers.ContactNameHelper.GetNameRank(m.SenderName) < People.Core.Helpers.ContactNameHelper.RankPushName)
+            {
+                var resolved = ResolveBestNativeName(m.SenderId);
+                if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(m.SenderName, resolved))
+                {
+                    m.SenderName = resolved;
+                }
+            }
+            if (!string.IsNullOrWhiteSpace(m.QuotedParticipant) &&
+                m.QuotedParticipant != "me" &&
+                People.Core.Helpers.ContactNameHelper.GetNameRank(m.QuotedSender) < People.Core.Helpers.ContactNameHelper.RankPushName)
+            {
+                var resolved = ResolveBestNativeName(m.QuotedParticipant);
+                if (People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(m.QuotedSender, resolved))
+                {
+                    m.QuotedSender = resolved;
+                }
+            }
+        }
+    }
+
+    private string? ResolveBestNativeName(string id)
+    {
+        var saved = GetContactName(id);
+        if (People.Core.Helpers.ContactNameHelper.GetNameRank(saved) == People.Core.Helpers.ContactNameHelper.RankSavedName)
+            return saved!.Trim();
+        var push = GetPushName(id);
+        if (People.Core.Helpers.ContactNameHelper.IsValidPushNameCandidate(push))
+            return People.Core.Helpers.ContactNameHelper.FormatPushName(push!);
+        var phone = GetPhoneNumber(id);
+        return !string.IsNullOrWhiteSpace(phone) ? phone : null;
     }
 
     private async Task<IReadOnlyList<Message>> FetchMessagesFromNativeAsync(string chatId, long beforeTs, int limit, CancellationToken ct = default)
@@ -1478,6 +1599,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             IsEdited = !isRevoked && dto.IsEdited,
             QuotedText = isRevoked ? null : dto.QuotedText,
             QuotedSender = isRevoked ? null : dto.QuotedSender,
+            QuotedMessageId = isRevoked ? null : dto.QuotedMessageId,
             QuotedParticipant = isRevoked ? null : dto.QuotedParticipant,
             Reactions = isRevoked ? new() : (dto.ReactionDetails?.ToList() ?? dto.Reactions?.Select(e => new MessageReaction { Emoji = e, SenderId = "peer", SenderName = null, IsFromMe = false }).ToList() ?? new())
         };
@@ -1553,8 +1675,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                 if (localOlder.Count > 0)
                 {
                     _logger?.LogInformation("Loaded {Count} older messages from local SQLite storage.", localOlder.Count);
-                    UpsertMemoryCacheMessages(chatId, localOlder);
-                    return localOlder.Select(CloneMessage).ToList();
+                    EnrichLocalMessagesFromNative(localOlder);
+                    return UpsertMemoryCacheMessages(chatId, localOlder);
                 }
             }
             catch (Exception ex)
@@ -1573,7 +1695,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         var nativeCached = await FetchMessagesFromNativeBeforeAsync(chatId, beforeUnix, anchorMessageId, count, ct);
         if (nativeCached.Count > 0)
         {
-            UpsertMemoryCacheMessages(chatId, nativeCached);
+            var merged = UpsertMemoryCacheMessages(chatId, nativeCached);
             if (_messageRepository != null)
             {
                 _ = Task.Run(async () =>
@@ -1581,7 +1703,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     try { await _messageRepository.SaveManyAsync(nativeCached); } catch { }
                 }, ct);
             }
-            return nativeCached.Select(CloneMessage).ToList();
+            return merged;
         }
 
         // 3. Local storage & bridge cache exhausted -> request on-demand PDO from phone
@@ -1640,7 +1762,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         var newlyFetched = await FetchMessagesFromNativeBeforeAsync(chatId, beforeUnix, anchorMessageId, count, ct);
         if (newlyFetched.Count > 0)
         {
-            UpsertMemoryCacheMessages(chatId, newlyFetched);
+            var merged = UpsertMemoryCacheMessages(chatId, newlyFetched);
             if (_messageRepository != null)
             {
                 _ = Task.Run(async () =>
@@ -1648,47 +1770,9 @@ public class WhatsAppProvider : IWhatsAppProvider
                     try { await _messageRepository.SaveManyAsync(newlyFetched); } catch { }
                 }, ct);
             }
+            return merged;
         }
-        return newlyFetched.Select(CloneMessage).ToList();
-    }
-
-    private async Task<IReadOnlyList<Message>> GetAllMessagesRaw(string chatId, CancellationToken ct)
-    {
-        return await Task.Run(() =>
-        {
-            var ptr = WhatsAppNative.wa_get_messages(_clientPtr, chatId);
-            if (ptr == IntPtr.Zero) return (IReadOnlyList<Message>)new List<Message>();
-
-            try
-            {
-                var json = Marshal.PtrToStringUTF8(ptr);
-                if (string.IsNullOrEmpty(json)) return new List<Message>();
-
-                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                var dtos = JsonSerializer.Deserialize<List<NativeMessageDto>>(json, options) ?? new List<NativeMessageDto>();
-
-                var messages = new List<Message>();
-                foreach (var dto in dtos)
-                {
-                    var msg = ConvertDtoToMessage(dto, chatId);
-                    if (msg != null)
-                    {
-                        messages.Add(msg);
-                    }
-                }
-
-                return (IReadOnlyList<Message>)messages;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "Failed to deserialize messages from native bridge.");
-                return new List<Message>();
-            }
-            finally
-            {
-                WhatsAppNative.wa_free_string(ptr);
-            }
-        }, ct);
+        return newlyFetched;
     }
 
     public static bool HasInternetAccess()
@@ -2200,7 +2284,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public async Task<IReadOnlyList<Contact>> GetContactsAsync(CancellationToken ct = default)
     {
-        if (IsTestingMode || _clientPtr == IntPtr.Zero)
+        if (IsTestingMode)
         {
             return WhatsAppTestData.GetTestingContacts();
         }
@@ -2234,11 +2318,15 @@ public class WhatsAppProvider : IWhatsAppProvider
                 var result = new List<Contact>();
                 foreach (var nc in nativeContacts)
                 {
-                    if (string.IsNullOrEmpty(nc.Id) || string.IsNullOrEmpty(nc.Name)) continue;
+                    if (string.IsNullOrEmpty(nc.Id) ||
+                        People.Core.Helpers.ContactNameHelper.GetNameRank(nc.Name) != People.Core.Helpers.ContactNameHelper.RankSavedName)
+                    {
+                        continue;
+                    }
                     var contact = new Contact
                     {
                         Id = nc.Id,
-                        Name = nc.Name,
+                        Name = nc.Name!.Trim(),
                         PhoneNumber = nc.PhoneNumber,
                         PlatformId = "WhatsApp"
                     };
@@ -3269,7 +3357,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 .Where(c => string.IsNullOrEmpty(TryFindExistingLocalAvatar(c.Id, c.PictureUrl))
                     && (!_lastAvatarAttempt.TryGetValue(CanonicalizeCacheKey(c.Id), out var lastTs) || (now - lastTs).TotalSeconds >= 180))
                 .OrderByDescending(c => c.LastMessageTime)
-                .Take(40)
+                .Take(80)
                 .ToList();
 
             if (missingContacts.Count > 0 && IsClientReady && ConnectionState == ConnectionState.Connected)
@@ -3384,6 +3472,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         public string? MediaType { get; set; }
         public string? QuotedText { get; set; }
         public string? QuotedSender { get; set; }
+        public string? QuotedMessageId { get; set; }
         public string? QuotedParticipant { get; set; }
         public List<string>? Reactions { get; set; }
         public List<MessageReaction>? ReactionDetails { get; set; }

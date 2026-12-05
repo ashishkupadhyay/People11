@@ -3,6 +3,7 @@
     x:Class="People.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:People.Converters"
     xmlns:local="using:People">
     <Application.Resources>
         <ResourceDictionary>
@@ -14,6 +15,11 @@
             <!-- Fluent Design Corner Radius Resources -->
             <CornerRadius x:Key="ControlCornerRadius">4,4,4,4</CornerRadius>
             <CornerRadius x:Key="OverlayCornerRadius">8,8,8,8</CornerRadius>
+
+            <!-- Shared Lightweight Converters -->
+            <converters:OutgoingAlignmentConverter x:Key="OutgoingAlignmentConverter" />
+            <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+            <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
 
             <!-- App-specific accent resources (Updated dynamically by ThemeService) -->
             <Color x:Key="AppAccentColor">#0078D4</Color>

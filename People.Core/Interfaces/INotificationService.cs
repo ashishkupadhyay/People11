@@ -15,4 +15,5 @@ public interface INotificationService
         string? messageId = null);
     void ClearChatNotifications(string chatId);
     void ClearNotifications();
+    bool IsChatActiveInForeground(string chatId);
 }

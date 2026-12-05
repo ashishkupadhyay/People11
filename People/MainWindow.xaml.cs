@@ -51,6 +51,10 @@ public sealed partial class MainWindow : Window
         {
             if (!_isExplicitExit)
             {
+                if (RootFrame.Content is Views.MainShellPage shell)
+                {
+                    shell.CloseActiveConversation();
+                }
                 args.Cancel = true;
                 sender.Hide();
             }

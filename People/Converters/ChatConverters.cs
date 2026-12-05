@@ -96,20 +96,6 @@ public class BoolToVisibilityConverter : IValueConverter
     public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
 }
 
-public class InvertedBoolToVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is bool b && b)
-            return Visibility.Collapsed;
-        
-        return Visibility.Visible;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
-}
-
-
 public class StringToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, string language)
@@ -732,34 +718,6 @@ public class QuotedBackgroundConverter : IValueConverter, IScopedResourceConvert
     public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
 }
 
-public class QuotedBorderBrushConverter : IValueConverter, IScopedResourceConverter
-{
-    public ResourceDictionary? ScopedResources { get; set; }
-
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        bool isOutgoing = value is People.Core.Models.Message msg ? msg.IsOutgoing : (value is bool b && b);
-        return isOutgoing
-            ? ScopedResourceHelper.ResolveBrush(ScopedResources, "QuotedOutgoingBorderBrush") as Microsoft.UI.Xaml.Media.Brush ?? new SolidColorBrush(Microsoft.UI.Colors.Gray)
-            : ScopedResourceHelper.ResolveBrush(ScopedResources, "QuotedIncomingBorderBrush") as Microsoft.UI.Xaml.Media.Brush ?? new SolidColorBrush(Microsoft.UI.Colors.Gray);
-    }
-    public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
-}
-
-public class QuotedSenderBrushConverter : IValueConverter, IScopedResourceConverter
-{
-    public ResourceDictionary? ScopedResources { get; set; }
-
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        bool isOutgoing = value is People.Core.Models.Message msg ? msg.IsOutgoing : (value is bool b && b);
-        return isOutgoing
-            ? ScopedResourceHelper.ResolveBrush(ScopedResources, "QuotedOutgoingSenderBrush") as Microsoft.UI.Xaml.Media.Brush ?? new SolidColorBrush(Microsoft.UI.Colors.White)
-            : ScopedResourceHelper.ResolveBrush(ScopedResources, "QuotedIncomingSenderBrush") as Microsoft.UI.Xaml.Media.Brush ?? new SolidColorBrush(Microsoft.UI.Colors.Black);
-    }
-    public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
-}
-
 public class QuotedTextBrushConverter : IValueConverter, IScopedResourceConverter
 {
     public ResourceDictionary? ScopedResources { get; set; }
@@ -860,39 +818,6 @@ public class MessageStatusBrushConverter : IValueConverter, IScopedResourceConve
     public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
 }
 
-public class CollectionToVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is System.Collections.ICollection coll)
-        {
-            return coll.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        }
-        return Visibility.Collapsed;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
-}
-
-public class GroupSenderVisibilityConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is People.Core.Models.Message msg)
-        {
-            if (msg.IsOutgoing || string.IsNullOrWhiteSpace(msg.SenderName))
-                return Visibility.Collapsed;
-
-            // Only show sender name in group chats
-            bool isGroup = !string.IsNullOrEmpty(msg.ChatId) && (msg.ChatId.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase) || msg.ChatId.Contains("group", StringComparison.OrdinalIgnoreCase));
-            return isGroup ? Visibility.Visible : Visibility.Collapsed;
-        }
-        return Visibility.Collapsed;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
-}
-
 public class PersonPictureDisplayNameConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, string language)
@@ -907,25 +832,14 @@ public class PersonPictureDisplayNameConverter : IValueConverter
             var title = chat.Title;
             if (!string.IsNullOrWhiteSpace(title))
             {
-                var trimmed = title.Trim();
-                // If it's an unsaved number, return empty string so PersonPicture displays the native person glyph rather than digit initials
-                if (trimmed.StartsWith('+') || trimmed.All(c => char.IsDigit(c) || char.IsWhiteSpace(c) || c == '-' || c == '(' || c == ')'))
-                {
-                    return string.Empty;
-                }
-                return title;
+                return People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(title) ? string.Empty : title;
             }
             return string.Empty;
         }
 
         if (value is string titleStr && !string.IsNullOrWhiteSpace(titleStr))
         {
-            var trimmed = titleStr.Trim();
-            if (trimmed.StartsWith('+') || trimmed.All(c => char.IsDigit(c) || char.IsWhiteSpace(c) || c == '-' || c == '(' || c == ')'))
-            {
-                return string.Empty;
-            }
-            return titleStr;
+            return People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(titleStr) ? string.Empty : titleStr;
         }
         return string.Empty;
     }
@@ -955,50 +869,6 @@ public class ChatTimestampConverter : IValueConverter
             }
             return local.ToString("dd-MM-yy");
         }
-        return string.Empty;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, string language) => throw new NotImplementedException();
-}
-
-public class ChatLastMessagePreviewConverter : IValueConverter
-{
-    public object Convert(object value, Type targetType, object parameter, string language)
-    {
-        if (value is People.Core.Models.Chat chat)
-        {
-            var msg = chat.LastMessage;
-            if (msg == null || string.IsNullOrWhiteSpace(msg.Content?.Text))
-            {
-                return string.Empty;
-            }
-
-            var text = msg.Content.Text.Trim();
-
-            if (chat.IsGroup)
-            {
-                if (msg.IsOutgoing)
-                {
-                    return $"You: {text}";
-                }
-
-                if (!string.IsNullOrWhiteSpace(msg.SenderName))
-                {
-                    var sender = msg.SenderName.Trim();
-                    return $"{sender}: {text}";
-                }
-
-                if (!string.IsNullOrWhiteSpace(msg.SenderId))
-                {
-                    var user = msg.SenderId.Contains('@') ? msg.SenderId.Split('@')[0] : msg.SenderId;
-                    var phone = user.StartsWith('+') ? user : $"+{user}";
-                    return $"{phone}: {text}";
-                }
-            }
-
-            return text;
-        }
-
         return string.Empty;
     }
 

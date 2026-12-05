@@ -255,7 +255,7 @@ public class MessageRepository : IMessageRepository
         var msgList = messages
             .Where(m => !string.IsNullOrWhiteSpace(m.Id))
             .GroupBy(m => m.Id, StringComparer.Ordinal)
-            .Select(g => g.First())
+            .Select(g => g.Last())
             .ToList();
         if (msgList.Count == 0) return;
 
@@ -301,26 +301,36 @@ public class MessageRepository : IMessageRepository
             incoming.Status = existing.Status;
         }
         if (existing.Status != incoming.Status) existing.Status = incoming.Status;
-        if (existing.SenderName != incoming.SenderName && !string.IsNullOrEmpty(incoming.SenderName))
+        if (existing.SenderName != incoming.SenderName &&
+            People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, incoming.SenderName))
         {
-            bool existingIsPlaceholder = string.IsNullOrWhiteSpace(existing.SenderName)
-                || string.Equals(existing.SenderName, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase)
-                || existing.SenderName.TrimStart().StartsWith('+')
-                || People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(existing.SenderName);
-            bool incomingIsPlaceholder = string.Equals(incoming.SenderName, "WhatsApp Contact", StringComparison.OrdinalIgnoreCase)
-                || incoming.SenderName.TrimStart().StartsWith('+')
-                || People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(incoming.SenderName);
-
-            if (existingIsPlaceholder || !incomingIsPlaceholder)
-            {
-                existing.SenderName = incoming.SenderName;
-            }
+            existing.SenderName = incoming.SenderName;
         }
         if (existing.IsEdited != incoming.IsEdited) existing.IsEdited = incoming.IsEdited;
-        if (incoming.Content != null) existing.Content = incoming.Content;
+        if (incoming.Content != null)
+        {
+            var prevLocal = existing.Content?.LocalFilePath;
+            var prevThumb = existing.Content?.ThumbnailUrl;
+            existing.Content = incoming.Content;
+            if (!incoming.IsRevoked)
+            {
+                if (string.IsNullOrEmpty(existing.Content.LocalFilePath) && !string.IsNullOrEmpty(prevLocal))
+                {
+                    existing.Content.LocalFilePath = prevLocal;
+                }
+                if (string.IsNullOrEmpty(existing.Content.ThumbnailUrl) && !string.IsNullOrEmpty(prevThumb))
+                {
+                    existing.Content.ThumbnailUrl = prevThumb;
+                }
+            }
+        }
         if (incoming.Timestamp != default && existing.Timestamp != incoming.Timestamp) existing.Timestamp = incoming.Timestamp;
         if (!string.IsNullOrEmpty(incoming.QuotedText)) existing.QuotedText = incoming.QuotedText;
-        if (!string.IsNullOrEmpty(incoming.QuotedSender)) existing.QuotedSender = incoming.QuotedSender;
+        if (!string.IsNullOrEmpty(incoming.QuotedSender) &&
+            People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.QuotedSender, incoming.QuotedSender))
+        {
+            existing.QuotedSender = incoming.QuotedSender;
+        }
         if (!string.IsNullOrEmpty(incoming.QuotedMessageId)) existing.QuotedMessageId = incoming.QuotedMessageId;
         if (!string.IsNullOrEmpty(incoming.QuotedParticipant)) existing.QuotedParticipant = incoming.QuotedParticipant;
         if (incoming.Reactions != null && (incoming.Reactions.Count > 0 || (existing.Reactions?.Count > 0 && incoming.Status != MessageStatus.Sending)))
@@ -375,11 +385,13 @@ public class MessageRepository : IMessageRepository
             }
             else
             {
+                bool isGroupStub = m.ChatId!.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase);
                 var stub = new Chat
                 {
                     Id = m.ChatId!,
                     PlatformId = m.PlatformId ?? "WhatsApp",
-                    Title = m.SenderName ?? "Chat",
+                    IsGroup = isGroupStub,
+                    Title = isGroupStub ? "Group Chat" : string.Empty,
                     LastMessageTime = m.Timestamp
                 };
                 missingChats.Add(stub);

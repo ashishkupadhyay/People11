@@ -146,6 +146,7 @@ public partial class App : Application
                     if (messageRepo != null)
                     {
                         await messageRepo.HealPersistedLegacyMessagesAsync();
+                        _ = await messageRepo.GetByChatIdAsync("__warmup__", 0, 1);
                     }
                 }
                 catch { }
