@@ -216,7 +216,7 @@ public partial class ChatListViewModel : ViewModelBase
 
         if (isAuth)
         {
-            // Already authenticated: show chat list directly and connect quietly in background
+            // Already authenticated: show chat list directly and actively sync recent messages below Search chats
             _dispatcherService.Enqueue(() =>
             {
                 IsWelcomeVisible = false;
@@ -224,9 +224,9 @@ public partial class ChatListViewModel : ViewModelBase
                 IsConnecting = false;
                 HasError = false;
                 ErrorMessage = string.Empty;
-                IsSyncing = false;
-                SyncProgress = 0;
-                SyncStatusText = string.Empty;
+                IsSyncing = true;
+                SyncStatusText = "Downloading recent messages";
+                SyncProgress = 5;
             });
 
             _ = LoadChatsAsync();
@@ -604,13 +604,21 @@ public partial class ChatListViewModel : ViewModelBase
             }
             else if (progress >= 100)
             {
+                SyncProgress = 100;
+                await LoadChatsAsync();
                 IsSyncing = false;
                 IsSyncIndeterminate = false;
                 SyncProgress = 0;
                 SyncStatusText = string.Empty;
-                await LoadChatsAsync();
             }
-            else if (progress >= 0 && Chats.Count == 0 && _provider.ConnectionState == ConnectionState.Connected)
+            else if (progress < 0)
+            {
+                IsSyncing = false;
+                IsSyncIndeterminate = false;
+                SyncProgress = 0;
+                SyncStatusText = string.Empty;
+            }
+            else if (Chats.Count == 0 && _provider.ConnectionState == ConnectionState.Connected && !IsSyncing)
             {
                 IsInitialSyncing = true;
                 StartSyncWatchdog();
@@ -618,6 +626,16 @@ public partial class ChatListViewModel : ViewModelBase
                 SyncProgress = scaled;
                 InitialSyncProgress = scaled;
                 InitialSyncText = "Downloading recent messages";
+            }
+            else
+            {
+                IsSyncing = true;
+                SyncStatusText = "Downloading recent messages";
+                int bounded = Math.Clamp(progress, 5, 99);
+                if (bounded > SyncProgress)
+                {
+                    SyncProgress = bounded;
+                }
             }
         });
     }
@@ -630,7 +648,7 @@ public partial class ChatListViewModel : ViewModelBase
             return;
         }
 
-        ScheduleDebouncedLoadChats(450);
+        ScheduleDebouncedLoadChats(IsSyncing ? 1500 : 450);
     }
 
     private void OnChatMarkedRead(object? sender, string chatId)

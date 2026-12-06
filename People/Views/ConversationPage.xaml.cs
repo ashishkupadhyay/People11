@@ -145,7 +145,6 @@ public sealed partial class ConversationPage : Page
             {
                 _isRestoringScrollAnchor = true;
                 MessagesListView.ScrollIntoView(anchor, ScrollIntoViewAlignment.Leading);
-                EnsureContainerBelowHeader(anchor, 8);
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 {
                     try

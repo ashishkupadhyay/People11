@@ -351,7 +351,6 @@ public class Message : INotifyPropertyChanged
             {
                 _quotedSender = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(ShowQuotedSenderHeader));
                 OnPropertyChanged(nameof(QuotedGroupColorSeed));
                 OnPropertyChanged(nameof(QuoteColorSeed));
             }
@@ -389,16 +388,12 @@ public class Message : INotifyPropertyChanged
                 _quotedSenderPhoneNumber = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(HasQuotedSenderPhoneNumber));
-                OnPropertyChanged(nameof(ShowQuotedSenderHeader));
             }
         }
     }
 
     [NotMapped]
     public bool HasQuotedSenderPhoneNumber => !string.IsNullOrWhiteSpace(_quotedSenderPhoneNumber);
-
-    [NotMapped]
-    public bool ShowQuotedSenderHeader => !string.IsNullOrWhiteSpace(_quotedSender) || HasQuotedSenderPhoneNumber;
 
     [NotMapped]
     public string? QuotedGroupColorSeed => IsGroupChat
