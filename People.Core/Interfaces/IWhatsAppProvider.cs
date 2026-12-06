@@ -32,5 +32,4 @@ public interface IWhatsAppProvider : IMessagingProvider
     (bool IsSyncing, int Progress) GetNativeSyncStatus();
     Task MarkChatAsReadAsync(string chatId, CancellationToken ct = default);
     void SubscribePresence(string chatId);
-    void ResolveParticipantsInfo(string chatId, System.Collections.Generic.IEnumerable<string> participantIds);
 }
