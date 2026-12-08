@@ -135,7 +135,7 @@ public class ChatRepository : IChatRepository
             if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id) &&
                 existingMsgsById.TryGetValue(incomingLm.Id, out var existingDbMsg))
             {
-                if (incomingLm.Status > existingDbMsg.Status) existingDbMsg.Status = incomingLm.Status;
+                existingDbMsg.Status = People.Core.Helpers.MessageStatusRules.Merge(existingDbMsg.Status, incomingLm.Status);
                 if (!incomingLm.IsOutgoing &&
                     People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existingDbMsg.SenderName, incomingLm.SenderName))
                 {

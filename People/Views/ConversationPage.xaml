@@ -431,11 +431,15 @@
 
                                                                 <!-- File Name & Size + File Type -->
                                                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                                                    <!-- Plan-01 §1: wrap instead of trimming so the real extension stays visible;
+                                                                         the type line below comes from the extension Windows would act on. -->
                                                                     <TextBlock Text="{x:Bind Content.DisplayName, Mode=OneWay}"
+                                                                               ToolTipService.ToolTip="{x:Bind Content.DisplayName, Mode=OneWay}"
                                                                                FontWeight="SemiBold"
                                                                                FontSize="13"
+                                                                               TextWrapping="Wrap"
                                                                                TextTrimming="CharacterEllipsis"
-                                                                               MaxLines="1" />
+                                                                               MaxLines="3" />
                                                                     <TextBlock Text="{x:Bind Content.FormattedSizeAndType, Mode=OneWay}"
                                                                                FontSize="11"
                                                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />

@@ -23,19 +23,77 @@ public partial class App : Application
     public new static App Current => (App)Application.Current;
     public IServiceProvider Services { get; private set; }
 
+    private readonly People.Core.Diagnostics.RollingFileLoggerProvider _fileLogs;
+    private readonly ILogger<App> _logger;
+
     public App()
     {
         InitializeComponent();
-        this.UnhandledException += (s, e) =>
-        {
-            var desktop = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
-            var logFile = Path.Combine(desktop, "people_crash.txt");
-            File.WriteAllText(logFile, e.Exception.ToString());
-        };
-        Services = ConfigureServices();
+        _fileLogs = CreateFileLogger();
+        Services = ConfigureServices(_fileLogs);
+        _logger = Services.GetRequiredService<ILogger<App>>();
+        HookCrashHandlers();
     }
 
-    private static IServiceProvider ConfigureServices()
+    /// <summary>
+    /// Rotating, redacted log files in LocalFolder\logs (plan-01 §4; SEC-LOG-02 to SEC-LOG-04).
+    /// </summary>
+    private static People.Core.Diagnostics.RollingFileLoggerProvider CreateFileLogger()
+    {
+        var localFolder = ApplicationData.Current.LocalFolder.Path;
+        var key = LogRedactionKeyStore.LoadOrCreate(Path.Combine(localFolder, "diagnostics.key"));
+        var redactor = key != null
+            ? new People.Core.Diagnostics.LogRedactor(key)
+            : People.Core.Diagnostics.LogRedactor.CreateEphemeral();
+#if DEBUG
+        const LogLevel minimumLevel = LogLevel.Debug;
+#else
+        const LogLevel minimumLevel = LogLevel.Information;
+#endif
+        return new People.Core.Diagnostics.RollingFileLoggerProvider(
+            Path.Combine(localFolder, "logs"), redactor, minimumLevel);
+    }
+
+    /// <summary>
+    /// Every unhandled exception goes through the redacting logger and is flushed before the
+    /// process ends (SEC-LOG-06). Nothing is written to the Desktop, Documents or %TEMP%.
+    /// Default crash behaviour is unchanged: these handlers only record what happened.
+    /// </summary>
+    private void HookCrashHandlers()
+    {
+        UnhandledException += (s, e) =>
+        {
+            _logger.LogCritical(e.Exception, "Unhandled exception on the UI thread");
+            _fileLogs.Flush();
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+        {
+            if (e.ExceptionObject is Exception ex)
+            {
+                _logger.LogCritical(ex, "Unhandled exception (terminating: {IsTerminating})", e.IsTerminating);
+            }
+            else
+            {
+                _logger.LogCritical("Unhandled non-exception object (terminating: {IsTerminating})", e.IsTerminating);
+            }
+            _fileLogs.Flush();
+        };
+
+        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, e) =>
+        {
+            _logger.LogError(e.Exception, "Unobserved task exception");
+        };
+
+        AppDomain.CurrentDomain.ProcessExit += (s, e) =>
+        {
+            // SEC-FILE-06: copies made for opening files don't outlive the session.
+            try { People.Helpers.ReceivedFileLauncher.CleanUp(_logger); } catch { }
+            _fileLogs.Flush();
+        };
+    }
+
+    private static IServiceProvider ConfigureServices(People.Core.Diagnostics.RollingFileLoggerProvider fileLogs)
     {
         var services = new ServiceCollection();
 
@@ -52,11 +110,15 @@ public partial class App : Application
         services.AddSingleton<IContactRepository, ContactRepository>();
 
         // Services
-        services.AddLogging(builder => 
+        services.AddLogging(builder =>
         {
+            builder.SetMinimumLevel(fileLogs.MinimumLevel);
             builder.AddDebug();
+            builder.AddProvider(fileLogs);
         });
-        
+        services.AddSingleton(fileLogs);
+        services.AddSingleton<IDiagnosticsService, DiagnosticsService>();
+
         services.AddSingleton<ISettingsService, SettingsService>();
         services.AddSingleton<ICredentialStore, SecureCredentialStore>();
         
@@ -124,6 +186,9 @@ public partial class App : Application
                 MainWindow.Activate();
             }
 
+            // SEC-FILE-06: remove opened-file copies left by a previous session or crash.
+            _ = System.Threading.Tasks.Task.Run(() => People.Helpers.ReceivedFileLauncher.CleanUp(_logger, keepCurrentSession: true));
+
             _ = System.Threading.Tasks.Task.Run(async () =>
             {
                 try
@@ -160,8 +225,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            var logger = Services.GetService<ILogger<App>>();
-            logger?.LogCritical(ex, "Failed to start application properly.");
+            _logger.LogCritical(ex, "Failed to start application properly.");
         }
     }
 

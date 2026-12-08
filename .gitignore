@@ -76,3 +76,9 @@ TestResults/
 AppPackages/
 BundleArtifacts/
 *_TemporaryKey.pfx
+
+# Native bridge binaries (plan-01 section 7). whatsapp_bridge.dll is built from the separate
+# native repo (native\whatsapp-bridge\build_rust.bat) and copied in by the
+# SyncNativeWhatsAppBridge target in People.Interop.csproj; it is never committed.
+*.dll
+*.pdb

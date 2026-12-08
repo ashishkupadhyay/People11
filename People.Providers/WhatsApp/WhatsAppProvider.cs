@@ -48,7 +48,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             if (IsTestingMode) return true;
             try
             {
-                return _clientPtr != IntPtr.Zero && WhatsAppNative.wa_is_client_ready(_clientPtr) == 1;
+                return HasClient && WhatsAppNative.wa_is_client_ready(_client) == 1;
             }
             catch
             {
@@ -67,7 +67,10 @@ public class WhatsAppProvider : IWhatsAppProvider
     public event EventHandler<string>? HistoryMessagesUpdated;
     public event EventHandler<(string ChatId, string? PictureUrl)>? ChatPictureUpdated;
 
-    private IntPtr _clientPtr = IntPtr.Zero;
+    // Native client. Swapped for an invalid placeholder on disconnect and disposed off the UI thread;
+    // in-flight calls keep the native client alive until they return (plan-01 §3, ARCH-FFI-03).
+    private WhatsAppClientHandle _client = WhatsAppClientHandle.CreateInvalid();
+    private bool HasClient => _client.IsUsable;
     private readonly ILogger<WhatsAppProvider>? _logger;
     private readonly ISettingsService? _settingsService;
     private readonly IChatRepository? _chatRepository;
@@ -145,6 +148,17 @@ public class WhatsAppProvider : IWhatsAppProvider
         if (IsTestingMode) return;
         try
         {
+            unsafe
+            {
+                WhatsAppNative.wa_register_log_callback(&OnNativeLog);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Failed to register the bridge log callback.");
+        }
+        try
+        {
             var dbPath = GetSessionDbPath();
             if (File.Exists(dbPath) || File.Exists(dbPath + ".cache.json"))
             {
@@ -159,7 +173,13 @@ public class WhatsAppProvider : IWhatsAppProvider
         _ = LoadPendingOutboxMessagesAsync();
     }
 
+    // Testing mode fakes IsAuthenticated and serves sample data, so it must not exist in a
+    // Release build (plan-01 §5, SEC-REL-01, security review S11).
+#if DEBUG
     private bool IsTestingMode => _settingsService?.GetValue<bool>("WhatsAppTestingMode", false) ?? false;
+#else
+    private static bool IsTestingMode => false;
+#endif
 
     public static string GetSessionDbPath()
     {
@@ -171,7 +191,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
-        if (ConnectionState == ConnectionState.Connected && _clientPtr != IntPtr.Zero)
+        if (ConnectionState == ConnectionState.Connected && HasClient)
         {
             return;
         }
@@ -187,35 +207,35 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         try
         {
-            if (_clientPtr == IntPtr.Zero)
+            if (!HasClient)
             {
                 await Task.Run(() =>
                 {
-                    _clientPtr = WhatsAppNative.wa_create_client();
+                    _client = WhatsAppNative.wa_create_client();
                 }, ct);
 
-                if (_clientPtr != IntPtr.Zero)
+                if (HasClient)
                 {
                     _logger?.LogInformation("Successfully created WhatsApp client backend.");
                     var dbPath = GetSessionDbPath();
 
                     unsafe
                     {
-                        WhatsAppNative.wa_register_message_callback(_clientPtr, &OnNativeMessageReceived);
-                        WhatsAppNative.wa_register_sync_progress_callback(_clientPtr, &OnNativeSyncProgress);
-                        WhatsAppNative.wa_register_chats_updated_callback(_clientPtr, &OnNativeChatsUpdated);
-                        WhatsAppNative.wa_register_chat_read_callback(_clientPtr, &OnNativeChatRead);
-                        WhatsAppNative.wa_register_download_progress_callback(_clientPtr, &OnNativeDownloadProgress);
-                        WhatsAppNative.wa_register_history_chunk_callback(_clientPtr, &OnNativeHistoryChunkReceived);
-                        WhatsAppNative.wa_register_connection_state_callback(_clientPtr, &OnNativeConnectionStateChanged);
-                        WhatsAppNative.wa_register_picture_updated_callback(_clientPtr, &OnNativePictureUpdated);
+                        WhatsAppNative.wa_register_message_callback(_client, &OnNativeMessageReceived);
+                        WhatsAppNative.wa_register_sync_progress_callback(_client, &OnNativeSyncProgress);
+                        WhatsAppNative.wa_register_chats_updated_callback(_client, &OnNativeChatsUpdated);
+                        WhatsAppNative.wa_register_chat_read_callback(_client, &OnNativeChatRead);
+                        WhatsAppNative.wa_register_download_progress_callback(_client, &OnNativeDownloadProgress);
+                        WhatsAppNative.wa_register_history_chunk_callback(_client, &OnNativeHistoryChunkReceived);
+                        WhatsAppNative.wa_register_connection_state_callback(_client, &OnNativeConnectionStateChanged);
+                        WhatsAppNative.wa_register_picture_updated_callback(_client, &OnNativePictureUpdated);
                     }
 
                     await Task.Run(() => WhatsAppNative.wa_load_cache(dbPath), ct);
                 }
             }
 
-            if (_clientPtr != IntPtr.Zero)
+            if (HasClient)
             {
                 if (IsAuthenticated)
                 {
@@ -257,7 +277,6 @@ public class WhatsAppProvider : IWhatsAppProvider
         catch (Exception ex)
         {
             _logger?.LogError(ex, "Exception connecting to WhatsApp backend.");
-            LogDiagnostic($"Exception connecting to WhatsApp backend: {ex}");
             ConnectionState = ConnectionState.Error;
             OnConnectionStateChanged(ConnectionState, ex.Message);
         }
@@ -271,7 +290,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             return;
         }
 
-        if (_clientPtr == IntPtr.Zero)
+        if (!HasClient)
         {
             _logger?.LogWarning("Attempted to authenticate without client pointer.");
             throw new InvalidOperationException("Client backend is not connected.");
@@ -288,7 +307,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 unsafe
                 {
                     WhatsAppNative.wa_authenticate_qr(
-                        _clientPtr,
+                        _client,
                         dbPath,
                         &OnNativeQrReceived,
                         &OnNativeAuthSuccess,
@@ -368,6 +387,13 @@ public class WhatsAppProvider : IWhatsAppProvider
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeError(IntPtr errPtr)
     {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeErrorCore(errPtr); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeError), ex); }
+    }
+
+    private static void OnNativeErrorCore(IntPtr errPtr)
+    {
         if (errPtr == IntPtr.Zero || _activeInstance == null) return;
         string? err = Marshal.PtrToStringUTF8(errPtr);
         _activeInstance._logger?.LogError("WhatsApp backend error: {Error}", err);
@@ -378,6 +404,13 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeQrReceived(IntPtr qrStrPtr)
+    {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeQrReceivedCore(qrStrPtr); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeQrReceived), ex); }
+    }
+
+    private static void OnNativeQrReceivedCore(IntPtr qrStrPtr)
     {
         if (qrStrPtr == IntPtr.Zero || _activeInstance == null) return;
         string? qr = Marshal.PtrToStringUTF8(qrStrPtr);
@@ -391,6 +424,13 @@ public class WhatsAppProvider : IWhatsAppProvider
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeAuthSuccess()
     {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeAuthSuccessCore(); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeAuthSuccess), ex); }
+    }
+
+    private static void OnNativeAuthSuccessCore()
+    {
         if (_activeInstance == null) return;
         _activeInstance._logger?.LogInformation("WhatsApp authenticated successfully.");
         _activeInstance.ConnectionState = ConnectionState.Connected;
@@ -403,6 +443,13 @@ public class WhatsAppProvider : IWhatsAppProvider
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeSyncProgress(int progress)
     {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeSyncProgressCore(progress); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeSyncProgress), ex); }
+    }
+
+    private static void OnNativeSyncProgressCore(int progress)
+    {
         if (_activeInstance == null) return;
         if (progress >= 100)
         {
@@ -414,6 +461,13 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeHistoryChunkReceived(IntPtr chatIdPtr)
+    {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeHistoryChunkReceivedCore(chatIdPtr); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeHistoryChunkReceived), ex); }
+    }
+
+    private static void OnNativeHistoryChunkReceivedCore(IntPtr chatIdPtr)
     {
         if (chatIdPtr == IntPtr.Zero || _activeInstance == null) return;
         _activeInstance._latestSyncedChats = null;
@@ -462,9 +516,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             try
             {
-                if (instance._clientPtr != IntPtr.Zero)
+                if (instance.HasClient)
                 {
-                    var latest = instance.ReadMessagesFromNative(instance._clientPtr, cleanId, 0, 60);
+                    var latest = instance.ReadMessagesFromNative(instance._client, cleanId, 0, 60);
                     if (latest.Count > 0)
                     {
                         instance.UpsertMemoryCacheMessages(cleanId, latest);
@@ -485,6 +539,13 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeConnectionStateChanged(int state)
+    {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeConnectionStateChangedCore(state); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeConnectionStateChanged), ex); }
+    }
+
+    private static void OnNativeConnectionStateChangedCore(int state)
     {
         if (_activeInstance == null) return;
         var instance = _activeInstance;
@@ -514,6 +575,13 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeChatRead(IntPtr chatIdPtr)
+    {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeChatReadCore(chatIdPtr); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeChatRead), ex); }
+    }
+
+    private static void OnNativeChatReadCore(IntPtr chatIdPtr)
     {
         if (chatIdPtr == IntPtr.Zero || _activeInstance == null) return;
         string? rawChatId = Marshal.PtrToStringUTF8(chatIdPtr);
@@ -549,6 +617,13 @@ public class WhatsAppProvider : IWhatsAppProvider
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeDownloadProgress(IntPtr msgIdPtr, long written, long total)
     {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeDownloadProgressCore(msgIdPtr, written, total); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeDownloadProgress), ex); }
+    }
+
+    private static void OnNativeDownloadProgressCore(IntPtr msgIdPtr, long written, long total)
+    {
         if (_activeInstance == null || msgIdPtr == IntPtr.Zero) return;
         try
         {
@@ -564,6 +639,13 @@ public class WhatsAppProvider : IWhatsAppProvider
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeChatsUpdated()
     {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeChatsUpdatedCore(); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeChatsUpdated), ex); }
+    }
+
+    private static void OnNativeChatsUpdatedCore()
+    {
         if (_activeInstance != null)
         {
             _activeInstance._latestSyncedChats = null;
@@ -577,7 +659,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     private async Task<IReadOnlyList<Chat>> FetchAndPersistNativeChatsAsync(bool persistToDb, CancellationToken ct = default)
     {
-        if (_clientPtr == IntPtr.Zero) return Array.Empty<Chat>();
+        if (!HasClient) return Array.Empty<Chat>();
 
         await _chatsSyncSemaphore.WaitAsync(ct).ConfigureAwait(false);
         try
@@ -651,7 +733,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 {
                     Interlocked.Exchange(ref instance._chatsNotifyDirty, 0);
 
-                    if (instance._chatRepository != null && instance._clientPtr != IntPtr.Zero)
+                    if (instance._chatRepository != null && instance.HasClient)
                     {
                         await instance.FetchAndPersistNativeChatsAsync(persistToDb: true).ConfigureAwait(false);
                     }
@@ -694,6 +776,13 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeMessageReceived(IntPtr msgJsonPtr)
+    {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativeMessageReceivedCore(msgJsonPtr); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeMessageReceived), ex); }
+    }
+
+    private static void OnNativeMessageReceivedCore(IntPtr msgJsonPtr)
     {
         if (msgJsonPtr == IntPtr.Zero || _activeInstance == null) return;
         string? json = Marshal.PtrToStringUTF8(msgJsonPtr);
@@ -901,10 +990,12 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public async Task DisconnectAsync()
     {
-        if (_clientPtr != IntPtr.Zero)
+        // Unpublish the client first so new calls see "no client", then dispose. Disposing only
+        // drops this reference: wa_destroy_client runs once the last in-flight native call returns.
+        var client = Interlocked.Exchange(ref _client, WhatsAppClientHandle.CreateInvalid());
+        if (!client.IsInvalid)
         {
-            await Task.Run(() => WhatsAppNative.wa_destroy_client(_clientPtr));
-            _clientPtr = IntPtr.Zero;
+            await Task.Run(client.Dispose);
         }
 
         ConnectionState = ConnectionState.Disconnected;
@@ -919,7 +1010,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
 
         // 1. If native bridge is initialized, return recent coalesced snapshot or fetch once without duplicate DB writes
-        if (_clientPtr != IntPtr.Zero)
+        if (HasClient)
         {
             IReadOnlyList<Chat> remoteChats;
             var cachedSnap = _latestSyncedChats;
@@ -1001,7 +1092,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     private void PrewarmTopMemoryCaches(IReadOnlyList<Chat> chats)
     {
-        if (chats.Count == 0 || _clientPtr == IntPtr.Zero) return;
+        if (chats.Count == 0 || !HasClient) return;
         if (GetNativeSyncStatus().IsSyncing) return;
         if (Interlocked.CompareExchange(ref _prewarmedOnce, 1, 0) != 0) return;
         _ = PrewarmTopMemoryCachesAsync(chats, 8, _providerLifetimeCts.Token);
@@ -1009,7 +1100,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public Task PrewarmTopMemoryCachesAsync(IReadOnlyList<Chat> chats, int count = 10, CancellationToken ct = default)
     {
-        if (chats.Count == 0 || _clientPtr == IntPtr.Zero || count <= 0) return Task.CompletedTask;
+        if (chats.Count == 0 || !HasClient || count <= 0) return Task.CompletedTask;
 
         var topChats = chats
             .OrderByDescending(c => c.LastMessageTime)
@@ -1025,10 +1116,10 @@ public class WhatsAppProvider : IWhatsAppProvider
             {
                 foreach (var cid in topChats)
                 {
-                    if (_clientPtr == IntPtr.Zero || ct.IsCancellationRequested || _providerLifetimeCts.IsCancellationRequested) break;
+                    if (!HasClient || ct.IsCancellationRequested || _providerLifetimeCts.IsCancellationRequested) break;
                     var clean = CanonicalizeCacheKey(cid);
                     if (string.IsNullOrEmpty(clean)) continue;
-                    var msgs = ReadMessagesFromNative(_clientPtr, cid, 0, 30);
+                    var msgs = ReadMessagesFromNative(_client, cid, 0, 30);
                     if (msgs.Count > 0)
                     {
                         UpsertMemoryCacheMessages(clean, msgs);
@@ -1114,10 +1205,10 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public void SubscribePresence(string chatId)
     {
-        if (IsTestingMode || _clientPtr == IntPtr.Zero || string.IsNullOrEmpty(chatId)) return;
+        if (IsTestingMode || !HasClient || string.IsNullOrEmpty(chatId)) return;
         try
         {
-            WhatsAppNative.wa_subscribe_presence(_clientPtr, chatId);
+            WhatsAppNative.wa_subscribe_presence(_client, chatId);
         }
         catch
         {
@@ -1127,7 +1218,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     public IReadOnlyList<Chat> GetCachedChats()
     {
         if (IsTestingMode) return GetTestingChats();
-        return ReadChatsFromNative(_clientPtr);
+        return ReadChatsFromNative(_client);
     }
 
     public IReadOnlyList<Message> GetMemoryCachedMessages(string chatId, int limit = 30)
@@ -1187,7 +1278,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             }
         }
 
-        var resultList = new List<Message>(ReadMessagesFromNative(_clientPtr, chatId, 0, limit));
+        var resultList = new List<Message>(ReadMessagesFromNative(_client, chatId, 0, limit));
 
         // Merge pending outbox messages
         var bareUser = cleanChatId.Split('@')[0].Split(':')[0];
@@ -1216,10 +1307,10 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     private async Task<IReadOnlyList<Chat>> FetchChatsFromNativeAsync(CancellationToken ct = default)
     {
-        return await Task.Run(() => ReadChatsFromNative(_clientPtr), ct);
+        return await Task.Run(() => ReadChatsFromNative(_client), ct);
     }
 
-    private IReadOnlyList<Chat> ReadChatsFromNative(IntPtr clientPtr)
+    private IReadOnlyList<Chat> ReadChatsFromNative(WhatsAppClientHandle clientPtr)
     {
         var ptr = WhatsAppNative.wa_get_chats(clientPtr);
         if (ptr == IntPtr.Zero) return Array.Empty<Chat>();
@@ -1304,7 +1395,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         var resultList = new List<Message>();
 
         // 1. Fetch from native bridge first if ready
-        if (_clientPtr != IntPtr.Zero)
+        if (HasClient)
         {
             var bridgeMsgs = await FetchMessagesFromNativeAsync(chatId, 0, limit, ct);
             if (bridgeMsgs.Count > 0)
@@ -1336,7 +1427,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
 
         // 2b. If local history only has a single preview message (< 15 msgs) and client is connected, trigger background PDO backfill (with per-chat cooldown)
-        if (resultList.Count < 15 && _clientPtr != IntPtr.Zero && HasInternetAccess())
+        if (resultList.Count < 15 && HasClient && HasInternetAccess())
         {
             var cleanKey = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
             var now = DateTimeOffset.UtcNow;
@@ -1739,14 +1830,14 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     private async Task<IReadOnlyList<Message>> FetchMessagesFromNativeAsync(string chatId, long beforeTs, int limit, CancellationToken ct = default)
     {
-        if (_clientPtr == IntPtr.Zero) return Array.Empty<Message>();
-        return await Task.Run(() => ReadMessagesFromNative(_clientPtr, chatId, beforeTs, limit), ct);
+        if (!HasClient) return Array.Empty<Message>();
+        return await Task.Run(() => ReadMessagesFromNative(_client, chatId, beforeTs, limit), ct);
     }
 
     private async Task<IReadOnlyList<Message>> FetchMessagesFromNativeBeforeAsync(string chatId, long beforeTs, string? excludeId, int limit, CancellationToken ct = default)
     {
-        if (_clientPtr == IntPtr.Zero) return Array.Empty<Message>();
-        return await Task.Run(() => ReadMessagesFromNativeBefore(_clientPtr, chatId, beforeTs, excludeId, limit), ct);
+        if (!HasClient) return Array.Empty<Message>();
+        return await Task.Run(() => ReadMessagesFromNativeBefore(_client, chatId, beforeTs, excludeId, limit), ct);
     }
 
     private static Message? ConvertDtoToMessage(NativeMessageDto dto, string fallbackChatId)
@@ -1827,10 +1918,10 @@ public class WhatsAppProvider : IWhatsAppProvider
         };
     }
 
-    private IReadOnlyList<Message> ReadMessagesFromNative(IntPtr clientPtr, string chatId, long beforeTs, int limit)
+    private IReadOnlyList<Message> ReadMessagesFromNative(WhatsAppClientHandle clientPtr, string chatId, long beforeTs, int limit)
         => ReadMessagesFromNativeBefore(clientPtr, chatId, beforeTs, null, limit);
 
-    private IReadOnlyList<Message> ReadMessagesFromNativeBefore(IntPtr clientPtr, string chatId, long beforeTs, string? excludeId, int limit)
+    private IReadOnlyList<Message> ReadMessagesFromNativeBefore(WhatsAppClientHandle clientPtr, string chatId, long beforeTs, string? excludeId, int limit)
     {
         if (string.IsNullOrEmpty(chatId)) return Array.Empty<Message>();
 
@@ -1908,7 +1999,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             }
         }
 
-        if (_clientPtr == IntPtr.Zero)
+        if (!HasClient)
         {
             return Array.Empty<Message>();
         }
@@ -1963,7 +2054,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             // Fire PDO on-demand request to the phone with exact anchor message ID and timestamp
             await Task.Run(() =>
             {
-                WhatsAppNative.wa_fetch_older_messages(_clientPtr, cleanId, count, anchorId, fromMe, anchorTsMs);
+                WhatsAppNative.wa_fetch_older_messages(_client, cleanId, count, anchorId, fromMe, anchorTsMs);
             }, ct);
 
             // Event-driven wait for HISTORY_CHUNK_CALLBACK (returns immediately when chunk arrives, up to 4s ceiling)
@@ -2039,7 +2130,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 // Rapidly poll up to 30 times (every 250ms = 7.5s) until IsClientReady is true, then drain immediately
                 for (int i = 0; i < 30; i++)
                 {
-                    if (!_outboxQueue.IsEmpty && HasInternetAccess() && _clientPtr != IntPtr.Zero && IsClientReady && ConnectionState == ConnectionState.Connected)
+                    if (!_outboxQueue.IsEmpty && HasInternetAccess() && HasClient && IsClientReady && ConnectionState == ConnectionState.Connected)
                     {
                         await ProcessOutboxQueueAsync();
                         break;
@@ -2062,14 +2153,14 @@ public class WhatsAppProvider : IWhatsAppProvider
     {
         if (IsTestingMode) return;
         if (!IsAuthenticated) return;
-        if (_clientPtr == IntPtr.Zero) return;
+        if (!HasClient) return;
         if (!HasInternetAccess()) return;
 
         bool isReady = IsClientReady;
         if (!isReady)
         {
             // Never abort an active native runner mid-handshake or mid-offline-drain
-            if (WhatsAppNative.wa_is_runner_alive(_clientPtr) == 1)
+            if (WhatsAppNative.wa_is_runner_alive(_client) == 1)
             {
                 return;
             }
@@ -2105,7 +2196,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                         unsafe
                         {
                             WhatsAppNative.wa_authenticate_qr(
-                                _clientPtr,
+                                _client,
                                 dbPath,
                                 &OnNativeQrReceived,
                                 &OnNativeAuthSuccess,
@@ -2183,7 +2274,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     public async Task ProcessOutboxQueueAsync()
     {
         if (_outboxQueue.IsEmpty) return;
-        if (!HasInternetAccess() || _clientPtr == IntPtr.Zero || !IsClientReady || ConnectionState != ConnectionState.Connected)
+        if (!HasInternetAccess() || !HasClient || !IsClientReady || ConnectionState != ConnectionState.Connected)
         {
             return;
         }
@@ -2197,7 +2288,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             while (_outboxQueue.TryPeek(out var msg))
             {
-                if (!HasInternetAccess() || _clientPtr == IntPtr.Zero || !IsClientReady || ConnectionState != ConnectionState.Connected)
+                if (!HasInternetAccess() || !HasClient || !IsClientReady || ConnectionState != ConnectionState.Connected)
                 {
                     break;
                 }
@@ -2237,7 +2328,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                             quotedId = null;
                         }
                         realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_message(
-                            _clientPtr,
+                            _client,
                             msg.ChatId,
                             msg.Content.Text,
                             quotedId,
@@ -2254,7 +2345,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                             _ => 3
                         };
                         realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_media(
-                            _clientPtr,
+                            _client,
                             msg.ChatId,
                             msg.Content.LocalFilePath,
                             mType,
@@ -2282,7 +2373,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                         var sentMsg = CloneMessage(msg);
                         sentMsg.Id = realId;
                         sentMsg.ChatId = canonChatId;
-                        bool isSelf = WhatsAppNative.wa_is_self_chat(_clientPtr, msg.ChatId) == 1;
+                        bool isSelf = WhatsAppNative.wa_is_self_chat(_client, msg.ChatId) == 1;
                         sentMsg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
 
                         if (!string.IsNullOrEmpty(canonChatId) && _memoryMessageCache.TryGetValue(canonChatId, out var cachedList))
@@ -2363,7 +2454,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         bool sentImmediately = false;
         if (content.Type == MessageContentType.Text)
         {
-            if (_clientPtr != IntPtr.Zero && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess())
+            if (HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess())
             {
                 try
                 {
@@ -2372,7 +2463,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     {
                         quotedId = null;
                     }
-                    var realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_message(_clientPtr, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender), ct);
+                    var realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_message(_client, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender), ct);
                     if (realIdPtr != IntPtr.Zero)
                     {
                         var realId = Marshal.PtrToStringUTF8(realIdPtr);
@@ -2380,7 +2471,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                         if (!string.IsNullOrEmpty(realId))
                         {
                             msg.Id = realId;
-                            bool isSelf = WhatsAppNative.wa_is_self_chat(_clientPtr, chatId) == 1;
+                            bool isSelf = WhatsAppNative.wa_is_self_chat(_client, chatId) == 1;
                             msg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
                             sentImmediately = true;
                         }
@@ -2394,7 +2485,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
         else
         {
-            if (_clientPtr != IntPtr.Zero && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess() &&
+            if (HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess() &&
                 !string.IsNullOrEmpty(content.LocalFilePath) && File.Exists(content.LocalFilePath))
             {
                 try
@@ -2407,7 +2498,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                         _ => 3
                     };
                     var realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_media(
-                        _clientPtr,
+                        _client,
                         chatId,
                         content.LocalFilePath,
                         mType,
@@ -2421,7 +2512,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                         if (!string.IsNullOrEmpty(realId))
                         {
                             msg.Id = realId;
-                            bool isSelf = WhatsAppNative.wa_is_self_chat(_clientPtr, chatId) == 1;
+                            bool isSelf = WhatsAppNative.wa_is_self_chat(_client, chatId) == 1;
                             msg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
                             sentImmediately = true;
                         }
@@ -2471,14 +2562,14 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public (bool IsSyncing, int Progress) GetNativeSyncStatus()
     {
-        if (IsTestingMode || _clientPtr == IntPtr.Zero)
+        if (IsTestingMode || !HasClient)
         {
             return (false, -1);
         }
 
         try
         {
-            var ptr = WhatsAppNative.wa_get_sync_status(_clientPtr);
+            var ptr = WhatsAppNative.wa_get_sync_status(_client);
             if (ptr == IntPtr.Zero) return (false, -1);
             try
             {
@@ -2514,7 +2605,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         return await Task.Run(async () =>
         {
-            var ptr = WhatsAppNative.wa_get_contacts(_clientPtr);
+            var ptr = WhatsAppNative.wa_get_contacts(_client);
             if (ptr == IntPtr.Zero)
             {
                 return (IReadOnlyList<Contact>)Array.Empty<Contact>();
@@ -2593,7 +2684,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public Task<string?> GetProfilePictureUrlAsync(string chatId, CancellationToken ct = default)
     {
-        if (IsTestingMode || _clientPtr == IntPtr.Zero || string.IsNullOrEmpty(chatId))
+        if (IsTestingMode || !HasClient || string.IsNullOrEmpty(chatId))
         {
             return Task.FromResult<string?>(null);
         }
@@ -2622,7 +2713,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             var rawUrl = await Task.Run(() =>
             {
-                var ptr = WhatsAppNative.wa_get_profile_picture(_clientPtr, cleanId, true);
+                var ptr = WhatsAppNative.wa_get_profile_picture(_client, cleanId, true);
                 if (ptr == IntPtr.Zero) return null;
                 try
                 {
@@ -2668,9 +2759,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         if (IsTestingMode || string.IsNullOrWhiteSpace(chatId)) return;
 
         var cleanId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
-        if (_clientPtr != IntPtr.Zero)
+        if (HasClient)
         {
-            await Task.Run(() => WhatsAppNative.wa_mark_chat_read(_clientPtr, cleanId), ct);
+            await Task.Run(() => WhatsAppNative.wa_mark_chat_read(_client, cleanId), ct);
         }
 
         if (_chatRepository != null)
@@ -2714,7 +2805,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         int fromMe = msg?.IsOutgoing == true ? 1 : 0;
         string? senderId = msg?.SenderId;
 
-        if (IsTestingMode || _clientPtr == IntPtr.Zero || chatId.StartsWith("sample_wa_"))
+        if (IsTestingMode || !HasClient || chatId.StartsWith("sample_wa_"))
         {
             var testMsg = _testingMessages.FirstOrDefault(m => m.Id == messageId) 
                           ?? WhatsAppTestData.FindTestingMessage(messageId);
@@ -2731,9 +2822,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
 
         int res = 0;
-        if (_clientPtr != IntPtr.Zero)
+        if (HasClient)
         {
-            res = await Task.Run(() => WhatsAppNative.wa_send_reaction(_clientPtr, cleanId, messageId, senderId, fromMe, emoji), ct);
+            res = await Task.Run(() => WhatsAppNative.wa_send_reaction(_client, cleanId, messageId, senderId, fromMe, emoji), ct);
         }
 
         if (_messageRepository != null && msg != null)
@@ -2769,7 +2860,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             return true;
         }
 
-        if (_clientPtr == IntPtr.Zero || !IsClientReady)
+        if (!HasClient || !IsClientReady)
         {
             if (_messageRepository != null)
             {
@@ -2801,7 +2892,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             if (forEveryone)
             {
-                var res = await Task.Run(() => WhatsAppNative.wa_revoke_message(_clientPtr, cleanId, messageId), ct);
+                var res = await Task.Run(() => WhatsAppNative.wa_revoke_message(_client, cleanId, messageId), ct);
                 if (_messageRepository != null)
                 {
                     try
@@ -2847,7 +2938,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     }
                     catch { }
                 }
-                var res = await Task.Run(() => WhatsAppNative.wa_delete_message_for_me(_clientPtr, cleanId, messageId, fromMe, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ct);
+                var res = await Task.Run(() => WhatsAppNative.wa_delete_message_for_me(_client, cleanId, messageId, fromMe, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ct);
                 if (_messageRepository != null)
                 {
                     try { await _messageRepository.DeleteAsync(messageId); } catch { }
@@ -2866,12 +2957,39 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
     }
 
+    /// <summary>
+    /// Connection diagnostics. These used to go to an unrotated file in %TEMP%; they now go through
+    /// the app logger, which writes to the app's own folder with redaction (plan-01 §4, SEC-LOG-02).
+    /// </summary>
     internal static void LogDiagnostic(string message)
     {
         try
         {
-            var path = Path.Combine(Path.GetTempPath(), "people_connection.log");
-            File.AppendAllText(path, $"[{DateTime.UtcNow:O}] {message}{Environment.NewLine}");
+            _activeInstance?._logger?.LogInformation("Connection diagnostic: {Detail}", message);
+        }
+        catch { }
+    }
+
+    private static void LogCallbackFailure(string callback, Exception ex)
+    {
+        try
+        {
+            _activeInstance?._logger?.LogError(ex, "Native callback {Callback} failed", callback);
+        }
+        catch { }
+    }
+
+    /// <summary>Receives bridge diagnostics, including Rust panics caught at the FFI edge.</summary>
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static void OnNativeLog(int level, IntPtr messagePtr)
+    {
+        try
+        {
+            if (messagePtr == IntPtr.Zero) return;
+            var message = Marshal.PtrToStringUTF8(messagePtr);
+            if (string.IsNullOrEmpty(message)) return;
+            var logLevel = level is >= (int)LogLevel.Trace and <= (int)LogLevel.Critical ? (LogLevel)level : LogLevel.Information;
+            _activeInstance?._logger?.Log(logLevel, "Bridge: {Detail}", message);
         }
         catch { }
     }
@@ -3011,34 +3129,42 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         var ext = GetExtensionForMime(mime, msgType, fileName);
 
-        string safeFileName;
-        if (!string.IsNullOrWhiteSpace(fileName))
+        // Media\<messageId>\<sanitised name>: names chosen by the sender can't collide with or
+        // overwrite another message's file (plan-01 §5, SEC-FILE-04, review item S8).
+        var idSegment = People.Core.Helpers.ReceivedFilePolicy.SanitizePathSegment(messageId);
+        var defaultName = msgType switch
         {
-            var invalidChars = Path.GetInvalidFileNameChars();
-            safeFileName = string.Concat(fileName.Split(invalidChars, StringSplitOptions.RemoveEmptyEntries)).Trim();
-            if (!safeFileName.EndsWith(ext, StringComparison.OrdinalIgnoreCase) && !Path.HasExtension(safeFileName))
-            {
-                safeFileName += ext;
-            }
-        }
-        else
+            MessageContentType.Image => $"IMG_{idSegment}{ext}",
+            MessageContentType.Video => $"VID_{idSegment}{ext}",
+            MessageContentType.Audio => $"AUD_{idSegment}{ext}",
+            _ => $"DOC_{idSegment}{ext}"
+        };
+        var safeFileName = People.Core.Helpers.ReceivedFilePolicy.SanitizeFileName(fileName, defaultName);
+        if (!string.IsNullOrWhiteSpace(fileName) && !Path.HasExtension(safeFileName))
         {
-            safeFileName = msgType switch
-            {
-                MessageContentType.Image => $"IMG_{messageId}{ext}",
-                MessageContentType.Video => $"VID_{messageId}{ext}",
-                MessageContentType.Audio => $"AUD_{messageId}{ext}",
-                _ => $"DOC_{messageId}{ext}"
-            };
+            safeFileName += ext;
         }
 
-        var targetPath = Path.Combine(mediaDir, safeFileName);
+        // Migration shim: files downloaded before this layout stay where the database says they are.
+        var recordedPath = existingMsg?.Content?.LocalFilePath;
+        if (!string.IsNullOrEmpty(recordedPath) &&
+            recordedPath.StartsWith(mediaDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(recordedPath) && new FileInfo(recordedPath).Length > 0)
+        {
+            People.Core.Helpers.MarkOfTheWeb.Apply(recordedPath);
+            return recordedPath;
+        }
+
+        var messageDir = Path.Combine(mediaDir, idSegment);
+        Directory.CreateDirectory(messageDir);
+        var targetPath = Path.Combine(messageDir, safeFileName);
         if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)
         {
+            People.Core.Helpers.MarkOfTheWeb.Apply(targetPath);
             return targetPath;
         }
 
-        if (_clientPtr == IntPtr.Zero || !IsClientReady)
+        if (!HasClient || !IsClientReady)
         {
             _logger?.LogWarning("Cannot download media: WhatsApp client not ready.");
             return null;
@@ -3049,7 +3175,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             try
             {
                 var cleanChatId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
-                var ptr = WhatsAppNative.wa_download_media(_clientPtr, cleanChatId, messageId, targetPath);
+                var ptr = WhatsAppNative.wa_download_media(_client, cleanChatId, messageId, targetPath);
                 if (ptr == IntPtr.Zero)
                 {
                     _logger?.LogWarning("wa_download_media returned null for {MessageId}", messageId);
@@ -3061,6 +3187,12 @@ public class WhatsAppProvider : IWhatsAppProvider
                     var resultPath = Marshal.PtrToStringUTF8(ptr);
                     if (!string.IsNullOrEmpty(resultPath) && File.Exists(resultPath))
                     {
+                        // Every received file carries Mark-of-the-Web (plan-01 §1, SEC-FILE-01).
+                        if (!People.Core.Helpers.MarkOfTheWeb.Apply(resultPath))
+                        {
+                            _logger?.LogWarning("Could not mark downloaded media {MessageId} as coming from the Internet zone.", messageId);
+                        }
+
                         // Update SQLite repository asynchronously
                         if (_messageRepository != null)
                         {
@@ -3103,6 +3235,13 @@ public class WhatsAppProvider : IWhatsAppProvider
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativePictureUpdated(IntPtr chatIdPtr, IntPtr urlPtr)
     {
+        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
+        try { OnNativePictureUpdatedCore(chatIdPtr, urlPtr); }
+        catch (Exception ex) { LogCallbackFailure(nameof(OnNativePictureUpdated), ex); }
+    }
+
+    private static void OnNativePictureUpdatedCore(IntPtr chatIdPtr, IntPtr urlPtr)
+    {
         if (chatIdPtr == IntPtr.Zero || _activeInstance == null) return;
         string? rawChatId = Marshal.PtrToStringUTF8(chatIdPtr);
         string? url = urlPtr != IntPtr.Zero ? Marshal.PtrToStringUTF8(urlPtr) : null;
@@ -3135,7 +3274,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     {
         if (string.IsNullOrWhiteSpace(chatId)) return string.Empty;
         var clean = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
-        if (_clientPtr != IntPtr.Zero && !IsTestingMode)
+        if (HasClient && !IsTestingMode)
         {
             try
             {
@@ -3453,7 +3592,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public async Task RefreshMissingProfilePicturesAsync(IReadOnlyList<Chat> chats, CancellationToken ct = default)
     {
-        if (IsTestingMode || _clientPtr == IntPtr.Zero || chats.Count == 0 || !HasInternetAccess())
+        if (IsTestingMode || !HasClient || chats.Count == 0 || !HasInternetAccess())
         {
             return;
         }
@@ -3530,7 +3669,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 var reqJson = JsonSerializer.Serialize(reqIds);
                 var respJson = await Task.Run(() =>
                 {
-                    var ptr = WhatsAppNative.wa_get_group_profile_pictures(_clientPtr, reqJson);
+                    var ptr = WhatsAppNative.wa_get_group_profile_pictures(_client, reqJson);
                     if (ptr == IntPtr.Zero) return null;
                     try { return Marshal.PtrToStringUTF8(ptr); }
                     finally { WhatsAppNative.wa_free_string(ptr); }

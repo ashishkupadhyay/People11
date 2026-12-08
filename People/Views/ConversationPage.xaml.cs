@@ -50,8 +50,13 @@ public sealed partial class ConversationPage : Page
         ViewModel = App.Current.Services.GetRequiredService<ConversationViewModel>();
         InitializeComponent();
 
+        // Only pages in the visual tree answer a blocked-file request; the VM is shared with the flyout.
+        Unloaded += (s, e) => ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
+
         Loaded += (s, e) =>
         {
+            ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
+            ViewModel.DangerousFileBlocked += OnDangerousFileBlocked;
             UpdateBubbleMaxWidth(ActualWidth);
             if (this.XamlRoot != null && FlyoutWindow.CurrentFlyoutWindow != null && this.XamlRoot == FlyoutWindow.CurrentFlyoutWindow.Content?.XamlRoot)
             {
@@ -723,6 +728,7 @@ public sealed partial class ConversationPage : Page
     {
         if (GetMessageFromSender(sender) is Message msg)
         {
+            NoteOpenRequest();
             _ = ViewModel.OpenMessageInDefaultAppAsync(msg);
         }
     }
@@ -736,6 +742,7 @@ public sealed partial class ConversationPage : Page
         }
         if (GetMessageFromSender(sender) is Message msg)
         {
+            NoteOpenRequest();
             _ = ViewModel.DownloadAndOpenDocumentAsync(msg);
         }
     }
@@ -764,6 +771,7 @@ public sealed partial class ConversationPage : Page
     {
         if (GetMessageFromSender(sender) is Message msg)
         {
+            NoteOpenRequest();
             _ = ViewModel.DownloadAndOpenDocumentAsync(msg);
         }
     }
@@ -1045,6 +1053,77 @@ public sealed partial class ConversationPage : Page
                 dialog.Background = tbAcrylic!;
                 dialog.BorderBrush = tbBorder!;
             }
+        }
+    }
+
+    // The page that last asked to open a file answers if the type is blocked, so the main
+    // window and the flyout don't both show the dialog.
+    private static WeakReference<ConversationPage>? s_lastOpenRequester;
+    private static bool s_blockedDialogOpen;
+    private static readonly Lazy<Microsoft.Windows.ApplicationModel.Resources.ResourceLoader> s_strings =
+        new(() => new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader());
+
+    private void NoteOpenRequest() => s_lastOpenRequester = new WeakReference<ConversationPage>(this);
+
+    private bool IsOpenRequester()
+    {
+        if (s_lastOpenRequester != null && s_lastOpenRequester.TryGetTarget(out var requester) && requester.IsLoaded)
+        {
+            return ReferenceEquals(requester, this);
+        }
+        return true; // Opened from a command (media viewer): any loaded page may answer, guarded below.
+    }
+
+    /// <summary>SEC-FILE-03: a received file that can run code is never opened; offer "Show in folder" only.</summary>
+    private async void OnDangerousFileBlocked(object? sender, string filePath)
+    {
+        if (this.XamlRoot == null || !IsOpenRequester() || s_blockedDialogOpen) return;
+        s_blockedDialogOpen = true;
+        try
+        {
+            var fileName = People.Core.Helpers.ReceivedFilePolicy.GetDisplayName(Path.GetFileName(filePath));
+            var dialog = new ContentDialog
+            {
+                XamlRoot = this.XamlRoot,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                Title = s_strings.Value.GetString("BlockedFileDialogTitle"),
+                Content = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = fileName,
+                            Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style,
+                            TextWrapping = TextWrapping.Wrap,
+                            IsTextSelectionEnabled = true,
+                        },
+                        new TextBlock
+                        {
+                            Text = s_strings.Value.GetString("BlockedFileDialogBody"),
+                            TextWrapping = TextWrapping.Wrap,
+                        },
+                    },
+                },
+                PrimaryButtonText = s_strings.Value.GetString("BlockedFileDialogShowInFolder"),
+                CloseButtonText = s_strings.Value.GetString("BlockedFileDialogClose"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            ApplyDialogTheme(dialog);
+
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+            {
+                await ViewModel.ShowFileInFolderAsync(filePath);
+            }
+        }
+        catch (COMException)
+        {
+            // Another ContentDialog is already open on this window; the file stays unopened.
+        }
+        finally
+        {
+            s_blockedDialogOpen = false;
         }
     }
 

@@ -301,9 +301,11 @@ public class MessageContent : INotifyPropertyChanged
         }
     }
 
+    // Received names are shown with invisible and direction-changing characters removed,
+    // so "invoice<RLO>fdp.exe" shows its real ".exe" ending (SEC-FILE-04, plan-01 §1).
     public string DisplayName => !string.IsNullOrWhiteSpace(FileName)
-        ? FileName
-        : (!string.IsNullOrWhiteSpace(Caption) ? Caption : Type.ToString());
+        ? People.Core.Helpers.ReceivedFilePolicy.GetDisplayName(FileName)
+        :(!string.IsNullOrWhiteSpace(Caption) ? Caption : Type.ToString());
 
     public string? DisplayCaptionOrText
     {
@@ -404,7 +406,8 @@ public class MessageContent : INotifyPropertyChanged
             }
 
             var target = !string.IsNullOrWhiteSpace(FileName) ? FileName : (!string.IsNullOrWhiteSpace(LocalFilePath) ? LocalFilePath : string.Empty);
-            var ext = System.IO.Path.GetExtension(target).ToLowerInvariant();
+            // The extension Windows would act on, not what the name appears to end with.
+            var ext = People.Core.Helpers.ReceivedFilePolicy.GetEffectiveExtension(target);
             if (string.IsNullOrEmpty(ext) && !string.IsNullOrEmpty(MimeType))
             {
                 if (MimeType.Contains("pdf", StringComparison.OrdinalIgnoreCase)) ext = ".pdf";
