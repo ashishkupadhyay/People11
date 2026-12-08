@@ -296,11 +296,10 @@ public class MessageRepository : IMessageRepository
 
     private static void ApplyMessageUpdates(Message existing, Message incoming)
     {
-        if (incoming.IsOutgoing && existing.Status > incoming.Status)
-        {
-            incoming.Status = existing.Status;
-        }
-        if (existing.Status != incoming.Status) existing.Status = incoming.Status;
+        // Status never moves backwards, and a read message never turns Failed (plan-01 §6, D7).
+        var mergedStatus = People.Core.Helpers.MessageStatusRules.Merge(existing.Status, incoming.Status);
+        incoming.Status = mergedStatus;
+        if (existing.Status != mergedStatus) existing.Status = mergedStatus;
         if (existing.SenderName != incoming.SenderName &&
             People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, incoming.SenderName))
         {

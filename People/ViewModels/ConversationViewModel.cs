@@ -1,6 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using People.Core.Helpers;
 using People.Core.Interfaces;
 using People.Core.Interfaces.Repositories;
 using People.Core.Models;
@@ -119,10 +121,19 @@ public partial class ConversationViewModel : ViewModelBase
 
     public event EventHandler? InitialMessagesLoaded;
 
-    public ConversationViewModel(IMessagingProvider provider, IDispatcherService dispatcherService)
+    /// <summary>
+    /// Raised with the local path when the user tries to open a received file whose type
+    /// can run code (SEC-FILE-03). The view explains why and offers "Show in folder" only.
+    /// </summary>
+    public event EventHandler<string>? DangerousFileBlocked;
+
+    private readonly ILogger<ConversationViewModel> _logger;
+
+    public ConversationViewModel(IMessagingProvider provider, IDispatcherService dispatcherService, ILogger<ConversationViewModel> logger)
     {
         _provider = provider;
         _dispatcherService = dispatcherService;
+        _logger = logger;
         _settingsService = App.Current.Services.GetService<ISettingsService>();
         if (_settingsService != null)
         {
@@ -1941,15 +1952,23 @@ public partial class ConversationViewModel : ViewModelBase
             var destFile = await picker.PickSaveFileAsync();
             if (destFile != null)
             {
-                using var inStream = File.OpenRead(localPath);
-                using var outStream = await destFile.OpenStreamForWriteAsync();
-                outStream.SetLength(0);
-                await inStream.CopyToAsync(outStream);
+                using (var inStream = File.OpenRead(localPath))
+                using (var outStream = await destFile.OpenStreamForWriteAsync())
+                {
+                    outStream.SetLength(0);
+                    await inStream.CopyToAsync(outStream);
+                }
+
+                // The saved copy came from the internet too (SEC-FILE-11).
+                if (!string.IsNullOrEmpty(destFile.Path) && !MarkOfTheWeb.Apply(destFile.Path))
+                {
+                    _logger.LogWarning("Could not mark a saved file with Mark-of-the-Web");
+                }
             }
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine($"SaveMediaAsAsync failed for {msg.Id}: {ex}");
+            _logger.LogError(ex, "Saving media failed for message {MessageId}", msg.Id);
         }
     }
 
@@ -2156,52 +2175,22 @@ public partial class ConversationViewModel : ViewModelBase
     [RelayCommand]
     public void CancelDocumentDownload(Message? msg) => CancelDownload(msg);
 
-    private static async Task LaunchFileAsync(string filePath)
+    /// <summary>
+    /// Opens a received file through <see cref="Helpers.ReceivedFileLauncher"/>
+    /// (SEC-FILE-01 to SEC-FILE-03, SEC-FILE-06). Dangerous types raise
+    /// <see cref="DangerousFileBlocked"/> instead of opening.
+    /// </summary>
+    private async Task LaunchFileAsync(string filePath)
     {
-        try
+        var result = await Helpers.ReceivedFileLauncher.LaunchAsync(filePath, _logger);
+        if (result == Helpers.ReceivedFileLaunchResult.Blocked)
         {
-            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
-
-            // In packaged Windows App SDK apps, sandboxed external viewers (Edge, Chrome) cannot read private app directories.
-            // Copy to user Temp directory so all external readers have full permission.
-            string launchPath = filePath;
-            try
-            {
-                var tempDir = Path.Combine(Path.GetTempPath(), "People", "Media");
-                Directory.CreateDirectory(tempDir);
-                var tempPath = Path.Combine(tempDir, Path.GetFileName(filePath));
-                if (!File.Exists(tempPath) || new FileInfo(tempPath).Length != new FileInfo(filePath).Length)
-                {
-                    File.Copy(filePath, tempPath, true);
-                }
-                launchPath = tempPath;
-            }
-            catch { }
-
-            var file = await Windows.Storage.StorageFile.GetFileFromPathAsync(launchPath);
-            var success = await Windows.System.Launcher.LaunchFileAsync(file);
-            if (!success)
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = launchPath,
-                    UseShellExecute = true
-                });
-            }
-        }
-        catch
-        {
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
-                {
-                    FileName = filePath,
-                    UseShellExecute = true
-                });
-            }
-            catch { }
+            DangerousFileBlocked?.Invoke(this, filePath);
         }
     }
+
+    public Task<bool> ShowFileInFolderAsync(string filePath) =>
+        Helpers.ReceivedFileLauncher.ShowInFolderAsync(filePath, _logger);
 
     private Windows.Media.Playback.MediaPlayer? _audioPlayer;
     private MessageContent? _currentlyPlayingContent;

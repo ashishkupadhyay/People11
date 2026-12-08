@@ -10,6 +10,7 @@
     <Platform Solution="*|x86" Project="x86" />
     <Deploy />
   </Project>
+  <Project Path="People.Core.Tests/People.Core.Tests.csproj" />
   <Project Path="People.Core/People.Core.csproj" />
   <Project Path="People.Data/People.Data.csproj" />
   <Project Path="People.Providers/People.Providers.csproj" />

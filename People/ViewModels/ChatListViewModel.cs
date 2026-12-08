@@ -353,10 +353,22 @@ public partial class ChatListViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Testing (demo) mode fakes a signed-in account with sample data. It exists only in Debug
+    /// builds (plan-01 §5, SEC-REL-01).
+    /// </summary>
+#if DEBUG
+    public bool IsTestingModeAvailable => true;
+#else
+    public bool IsTestingModeAvailable => false;
+#endif
+
     [RelayCommand]
     private async Task UseTestingModeAsync()
     {
+#if DEBUG
         _settingsService.SetValue("WhatsAppTestingMode", true);
+#endif
         await Task.CompletedTask;
     }
 
@@ -1403,73 +1415,10 @@ public partial class ChatListViewModel : ViewModelBase
             // Ignore if DB not ready
         }
 
-        // 2. Load from Windows ContactStore (Windows Contacts) with timeout to prevent cold-launch blocking
-        try
-        {
-            var storeTask = Windows.ApplicationModel.Contacts.ContactManager.RequestStoreAsync(
-                Windows.ApplicationModel.Contacts.ContactStoreAccessType.AllContactsReadOnly).AsTask();
-            if (await Task.WhenAny(storeTask, Task.Delay(1500)) == storeTask)
-            {
-                var contactStore = await storeTask;
-                if (contactStore != null)
-                {
-                    var winContacts = await contactStore.FindContactsAsync();
-                    foreach (var wc in winContacts)
-                    {
-                        var name = wc.DisplayName;
-                        if (string.IsNullOrWhiteSpace(name))
-                        {
-                            name = $"{wc.FirstName} {wc.LastName}".Trim();
-                        }
-                        var winPhones = wc.Phones?.Where(p => !string.IsNullOrWhiteSpace(p.Number)).Select(p => p.Number!).ToList();
-                        if (winPhones != null && winPhones.Count > 0)
-                        {
-                            foreach (var phone in winPhones)
-                            {
-                                var cleanPhone = new string(phone.Where(c => char.IsDigit(c) || c == '+').ToArray());
-                                var contactId = !string.IsNullOrEmpty(cleanPhone)
-                                    ? $"{cleanPhone.TrimStart('+')}@s.whatsapp.net"
-                                    : wc.Id ?? Guid.NewGuid().ToString();
+        // The Windows address book is not read: contact names come from WhatsApp's own sync
+        // (plan-01 §5, SEC-PRIV-07; Ashish chose to remove the contacts capability on 2026-12-08).
 
-                                var c = new Contact
-                                {
-                                    Id = contactId,
-                                    Name = !string.IsNullOrWhiteSpace(name) ? name.Trim() : string.Empty,
-                                    PhoneNumber = phone,
-                                    PlatformId = "WhatsApp"
-                                };
-
-                                var key = !string.IsNullOrWhiteSpace(cleanPhone) ? cleanPhone : c.Id;
-                                if (!contactsMap.ContainsKey(key))
-                                {
-                                    contactsMap[key] = c;
-                                }
-                            }
-                        }
-                        else if (!string.IsNullOrWhiteSpace(name))
-                        {
-                            var c = new Contact
-                            {
-                                Id = wc.Id ?? Guid.NewGuid().ToString(),
-                                Name = name.Trim(),
-                                PhoneNumber = null,
-                                PlatformId = "WhatsApp"
-                            };
-                            if (!contactsMap.ContainsKey(c.Id))
-                            {
-                                contactsMap[c.Id] = c;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        catch
-        {
-            // Windows Contacts store access may be restricted
-        }
-
-        // 2.5. Load synced contacts from WhatsApp Provider
+        // 2. Load synced contacts from WhatsApp Provider
         if (_provider is IWhatsAppProvider waProvider)
         {
             try
@@ -1488,7 +1437,7 @@ public partial class ChatListViewModel : ViewModelBase
         }
 
         // Note: We deliberately do NOT extract unsaved phone numbers from chats here,
-        // so the new chat flyout only contains saved contacts from address book & WhatsApp.
+        // so the new chat flyout only contains contacts saved in WhatsApp.
 
         var byDigits = new Dictionary<string, string>(StringComparer.Ordinal);
         var byId = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

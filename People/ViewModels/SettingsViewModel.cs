@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using People.Core.Interfaces;
@@ -28,6 +29,13 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool IsWhatsAppTestingMode { get; set; } = false;
+
+    /// <summary>Demo mode exists only in Debug builds (plan-01 §5, SEC-REL-01).</summary>
+#if DEBUG
+    public bool IsTestingModeAvailable => true;
+#else
+    public bool IsTestingModeAvailable => false;
+#endif
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SignedInVisibility))]
@@ -335,10 +343,38 @@ public partial class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(NotSignedInVisibility));
     }
 
-    public SettingsViewModel(ISettingsService settingsService, IThemeService themeService, IStartupService? startupService = null)
+    private readonly IDiagnosticsService _diagnostics;
+
+    /// <summary>Settings → About → Logs (plan-01 §4).</summary>
+    [RelayCommand]
+    private async Task OpenLogsFolderAsync() => await _diagnostics.OpenLogFolderAsync();
+
+    /// <summary>
+    /// The text "Copy diagnostics" shows before anything is copied (SEC-LOG-08).
+    /// The view shows it and copies only when the user confirms.
+    /// </summary>
+    /// <returns>The report, or null if it couldn't be built (the failure is logged).</returns>
+    public async Task<string?> BuildDiagnosticsReportAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await _diagnostics.BuildReportAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex, "Building the diagnostics report failed");
+            return null;
+        }
+    }
+
+    private readonly ILogger<SettingsViewModel> _logger;
+
+    public SettingsViewModel(ISettingsService settingsService, IThemeService themeService, IDiagnosticsService diagnostics, ILogger<SettingsViewModel> logger, IStartupService? startupService = null)
     {
         _settingsService = settingsService;
         _themeService = themeService;
+        _diagnostics = diagnostics;
+        _logger = logger;
         _startupService = startupService ?? App.Current.Services.GetService<IStartupService>();
 
         _settingsService.SettingChanged += OnSettingChanged;
@@ -455,7 +491,12 @@ public partial class SettingsViewModel : ViewModelBase
 
     partial void OnIsWhatsAppEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("WhatsAppEnabled", value); }
 
-    partial void OnIsWhatsAppTestingModeChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("WhatsAppTestingMode", value); }
+    partial void OnIsWhatsAppTestingModeChanged(bool value)
+    {
+#if DEBUG
+        if (!_isInitializing) _settingsService.SetValue("WhatsAppTestingMode", value);
+#endif
+    }
 
     partial void OnWhatsAppAutoDownloadPhotosChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("WhatsAppAutoDownloadPhotos", value); }
 

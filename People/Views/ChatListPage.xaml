@@ -552,6 +552,7 @@
                                     Content="Switch to Demo / Testing Mode"
                                     Style="{ThemeResource DefaultButtonStyle}"
                                     HorizontalAlignment="Left" Margin="0,20,0,0"
+                                    Visibility="{x:Bind ViewModel.IsTestingModeAvailable, Converter={StaticResource BoolToVisibilityConverter}}"
                                     Command="{x:Bind ViewModel.UseTestingModeCommand}" />
                         </Grid>
                     </Border>
@@ -603,7 +604,8 @@
                 <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" Margin="0,8,0,0">
                     <Button Content="Retry" Style="{ThemeResource AccentButtonStyle}" Command="{x:Bind ViewModel.RetryConnectCommand}" />
-                    <Button Content="Use Testing Mode" Command="{x:Bind ViewModel.UseTestingModeCommand}" />
+                    <Button Content="Use Testing Mode" Command="{x:Bind ViewModel.UseTestingModeCommand}"
+                            Visibility="{x:Bind ViewModel.IsTestingModeAvailable, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
             </StackPanel>
         </Grid>

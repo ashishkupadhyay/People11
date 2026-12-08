@@ -130,7 +130,8 @@
                             </ui:SettingsCard>
 
                             <ui:SettingsCard Header="Demo mode"
-                                             Description="Use sample chats for testing without signing in">
+                                             Description="Use sample chats for testing without signing in"
+                                             Visibility="{x:Bind ViewModel.IsTestingModeAvailable}">
                                 <ToggleSwitch IsOn="{x:Bind ViewModel.IsWhatsAppTestingMode, Mode=TwoWay}"
                                               AutomationProperties.Name="Demo mode"
                                               AutomationProperties.AutomationId="WhatsAppTestingToggle" />
@@ -373,6 +374,19 @@
                                         Click="ReplayOnboarding_Click"
                                         AutomationProperties.Name="Show welcome experience"
                                         AutomationProperties.AutomationId="ReplayOnboardingBtn" />
+                            </ui:SettingsCard>
+
+                            <!-- Plan-01 §4: local, redacted logs. Nothing is uploaded (SEC-LOG-08, SEC-PRIV-01). -->
+                            <ui:SettingsCard x:Uid="LogsFolderCard">
+                                <Button x:Uid="OpenLogsFolderButton"
+                                        Command="{x:Bind ViewModel.OpenLogsFolderCommand}"
+                                        AutomationProperties.AutomationId="OpenLogsFolderBtn" />
+                            </ui:SettingsCard>
+
+                            <ui:SettingsCard x:Uid="DiagnosticsCard">
+                                <Button x:Uid="CopyDiagnosticsButton"
+                                        Click="CopyDiagnostics_Click"
+                                        AutomationProperties.AutomationId="CopyDiagnosticsBtn" />
                             </ui:SettingsCard>
 
                             <ui:SettingsCard Header="Windows App SDK"

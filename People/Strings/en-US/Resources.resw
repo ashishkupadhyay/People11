@@ -152,6 +152,24 @@
 
   <data name="SignalAccentColorExpander.Header" xml:space="preserve"><value>Accent color</value></data>
   <data name="SignalBrandRadio.Content" xml:space="preserve"><value>Signal default</value></data>
+
+  <!-- Received files (plan-01 §1, SEC-FILE-03) -->
+  <data name="BlockedFileDialogTitle" xml:space="preserve"><value>This file can't be opened from People</value></data>
+  <data name="BlockedFileDialogBody" xml:space="preserve"><value>Files of this type can run programs or change settings on your PC. Only open it if you trust the sender and were expecting it. You can find it in its folder.</value></data>
+  <data name="BlockedFileDialogShowInFolder" xml:space="preserve"><value>Show in folder</value></data>
+  <data name="BlockedFileDialogClose" xml:space="preserve"><value>Close</value></data>
+
+  <!-- Diagnostics (plan-01 §4, SEC-LOG-08) -->
+  <data name="LogsFolderCard.Header" xml:space="preserve"><value>Logs</value></data>
+  <data name="LogsFolderCard.Description" xml:space="preserve"><value>Logs stay on this PC. Names, numbers and message text are removed before anything is written.</value></data>
+  <data name="OpenLogsFolderButton.Content" xml:space="preserve"><value>Open logs folder</value></data>
+  <data name="DiagnosticsCard.Header" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="DiagnosticsCard.Description" xml:space="preserve"><value>Review a short report about the app and recent logs, then copy it to share with support</value></data>
+  <data name="CopyDiagnosticsButton.Content" xml:space="preserve"><value>Copy diagnostics</value></data>
+  <data name="DiagnosticsDialogTitle" xml:space="preserve"><value>Diagnostics report</value></data>
+  <data name="DiagnosticsDialogIntro" xml:space="preserve"><value>This is everything that will be copied. Check it before you share it.</value></data>
+  <data name="DiagnosticsDialogCopy" xml:space="preserve"><value>Copy</value></data>
+  <data name="DiagnosticsDialogClose" xml:space="preserve"><value>Close</value></data>
 </root>
 
 
