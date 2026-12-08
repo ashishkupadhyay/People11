@@ -24,4 +24,7 @@ public interface IMessagingProvider : IDisposable
     Task<string?> DownloadMediaAsync(string chatId, string messageId, string? fileName = null, CancellationToken ct = default);
     Task<bool> SendReactionAsync(string chatId, string messageId, string emoji, CancellationToken ct = default);
     Task<bool> DeleteMessageAsync(string chatId, string messageId, bool forEveryone = false, CancellationToken ct = default);
+
+    /// <summary>The network's attachment size limits, checked when a file is attached (UX-CHAT-33).</summary>
+    Task<MediaSizeLimits> GetMediaSizeLimitsAsync(CancellationToken ct = default);
 }

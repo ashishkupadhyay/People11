@@ -173,6 +173,7 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged(nameof(MaxMediaWidth));
                 OnPropertyChanged(nameof(CaptionMaxWidth));
                 OnPropertyChanged(nameof(ShowStatusIcon));
+                OnPropertyChanged(nameof(IsNotSent));
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(QuoteColorSeed));
             }
@@ -251,9 +252,18 @@ public class Message : INotifyPropertyChanged
             {
                 _status = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(IsNotSent));
             }
         }
     }
+
+    /// <summary>
+    /// An outgoing message that failed to send: the bubble shows a critical badge and "Not sent"
+    /// (UX-CHAT-29) instead of a delivery tick.
+    /// </summary>
+    [NotMapped]
+    public bool IsNotSent => IsOutgoing && !IsRevoked && Status == MessageStatus.Failed;
+
     private MessageContent _content = new();
     public MessageContent Content
     {
@@ -275,6 +285,7 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged(nameof(IsRevoked));
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(ShowStatusIcon));
+                OnPropertyChanged(nameof(IsNotSent));
                 OnPropertyChanged(nameof(CanReact));
                 OnPropertyChanged(nameof(CaptionMaxWidth));
             }
@@ -308,6 +319,7 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(ShowStatusIcon));
+                OnPropertyChanged(nameof(IsNotSent));
                 OnPropertyChanged(nameof(CanReact));
                 OnPropertyChanged(nameof(CaptionMaxWidth));
             }

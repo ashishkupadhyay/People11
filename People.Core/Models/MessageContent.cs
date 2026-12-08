@@ -347,10 +347,10 @@ public class MessageContent : INotifyPropertyChanged
             // IMPORTANT: For video, check for extracted video thumbnail frame first, then fallback to ThumbnailUrl.
             if (Type == MessageContentType.Video)
             {
-                if (!string.IsNullOrEmpty(LocalFilePath))
+                if (!string.IsNullOrEmpty(LocalFilePath) && System.IO.Path.IsPathRooted(LocalFilePath))
                 {
-                    var thumbPath = LocalFilePath + ".thumb.jpg";
-                    if (System.IO.File.Exists(thumbPath))
+                    var thumbPath = People.Core.Helpers.VideoThumbnailCache.TryGetExisting(LocalFilePath);
+                    if (thumbPath != null)
                         return thumbPath;
                 }
                 if (!string.IsNullOrEmpty(ThumbnailUrl))

@@ -1448,6 +1448,101 @@ public sealed partial class ConversationPage : Page
         }
     }
 
+    /// <summary>
+    /// UX-CHAT-33: checks an attached file against WhatsApp's size limits before anything is sent.
+    /// Returns the type to send it as (the requested type, or a document if the user agreed), or
+    /// <see langword="null"/> when the user cancelled or the file can't be sent at all.
+    /// </summary>
+    private async Task<MessageContentType?> ResolveAttachmentTypeAsync(string filePath, MessageContentType requested)
+    {
+        var (check, fileBytes, limitBytes) = await ViewModel.CheckAttachmentSizeAsync(filePath, requested);
+        if (check == AttachmentSizeCheck.Fits) return requested;
+        if (this.XamlRoot == null) return null;
+
+        var strings = s_strings.Value;
+        ContentDialog dialog;
+        if (check == AttachmentSizeCheck.SendAsDocument)
+        {
+            var (titleKey, bodyKey) = requested switch
+            {
+                MessageContentType.Video => ("AttachmentVideoTooLargeTitle", "AttachmentSendAsDocumentPlayBody"),
+                MessageContentType.Audio => ("AttachmentAudioTooLargeTitle", "AttachmentSendAsDocumentPlayBody"),
+                _ => ("AttachmentPhotoTooLargeTitle", "AttachmentSendAsDocumentShowBody"),
+            };
+            dialog = new ContentDialog
+            {
+                XamlRoot = this.XamlRoot,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                Title = strings.GetString(titleKey),
+                Content = new TextBlock
+                {
+                    Text = string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        strings.GetString(bodyKey),
+                        MediaSizeLimits.FormatSize(limitBytes)),
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                PrimaryButtonText = strings.GetString("AttachmentSendAsDocumentButton"),
+                CloseButtonText = strings.GetString("AttachmentCancelButton"),
+                DefaultButton = ContentDialogButton.Primary,
+            };
+        }
+        else
+        {
+            dialog = new ContentDialog
+            {
+                XamlRoot = this.XamlRoot,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                Title = strings.GetString("AttachmentFileTooLargeTitle"),
+                Content = new TextBlock
+                {
+                    Text = string.Format(
+                        System.Globalization.CultureInfo.CurrentCulture,
+                        strings.GetString("AttachmentFileTooLargeBody"),
+                        MediaSizeLimits.FormatSize(limitBytes),
+                        MediaSizeLimits.FormatSize(fileBytes)),
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                CloseButtonText = strings.GetString("AttachmentOkButton"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+        }
+        ApplyDialogTheme(dialog);
+
+        try
+        {
+            var result = await dialog.ShowAsync();
+            return check == AttachmentSizeCheck.SendAsDocument && result == ContentDialogResult.Primary
+                ? MessageContentType.Document
+                : null;
+        }
+        catch (COMException)
+        {
+            // Another ContentDialog is already open on this window; nothing is sent.
+            return null;
+        }
+    }
+
+    /// <summary>Sends a picked photo, video or audio file as itself, or as a document if it's over its limit and the user agrees.</summary>
+    private async Task SendAttachmentAsync(string filePath, MessageContentType requested)
+    {
+        var sendAs = await ResolveAttachmentTypeAsync(filePath, requested);
+        switch (sendAs)
+        {
+            case null:
+                return;
+            case MessageContentType.Document:
+                await ViewModel.SendDocumentFileAsync(filePath);
+                break;
+            case MessageContentType.Audio:
+                await ViewModel.SendAudioFileAsync(filePath);
+                break;
+            default:
+                await ViewModel.SendMediaFileAsync(filePath);
+                break;
+        }
+    }
+
     private async void AttachDocument_Click(object sender, RoutedEventArgs e)
     {
         AttachFlyout?.Hide();
@@ -1462,7 +1557,7 @@ public sealed partial class ConversationPage : Page
             WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
 
             var file = await picker.PickSingleFileAsync();
-            if (file != null)
+            if (file != null && await ResolveAttachmentTypeAsync(file.Path, MessageContentType.Document) != null)
             {
                 await ViewModel.SendDocumentFileAsync(file.Path);
             }
@@ -1496,7 +1591,7 @@ public sealed partial class ConversationPage : Page
             var file = await picker.PickSingleFileAsync();
             if (file != null)
             {
-                await ViewModel.SendMediaFileAsync(file.Path);
+                await SendAttachmentAsync(file.Path, ConversationViewModel.MediaTypeForFile(file.Path));
             }
         }
         catch (Exception ex)
@@ -1518,7 +1613,7 @@ public sealed partial class ConversationPage : Page
             var file = await captureUI.CaptureFileAsync(Windows.Media.Capture.CameraCaptureUIMode.PhotoOrVideo);
             if (file != null)
             {
-                await ViewModel.SendMediaFileAsync(file.Path);
+                await SendAttachmentAsync(file.Path, ConversationViewModel.MediaTypeForFile(file.Path));
             }
         }
         catch (Exception ex)
@@ -1548,7 +1643,7 @@ public sealed partial class ConversationPage : Page
             var file = await picker.PickSingleFileAsync();
             if (file != null)
             {
-                await ViewModel.SendAudioFileAsync(file.Path);
+                await SendAttachmentAsync(file.Path, MessageContentType.Audio);
             }
         }
         catch (Exception ex)

@@ -159,6 +159,21 @@
   <data name="BlockedFileDialogShowInFolder" xml:space="preserve"><value>Show in folder</value></data>
   <data name="BlockedFileDialogClose" xml:space="preserve"><value>Close</value></data>
 
+  <!-- Message status (UX-CHAT-29) -->
+  <data name="MessageNotSentText.Text" xml:space="preserve"><value>Not sent</value></data>
+
+  <!-- Attachment size limits (UX-CHAT-33). {0} is WhatsApp's limit, {1} the file's size, such as "64 MB". -->
+  <data name="AttachmentVideoTooLargeTitle" xml:space="preserve"><value>This video is too large to send as a video</value></data>
+  <data name="AttachmentPhotoTooLargeTitle" xml:space="preserve"><value>This photo is too large to send as a photo</value></data>
+  <data name="AttachmentAudioTooLargeTitle" xml:space="preserve"><value>This audio file is too large to send as audio</value></data>
+  <data name="AttachmentSendAsDocumentPlayBody" xml:space="preserve"><value>WhatsApp can send up to {0} this way. You can send it as a document instead. It won't play in the chat until it's downloaded.</value></data>
+  <data name="AttachmentSendAsDocumentShowBody" xml:space="preserve"><value>WhatsApp can send up to {0} this way. You can send it as a document instead. It won't show in the chat until it's downloaded.</value></data>
+  <data name="AttachmentSendAsDocumentButton" xml:space="preserve"><value>Send as document</value></data>
+  <data name="AttachmentCancelButton" xml:space="preserve"><value>Cancel</value></data>
+  <data name="AttachmentFileTooLargeTitle" xml:space="preserve"><value>This file is too large to send</value></data>
+  <data name="AttachmentFileTooLargeBody" xml:space="preserve"><value>WhatsApp can send files up to {0}. This file is {1}.</value></data>
+  <data name="AttachmentOkButton" xml:space="preserve"><value>OK</value></data>
+
   <!-- Diagnostics (plan-01 §4, SEC-LOG-08) -->
   <data name="LogsFolderCard.Header" xml:space="preserve"><value>Logs</value></data>
   <data name="LogsFolderCard.Description" xml:space="preserve"><value>Logs stay on this PC. Names, numbers and message text are removed before anything is written.</value></data>

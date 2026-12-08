@@ -2325,7 +2325,8 @@ public partial class ConversationViewModel : ViewModelBase
             return;
         }
 
-        var thumbPath = content.LocalFilePath + ".thumb.jpg";
+        // In the app's own storage, never beside the user's video (People.Core.Helpers.VideoThumbnailCache).
+        var thumbPath = People.Core.Helpers.VideoThumbnailCache.PathFor(content.LocalFilePath);
         if (File.Exists(thumbPath) && new FileInfo(thumbPath).Length > 0)
         {
             content.ThumbnailUrl = thumbPath;
@@ -2350,6 +2351,7 @@ public partial class ConversationViewModel : ViewModelBase
                     return;
                 }
 
+                Directory.CreateDirectory(People.Core.Helpers.VideoThumbnailCache.Root);
                 var storageFile = await Windows.Storage.StorageFile.GetFileFromPathAsync(content.LocalFilePath);
 
                 // 1. Primary: Extract an exact video frame via Windows Media Composition
@@ -2428,13 +2430,58 @@ public partial class ConversationViewModel : ViewModelBase
         await SendCustomMessageAsync(content);
     }
 
+    /// <summary>Whether a file from the photos and videos picker is sent as a video or a photo.</summary>
+    public static MessageContentType MediaTypeForFile(string filePath)
+    {
+        var ext = Path.GetExtension(filePath).ToLowerInvariant();
+        return ext is ".mp4" or ".mov" or ".mkv" or ".avi" or ".webm"
+            ? MessageContentType.Video
+            : MessageContentType.Image;
+    }
+
+    /// <summary>
+    /// UX-CHAT-33: checks a file the user attached against the network's size limits before
+    /// anything is sent or uploaded. <c>LimitBytes</c> is the limit that was exceeded (the
+    /// document limit for <see cref="AttachmentSizeCheck.TooLarge"/>).
+    /// </summary>
+    public async Task<(AttachmentSizeCheck Check, long FileBytes, long LimitBytes)> CheckAttachmentSizeAsync(
+        string filePath, MessageContentType type)
+    {
+        long size;
+        try
+        {
+            size = new FileInfo(filePath).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            // The send path reports a file it can't read.
+            return (AttachmentSizeCheck.Fits, 0, 0);
+        }
+
+        MediaSizeLimits limits;
+        try
+        {
+            limits = await _provider.GetMediaSizeLimitsAsync();
+        }
+        catch (Exception ex)
+        {
+            // The bridge refuses an oversized file before uploading it (WA_ERR_TOO_LARGE), so
+            // letting the send go ahead can't start an upload that never ends.
+            System.Diagnostics.Debug.WriteLine($"GetMediaSizeLimitsAsync failed: {ex.Message}");
+            return (AttachmentSizeCheck.Fits, size, 0);
+        }
+
+        var check = limits.Check(type, size);
+        var limit = check == AttachmentSizeCheck.TooLarge ? limits.DocumentBytes : limits.ForType(type);
+        return (check, size, limit);
+    }
+
     public async Task SendMediaFileAsync(string filePath, string? caption = null)
     {
         if (CurrentChat == null || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
 
         var fi = new FileInfo(filePath);
-        var ext = fi.Extension.ToLowerInvariant();
-        bool isVideo = ext is ".mp4" or ".mov" or ".mkv" or ".avi" or ".webm";
+        bool isVideo = MediaTypeForFile(filePath) == MessageContentType.Video;
         var normalizedCaption = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
         var content = new MessageContent
         {
