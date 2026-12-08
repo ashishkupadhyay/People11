@@ -13,8 +13,9 @@ namespace People.Interop;
 /// another thread is still using it.</para>
 /// <para>After <see cref="SafeHandle.Dispose()"/>, new calls with this handle throw
 /// <see cref="ObjectDisposedException"/> instead of touching freed memory.</para>
-/// <para><c>wa_destroy_client</c> can block for a few seconds while it disconnects, so dispose the
-/// handle off the UI thread.</para>
+/// <para><c>wa_destroy_client</c> returns at once: the disconnect runs on a bridge thread
+/// (plan-02 stage 1). Asynchronous commands still in flight then complete with
+/// <see cref="BridgeStatus.Cancelled"/>.</para>
 /// </remarks>
 public sealed class WhatsAppClientHandle : SafeHandle
 {
