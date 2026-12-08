@@ -80,6 +80,9 @@ public class WhatsAppProvider : IWhatsAppProvider
     // Static instance pointer for unmanaged C callbacks
     private static WhatsAppProvider? _activeInstance;
 
+    // Set when the bridge DLL is missing or built for another ABI (ARCH-FFI-13); blocks connecting.
+    private string? _bridgeLoadError;
+
     private static readonly System.Net.Http.HttpClient _avatarHttpClient = new()
     {
         Timeout = TimeSpan.FromSeconds(12)
@@ -146,6 +149,15 @@ public class WhatsAppProvider : IWhatsAppProvider
     private void InitializeClientAndCache()
     {
         if (IsTestingMode) return;
+
+        // ARCH-FFI-13: refuse to drive a bridge built for another ABI. ConnectAsync reports this.
+        _bridgeLoadError = WhatsAppNative.CheckAbiVersion();
+        if (_bridgeLoadError != null)
+        {
+            _logger?.LogError("WhatsApp bridge check failed: {Reason}", _bridgeLoadError);
+            return;
+        }
+
         try
         {
             unsafe
@@ -156,6 +168,16 @@ public class WhatsAppProvider : IWhatsAppProvider
         catch (Exception ex)
         {
             _logger?.LogWarning(ex, "Failed to register the bridge log callback.");
+        }
+        try
+        {
+            BridgeRequests.EnsureRegistered();
+        }
+        catch (Exception ex)
+        {
+            _bridgeLoadError = "The WhatsApp bridge could not be initialised.";
+            _logger?.LogError(ex, "Failed to register the bridge completion callback.");
+            return;
         }
         try
         {
@@ -202,6 +224,13 @@ public class WhatsAppProvider : IWhatsAppProvider
             await Task.Delay(50, ct);
             ConnectionState = ConnectionState.Connected;
             OnConnectionStateChanged(ConnectionState);
+            return;
+        }
+
+        if (_bridgeLoadError != null)
+        {
+            ConnectionState = ConnectionState.Error;
+            OnConnectionStateChanged(ConnectionState.Error, _bridgeLoadError);
             return;
         }
 
@@ -2317,9 +2346,10 @@ public class WhatsAppProvider : IWhatsAppProvider
 
                 _logger?.LogInformation("Dispatching queued message {Id} to {ChatId} (attempt {Attempt})", msg.Id, msg.ChatId, retries + 1);
 
-                IntPtr realIdPtr = IntPtr.Zero;
+                string? realId = null;
                 try
                 {
+                    BridgeResult? sendResult = null;
                     if (msg.Content.Type == MessageContentType.Text)
                     {
                         var quotedId = msg.Content.QuotedMessageId ?? msg.QuotedMessageId;
@@ -2327,30 +2357,35 @@ public class WhatsAppProvider : IWhatsAppProvider
                         {
                             quotedId = null;
                         }
-                        realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_message(
+                        sendResult = await WhatsAppCommands.SendMessageAsync(
                             _client,
                             msg.ChatId,
                             msg.Content.Text,
                             quotedId,
                             msg.Content.QuotedText ?? msg.QuotedText,
-                            msg.Content.QuotedParticipant ?? msg.QuotedParticipant ?? msg.Content.QuotedSender ?? msg.QuotedSender));
+                            msg.Content.QuotedParticipant ?? msg.QuotedParticipant ?? msg.Content.QuotedSender ?? msg.QuotedSender);
                     }
                     else if (!string.IsNullOrEmpty(msg.Content.LocalFilePath) && File.Exists(msg.Content.LocalFilePath))
                     {
-                        int mType = msg.Content.Type switch
-                        {
-                            MessageContentType.Image => 0,
-                            MessageContentType.Video => 1,
-                            MessageContentType.Audio => 2,
-                            _ => 3
-                        };
-                        realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_media(
+                        sendResult = await WhatsAppCommands.SendMediaAsync(
                             _client,
                             msg.ChatId,
                             msg.Content.LocalFilePath,
-                            mType,
+                            ToBridgeMediaType(msg.Content.Type),
                             msg.Content.Caption ?? msg.Content.Text,
-                            msg.Content.FileName));
+                            msg.Content.FileName);
+                    }
+
+                    if (sendResult is { } r)
+                    {
+                        if (r.IsSuccess && IsPlausibleMessageId(r.Payload))
+                        {
+                            realId = r.Payload;
+                        }
+                        else
+                        {
+                            _logger?.LogInformation("Outbox send for message {Id} returned {Status}.", msg.Id, r.Status);
+                        }
                     }
                 }
                 catch (Exception ex)
@@ -2358,64 +2393,58 @@ public class WhatsAppProvider : IWhatsAppProvider
                     _logger?.LogWarning(ex, "Error executing send in outbox queue for message {Id}", msg.Id);
                 }
 
-                if (realIdPtr != IntPtr.Zero)
+                if (realId != null)
                 {
-                    var realId = Marshal.PtrToStringUTF8(realIdPtr);
-                    WhatsAppNative.wa_free_string(realIdPtr);
+                    _outboxQueue.TryDequeue(out _);
+                    _outboxRetryCounts.TryRemove(msg.Id, out _);
 
-                    if (!string.IsNullOrEmpty(realId))
+                    var oldId = msg.Id;
+                    var canonChatId = CanonicalizeCacheKey(msg.ChatId);
+                    var sentMsg = CloneMessage(msg);
+                    sentMsg.Id = realId;
+                    sentMsg.ChatId = canonChatId;
+                    bool isSelf = WhatsAppNative.wa_is_self_chat(_client, msg.ChatId) == 1;
+                    sentMsg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
+
+                    if (!string.IsNullOrEmpty(canonChatId) && _memoryMessageCache.TryGetValue(canonChatId, out var cachedList))
                     {
-                        _outboxQueue.TryDequeue(out _);
-                        _outboxRetryCounts.TryRemove(msg.Id, out _);
-
-                        var oldId = msg.Id;
-                        var canonChatId = CanonicalizeCacheKey(msg.ChatId);
-                        var sentMsg = CloneMessage(msg);
-                        sentMsg.Id = realId;
-                        sentMsg.ChatId = canonChatId;
-                        bool isSelf = WhatsAppNative.wa_is_self_chat(_client, msg.ChatId) == 1;
-                        sentMsg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
-
-                        if (!string.IsNullOrEmpty(canonChatId) && _memoryMessageCache.TryGetValue(canonChatId, out var cachedList))
+                        lock (cachedList)
                         {
-                            lock (cachedList)
-                            {
-                                cachedList.RemoveAll(m => m.Id == oldId);
-                            }
-                            UpsertMemoryCacheMessages(canonChatId, new[] { sentMsg });
+                            cachedList.RemoveAll(m => m.Id == oldId);
                         }
-
-                        if (_messageRepository != null)
-                        {
-                            try
-                            {
-                                // Persist real message and re-point Chat.LastMessageId BEFORE deleting pending placeholder (avoids FK violation)
-                                await _messageRepository.SaveAsync(sentMsg);
-
-                                if (_chatRepository != null)
-                                {
-                                    var chat = await _chatRepository.GetByIdAsync(canonChatId)
-                                        ?? await _chatRepository.GetByIdAsync(msg.ChatId);
-                                    if (chat != null)
-                                    {
-                                        chat.LastMessage = CloneMessage(sentMsg);
-                                        chat.LastMessageTime = sentMsg.Timestamp;
-                                        await _chatRepository.SaveAsync(chat);
-                                    }
-                                }
-
-                                await _messageRepository.DeleteAsync(oldId);
-                            }
-                            catch (Exception ex)
-                            {
-                                _logger?.LogError(ex, "Failed to update database for sent message {Id}", realId);
-                            }
-                        }
-
-                        MessageReceived?.Invoke(this, new MessageReceivedEventArgs(CloneMessage(sentMsg)));
-                        ChatUpdated?.Invoke(this, new ChatUpdatedEventArgs());
-                        continue;
+                        UpsertMemoryCacheMessages(canonChatId, new[] { sentMsg });
                     }
+
+                    if (_messageRepository != null)
+                    {
+                        try
+                        {
+                            // Persist real message and re-point Chat.LastMessageId BEFORE deleting pending placeholder (avoids FK violation)
+                            await _messageRepository.SaveAsync(sentMsg);
+
+                            if (_chatRepository != null)
+                            {
+                                var chat = await _chatRepository.GetByIdAsync(canonChatId)
+                                    ?? await _chatRepository.GetByIdAsync(msg.ChatId);
+                                if (chat != null)
+                                {
+                                    chat.LastMessage = CloneMessage(sentMsg);
+                                    chat.LastMessageTime = sentMsg.Timestamp;
+                                    await _chatRepository.SaveAsync(chat);
+                                }
+                            }
+
+                            await _messageRepository.DeleteAsync(oldId);
+                        }
+                        catch (Exception ex)
+                        {
+                            _logger?.LogError(ex, "Failed to update database for sent message {Id}", realId);
+                        }
+                    }
+
+                    MessageReceived?.Invoke(this, new MessageReceivedEventArgs(CloneMessage(sentMsg)));
+                    ChatUpdated?.Invoke(this, new ChatUpdatedEventArgs());
+                    continue;
                 }
 
                 int attempts = _outboxRetryCounts.AddOrUpdate(msg.Id, 1, (_, count) => count + 1);
@@ -2427,6 +2456,28 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             _outboxLock.Release();
         }
+    }
+
+    private static int ToBridgeMediaType(MessageContentType type) => type switch
+    {
+        MessageContentType.Image => 0,
+        MessageContentType.Video => 1,
+        MessageContentType.Audio => 2,
+        _ => 3
+    };
+
+    /// <summary>
+    /// SEC-FFI-02: a message ID from the bridge becomes a database key, so accept only a short
+    /// printable token (WhatsApp IDs are 16 to 32 letters and digits).
+    /// </summary>
+    private static bool IsPlausibleMessageId(string? id)
+    {
+        if (string.IsNullOrEmpty(id) || id.Length > 128) return false;
+        foreach (var c in id)
+        {
+            if (char.IsControl(c) || char.IsWhiteSpace(c)) return false;
+        }
+        return true;
     }
 
     public async Task<Message> SendMessageAsync(string chatId, MessageContent content, string? clientMessageId = null, CancellationToken ct = default)
@@ -2463,18 +2514,20 @@ public class WhatsAppProvider : IWhatsAppProvider
                     {
                         quotedId = null;
                     }
-                    var realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_message(_client, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender), ct);
-                    if (realIdPtr != IntPtr.Zero)
+                    // No cancellation token once started: abandoning a send that the server may
+                    // still accept would queue a duplicate. The bridge times the send out itself.
+                    ct.ThrowIfCancellationRequested();
+                    var result = await WhatsAppCommands.SendMessageAsync(_client, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender);
+                    if (result.IsSuccess && IsPlausibleMessageId(result.Payload))
                     {
-                        var realId = Marshal.PtrToStringUTF8(realIdPtr);
-                        WhatsAppNative.wa_free_string(realIdPtr);
-                        if (!string.IsNullOrEmpty(realId))
-                        {
-                            msg.Id = realId;
-                            bool isSelf = WhatsAppNative.wa_is_self_chat(_client, chatId) == 1;
-                            msg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
-                            sentImmediately = true;
-                        }
+                        msg.Id = result.Payload!;
+                        bool isSelf = WhatsAppNative.wa_is_self_chat(_client, chatId) == 1;
+                        msg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
+                        sentImmediately = true;
+                    }
+                    else
+                    {
+                        _logger?.LogInformation("Direct send for message {Id} returned {Status}; queuing for retry", msg.Id, result.Status);
                     }
                 }
                 catch (Exception ex)
@@ -2490,32 +2543,26 @@ public class WhatsAppProvider : IWhatsAppProvider
             {
                 try
                 {
-                    int mType = content.Type switch
-                    {
-                        MessageContentType.Image => 0,
-                        MessageContentType.Video => 1,
-                        MessageContentType.Audio => 2,
-                        _ => 3
-                    };
-                    var realIdPtr = await Task.Run(() => WhatsAppNative.wa_send_media(
+                    // As for text: no cancellation once the upload has started.
+                    ct.ThrowIfCancellationRequested();
+                    var result = await WhatsAppCommands.SendMediaAsync(
                         _client,
                         chatId,
                         content.LocalFilePath,
-                        mType,
+                        ToBridgeMediaType(content.Type),
                         content.Caption ?? content.Text,
-                        content.FileName), ct);
+                        content.FileName);
 
-                    if (realIdPtr != IntPtr.Zero)
+                    if (result.IsSuccess && IsPlausibleMessageId(result.Payload))
                     {
-                        var realId = Marshal.PtrToStringUTF8(realIdPtr);
-                        WhatsAppNative.wa_free_string(realIdPtr);
-                        if (!string.IsNullOrEmpty(realId))
-                        {
-                            msg.Id = realId;
-                            bool isSelf = WhatsAppNative.wa_is_self_chat(_client, chatId) == 1;
-                            msg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
-                            sentImmediately = true;
-                        }
+                        msg.Id = result.Payload!;
+                        bool isSelf = WhatsAppNative.wa_is_self_chat(_client, chatId) == 1;
+                        msg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
+                        sentImmediately = true;
+                    }
+                    else
+                    {
+                        _logger?.LogInformation("Direct media send for message {Id} returned {Status}", msg.Id, result.Status);
                     }
                 }
                 catch (Exception ex)
@@ -2711,19 +2758,13 @@ public class WhatsAppProvider : IWhatsAppProvider
     {
         try
         {
-            var rawUrl = await Task.Run(() =>
-            {
-                var ptr = WhatsAppNative.wa_get_profile_picture(_client, cleanId, true);
-                if (ptr == IntPtr.Zero) return null;
-                try
-                {
-                    return Marshal.PtrToStringUTF8(ptr);
-                }
-                finally
-                {
-                    WhatsAppNative.wa_free_string(ptr);
-                }
-            }).ConfigureAwait(false);
+            // Always finish asynchronously: the finally below removes this task from
+            // _inflightPictureLookups, which must happen after GetOrAdd has stored it. A cached
+            // URL can complete the bridge command on this thread before it returns.
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+
+            var result = await WhatsAppCommands.GetProfilePictureAsync(_client, cleanId, preview: true).ConfigureAwait(false);
+            var rawUrl = result.IsSuccess ? result.Payload : null;
 
             if (string.IsNullOrWhiteSpace(rawUrl))
             {
@@ -2821,10 +2862,17 @@ public class WhatsAppProvider : IWhatsAppProvider
             }
         }
 
-        int res = 0;
+        var sent = false;
         if (HasClient)
         {
-            res = await Task.Run(() => WhatsAppNative.wa_send_reaction(_client, cleanId, messageId, senderId, fromMe, emoji), ct);
+            // Not cancellable once started, so the local copy always matches what was sent.
+            ct.ThrowIfCancellationRequested();
+            var result = await WhatsAppCommands.SendReactionAsync(_client, cleanId, messageId, senderId, fromMe == 1, emoji);
+            sent = result.IsSuccess;
+            if (!sent)
+            {
+                _logger?.LogInformation("Reaction for {MessageId} returned {Status}", messageId, result.Status);
+            }
         }
 
         if (_messageRepository != null && msg != null)
@@ -2841,7 +2889,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             }
         }
 
-        return res == 1;
+        return sent;
     }
 
     public async Task<bool> DeleteMessageAsync(string chatId, string messageId, bool forEveryone = false, CancellationToken ct = default)
@@ -2890,9 +2938,15 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         try
         {
+            // Not cancellable once started: the local copy is updated whatever the server says.
+            ct.ThrowIfCancellationRequested();
             if (forEveryone)
             {
-                var res = await Task.Run(() => WhatsAppNative.wa_revoke_message(_client, cleanId, messageId), ct);
+                var revoke = await WhatsAppCommands.RevokeMessageAsync(_client, cleanId, messageId);
+                if (!revoke.IsSuccess)
+                {
+                    _logger?.LogInformation("Revoke for {MessageId} returned {Status}", messageId, revoke.Status);
+                }
                 if (_messageRepository != null)
                 {
                     try
@@ -2921,7 +2975,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     }
                     catch { }
                 }
-                return res == 0;
+                return revoke.IsSuccess;
             }
             else
             {
@@ -2938,12 +2992,12 @@ public class WhatsAppProvider : IWhatsAppProvider
                     }
                     catch { }
                 }
-                var res = await Task.Run(() => WhatsAppNative.wa_delete_message_for_me(_client, cleanId, messageId, fromMe, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()), ct);
+                var delete = await WhatsAppCommands.DeleteMessageForMeAsync(_client, cleanId, messageId, fromMe, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 if (_messageRepository != null)
                 {
                     try { await _messageRepository.DeleteAsync(messageId); } catch { }
                 }
-                return res == 0;
+                return delete.IsSuccess;
             }
         }
         catch (Exception ex)
@@ -3170,66 +3224,66 @@ public class WhatsAppProvider : IWhatsAppProvider
             return null;
         }
 
-        return await Task.Run(() =>
+        // Not cancellable once started: the bridge finishes the file, and the steps below (MOTW and
+        // the database path) must not be skipped for a file that ends up on disk.
+        ct.ThrowIfCancellationRequested();
+        try
         {
-            try
+            var cleanChatId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
+            var result = await WhatsAppCommands.DownloadMediaAsync(_client, cleanChatId, messageId, targetPath).ConfigureAwait(false);
+            if (!result.IsSuccess)
             {
-                var cleanChatId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
-                var ptr = WhatsAppNative.wa_download_media(_client, cleanChatId, messageId, targetPath);
-                if (ptr == IntPtr.Zero)
-                {
-                    _logger?.LogWarning("wa_download_media returned null for {MessageId}", messageId);
-                    return null;
-                }
-
-                try
-                {
-                    var resultPath = Marshal.PtrToStringUTF8(ptr);
-                    if (!string.IsNullOrEmpty(resultPath) && File.Exists(resultPath))
-                    {
-                        // Every received file carries Mark-of-the-Web (plan-01 §1, SEC-FILE-01).
-                        if (!People.Core.Helpers.MarkOfTheWeb.Apply(resultPath))
-                        {
-                            _logger?.LogWarning("Could not mark downloaded media {MessageId} as coming from the Internet zone.", messageId);
-                        }
-
-                        // Update SQLite repository asynchronously
-                        if (_messageRepository != null)
-                        {
-                            _ = Task.Run(async () =>
-                            {
-                                try
-                                {
-                                    var msg = await _messageRepository.GetByIdAsync(messageId);
-                                    if (msg != null)
-                                    {
-                                        msg.Content.LocalFilePath = resultPath;
-                                        msg.Content.MediaUrl = resultPath;
-                                        await _messageRepository.SaveAsync(msg);
-                                    }
-                                }
-                                catch (Exception ex)
-                                {
-                                    _logger?.LogError(ex, "Failed to update downloaded media path in SQLite for {MessageId}", messageId);
-                                }
-                            });
-                        }
-
-                        return resultPath;
-                    }
-                    return null;
-                }
-                finally
-                {
-                    WhatsAppNative.wa_free_string(ptr);
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogError(ex, "DownloadMediaAsync failed for {MessageId}", messageId);
+                _logger?.LogWarning("Media download for {MessageId} returned {Status}", messageId, result.Status);
                 return null;
             }
-        }, ct);
+
+            // SEC-FFI-02: the bridge must have written exactly the path it was given.
+            var resultPath = result.Payload;
+            if (!string.Equals(resultPath, targetPath, StringComparison.OrdinalIgnoreCase))
+            {
+                _logger?.LogWarning("Media download for {MessageId} reported an unexpected path; ignoring it.", messageId);
+                return null;
+            }
+            if (!File.Exists(resultPath))
+            {
+                return null;
+            }
+
+            // Every received file carries Mark-of-the-Web (plan-01 §1, SEC-FILE-01).
+            if (!People.Core.Helpers.MarkOfTheWeb.Apply(resultPath))
+            {
+                _logger?.LogWarning("Could not mark downloaded media {MessageId} as coming from the Internet zone.", messageId);
+            }
+
+            // Update SQLite repository asynchronously
+            if (_messageRepository != null)
+            {
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var msg = await _messageRepository.GetByIdAsync(messageId);
+                        if (msg != null)
+                        {
+                            msg.Content.LocalFilePath = resultPath;
+                            msg.Content.MediaUrl = resultPath;
+                            await _messageRepository.SaveAsync(msg);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger?.LogError(ex, "Failed to update downloaded media path in SQLite for {MessageId}", messageId);
+                    }
+                });
+            }
+
+            return resultPath;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "DownloadMediaAsync failed for {MessageId}", messageId);
+            return null;
+        }
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -3658,8 +3712,11 @@ public class WhatsAppProvider : IWhatsAppProvider
 
             if (missingGroups.Count > 0 && IsClientReady && !ct.IsCancellationRequested)
             {
-                var reqIds = new List<string>(missingGroups.Count);
-                foreach (var g in missingGroups)
+                // The bridge accepts up to 1000 JIDs per call (SEC-FFI-06); the rest are picked up
+                // by the next pass, since only the requested ones get an attempt timestamp.
+                const int MaxGroupsPerLookup = 1000;
+                var reqIds = new List<string>(Math.Min(missingGroups.Count, MaxGroupsPerLookup));
+                foreach (var g in missingGroups.Take(MaxGroupsPerLookup))
                 {
                     var key = CanonicalizeCacheKey(g.Id);
                     _lastAvatarAttempt[key] = now;
@@ -3667,13 +3724,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                 }
 
                 var reqJson = JsonSerializer.Serialize(reqIds);
-                var respJson = await Task.Run(() =>
-                {
-                    var ptr = WhatsAppNative.wa_get_group_profile_pictures(_client, reqJson);
-                    if (ptr == IntPtr.Zero) return null;
-                    try { return Marshal.PtrToStringUTF8(ptr); }
-                    finally { WhatsAppNative.wa_free_string(ptr); }
-                }, ct).ConfigureAwait(false);
+                var lookup = await WhatsAppCommands.GetGroupProfilePicturesAsync(_client, reqJson, ct).ConfigureAwait(false);
+                var respJson = lookup.IsSuccess ? lookup.Payload : null;
 
                 if (!string.IsNullOrWhiteSpace(respJson))
                 {
