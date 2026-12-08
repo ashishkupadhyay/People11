@@ -225,11 +225,13 @@ public class MessageRepository : IMessageRepository
     public async Task<IReadOnlyList<Message>> GetPendingOutgoingMessagesAsync(string platformId)
     {
         using var context = await _contextFactory.CreateDbContextAsync();
-        return await context.Messages
+        // SQLite can't ORDER BY a DateTimeOffset column (EF throws NotSupportedException), and
+        // pending sends are few, so sort them after loading.
+        var pending = await context.Messages
             .Where(m => m.PlatformId == platformId && m.IsOutgoing && m.Status == MessageStatus.Sending)
-            .OrderBy(m => m.Timestamp)
             .AsNoTracking()
             .ToListAsync();
+        return pending.OrderBy(m => m.Timestamp).ToList();
     }
 
     public async Task SaveAsync(Message message)

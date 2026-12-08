@@ -29,6 +29,17 @@ public static class WhatsAppCommands
         => BridgeRequests.StartAsync(
             id => WhatsAppNative.wa_send_media(client, id, chatId, filePath, mediaType, caption, fileName), ct);
 
+    /// <summary>
+    /// Reads WhatsApp's size limits per media type (UX-CHAT-33). The payload is JSON
+    /// <c>{ "image", "video", "audio", "document" }</c> in bytes: the server's values once they have
+    /// arrived, the bridge's fallbacks before that.
+    /// </summary>
+    public static Task<BridgeResult> GetMediaLimitsAsync(
+        WhatsAppClientHandle client,
+        CancellationToken ct = default)
+        => BridgeRequests.StartAsync(
+            id => WhatsAppNative.wa_get_media_limits(client, id), ct);
+
     /// <summary>Sends a reaction; an empty <paramref name="emoji"/> removes the user's reaction.</summary>
     public static Task<BridgeResult> SendReactionAsync(
         WhatsAppClientHandle client, string chatId, string messageId, string? senderId, bool fromMe, string emoji,

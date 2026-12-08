@@ -17,7 +17,7 @@ public static unsafe partial class WhatsAppNative
     /// The bridge ABI this build was written against. Must equal <c>WA_ABI_VERSION</c> in
     /// <c>lib.rs</c> (ARCH-FFI-13).
     /// </summary>
-    public const uint ExpectedAbiVersion = 2;
+    public const uint ExpectedAbiVersion = 3;
 
     static WhatsAppNative()
     {
@@ -208,6 +208,9 @@ public static unsafe partial class WhatsAppNative
         int mediaType,
         string? caption,
         string? fileName);
+
+    [LibraryImport(DllName)]
+    internal static partial int wa_get_media_limits(WhatsAppClientHandle client, ulong requestId);
 
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int wa_send_reaction(

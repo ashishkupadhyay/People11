@@ -599,6 +599,19 @@
                                                                    FontSize="10" 
                                                                    Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingSubtextColorConverter}}" />
 
+                                                        <!-- Not sent (UX-CHAT-29, UX-CHAT-16): a critical InfoBadge plus text, never colour alone.
+                                                             The badge carries its own background, so it keeps its contrast on the accent bubble. -->
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                                                    Visibility="{x:Bind IsNotSent, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                            <InfoBadge Style="{ThemeResource CriticalIconInfoBadgeStyle}"
+                                                                       VerticalAlignment="Center"
+                                                                       AutomationProperties.AccessibilityView="Raw" />
+                                                            <TextBlock x:Uid="MessageNotSentText"
+                                                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                                                       VerticalAlignment="Center"
+                                                                       Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingSubtextColorConverter}}" />
+                                                        </StackPanel>
+
                                                         <!-- Status Icon Container for Outgoing Messages -->
                                                         <Grid Visibility="{x:Bind ShowStatusIcon, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                               VerticalAlignment="Center">

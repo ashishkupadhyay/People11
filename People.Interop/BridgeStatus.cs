@@ -25,6 +25,8 @@ public enum BridgeStatus
     NotRegistered = 11,
     /// <summary>Too many commands were in flight (SEC-FFI-06). Try again later.</summary>
     Busy = 12,
+    /// <summary>The file is over WhatsApp's limit for the type it was sent as (UX-CHAT-33). Nothing was uploaded.</summary>
+    TooLarge = 13,
 
     /// <summary>C# only: the bridge's reply failed validation (SEC-FFI-02).</summary>
     InvalidResponse = 100,

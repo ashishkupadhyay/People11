@@ -99,6 +99,9 @@ public class WhatsAppProvider : IWhatsAppProvider
     // Outbox queue for offline message persistence and background dispatching
     private readonly ConcurrentQueue<Message> _outboxQueue = new();
     private readonly ConcurrentDictionary<string, int> _outboxRetryCounts = new();
+    // IDs of media sends whose upload is running right now (direct or from the outbox). The
+    // outbox and the pending-message loader skip them, so one file is never uploaded twice at once.
+    private readonly ConcurrentDictionary<string, byte> _mediaSendsInFlight = new();
     private readonly ConcurrentDictionary<string, List<Message>> _memoryMessageCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, List<TaskCompletionSource<bool>>> _pdoWaiters = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _pdoAttemptedChats = new(StringComparer.OrdinalIgnoreCase);
@@ -2266,6 +2269,10 @@ public class WhatsAppProvider : IWhatsAppProvider
                 if (msg.Status == MessageStatus.Sent || msg.Status == MessageStatus.Read)
                     continue;
 
+                // A direct media send still uploading is saved as Sending too; don't queue it again.
+                if (_mediaSendsInFlight.ContainsKey(msg.Id))
+                    continue;
+
                 // If pending message is older than 2 hours, mark as Failed instead of retrying endlessly on boot
                 if (DateTimeOffset.UtcNow - msg.Timestamp > TimeSpan.FromHours(2))
                 {
@@ -2344,9 +2351,18 @@ public class WhatsAppProvider : IWhatsAppProvider
                     continue;
                 }
 
+                bool isMediaSend = msg.Content.Type != MessageContentType.Text;
+                if (isMediaSend && _mediaSendsInFlight.ContainsKey(msg.Id))
+                {
+                    // Its upload is still running from an earlier attempt; wait for it to finish.
+                    break;
+                }
+
                 _logger?.LogInformation("Dispatching queued message {Id} to {ChatId} (attempt {Attempt})", msg.Id, msg.ChatId, retries + 1);
 
                 string? realId = null;
+                bool mediaFailedForGood = false;
+                if (isMediaSend) _mediaSendsInFlight.TryAdd(msg.Id, 0);
                 try
                 {
                     BridgeResult? sendResult = null;
@@ -2385,12 +2401,33 @@ public class WhatsAppProvider : IWhatsAppProvider
                         else
                         {
                             _logger?.LogInformation("Outbox send for message {Id} returned {Status}.", msg.Id, r.Status);
+                            mediaFailedForGood = isMediaSend && !MayRetryMediaSend(r.Status);
                         }
                     }
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogWarning(ex, "Error executing send in outbox queue for message {Id}", msg.Id);
+                }
+                finally
+                {
+                    if (isMediaSend) _mediaSendsInFlight.TryRemove(msg.Id, out _);
+                }
+
+                if (mediaFailedForGood)
+                {
+                    // The upload started and then failed. Retrying on a timer would upload the whole
+                    // file again each time; the user retries from the failed bubble instead.
+                    _outboxQueue.TryDequeue(out _);
+                    _outboxRetryCounts.TryRemove(msg.Id, out _);
+                    msg.Status = MessageStatus.Failed;
+                    if (_messageRepository != null)
+                    {
+                        try { await _messageRepository.SaveAsync(CloneMessage(msg)); }
+                        catch (Exception ex) { _logger?.LogWarning(ex, "Failed to save failed media message {Id}", msg.Id); }
+                    }
+                    MessageReceived?.Invoke(this, new MessageReceivedEventArgs(CloneMessage(msg)));
+                    continue;
                 }
 
                 if (realId != null)
@@ -2457,6 +2494,14 @@ public class WhatsAppProvider : IWhatsAppProvider
             _outboxLock.Release();
         }
     }
+
+    /// <summary>
+    /// True when a media send failed before any upload started, so queuing it again costs
+    /// nothing. Any other failure (timeout, server error, unreadable or oversized file) means
+    /// the upload may have run, so the message is marked failed instead of retried on a timer.
+    /// </summary>
+    internal static bool MayRetryMediaSend(BridgeStatus status) =>
+        status is BridgeStatus.NotConnected or BridgeStatus.NoClient or BridgeStatus.Busy;
 
     private static int ToBridgeMediaType(MessageContentType type) => type switch
     {
@@ -2541,6 +2586,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             if (HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess() &&
                 !string.IsNullOrEmpty(content.LocalFilePath) && File.Exists(content.LocalFilePath))
             {
+                _mediaSendsInFlight.TryAdd(msg.Id, 0);
                 try
                 {
                     // As for text: no cancellation once the upload has started.
@@ -2563,11 +2609,21 @@ public class WhatsAppProvider : IWhatsAppProvider
                     else
                     {
                         _logger?.LogInformation("Direct media send for message {Id} returned {Status}", msg.Id, result.Status);
+                        if (!MayRetryMediaSend(result.Status))
+                        {
+                            // The upload started and failed: show it as failed rather than
+                            // uploading the whole file again from the outbox timer.
+                            msg.Status = MessageStatus.Failed;
+                        }
                     }
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogWarning(ex, "Direct media send failed for message {Id}", msg.Id);
+                }
+                finally
+                {
+                    _mediaSendsInFlight.TryRemove(msg.Id, out _);
                 }
             }
         }
@@ -2598,7 +2654,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         UpsertMemoryCacheMessages(canonSendChatId, new[] { msg });
 
-        if (!sentImmediately)
+        if (!sentImmediately && msg.Status != MessageStatus.Failed)
         {
             _logger?.LogInformation("Message {Id} for chat {ChatId} enqueued in Outbox.", msg.Id, chatId);
             EnqueueOutbox(msg);
@@ -2890,6 +2946,36 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
 
         return sent;
+    }
+
+    /// <summary>
+    /// Used when there is no bridge client to ask. The same numbers as the bridge's fallbacks
+    /// (<c>FALLBACK_*_LIMIT_MB</c> in lib.rs) and WhatsApp's 2 GB document limit.
+    /// </summary>
+    internal static readonly MediaSizeLimits FallbackMediaSizeLimits =
+        new(ImageBytes: 16L << 20, VideoBytes: 64L << 20, AudioBytes: 16L << 20, DocumentBytes: 2048L << 20);
+
+    private MediaSizeLimits? _lastLoggedMediaLimits;
+
+    public async Task<MediaSizeLimits> GetMediaSizeLimitsAsync(CancellationToken ct = default)
+    {
+        if (IsTestingMode || !HasClient) return FallbackMediaSizeLimits;
+
+        var result = await WhatsAppCommands.GetMediaLimitsAsync(_client, ct);
+        if (result.IsSuccess && MediaSizeLimits.TryParse(result.Payload, FallbackMediaSizeLimits.DocumentBytes, out var limits))
+        {
+            if (limits != _lastLoggedMediaLimits)
+            {
+                _lastLoggedMediaLimits = limits;
+                _logger?.LogInformation(
+                    "Media limits: image {Image} MiB, video {Video} MiB, audio {Audio} MiB, document {Document} MiB",
+                    limits.ImageBytes >> 20, limits.VideoBytes >> 20, limits.AudioBytes >> 20, limits.DocumentBytes >> 20);
+            }
+            return limits;
+        }
+
+        _logger?.LogWarning("Reading media limits returned {Status}; using the fallback limits", result.Status);
+        return FallbackMediaSizeLimits;
     }
 
     public async Task<bool> DeleteMessageAsync(string chatId, string messageId, bool forEveryone = false, CancellationToken ct = default)
