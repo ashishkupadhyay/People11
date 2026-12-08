@@ -115,6 +115,9 @@ public class StringToImageSourceConverter : IValueConverter
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource> _blurCache = new(StringComparer.Ordinal);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, BitmapImage> _avatarCache = new(StringComparer.Ordinal);
 
+    /// <summary>Largest local file the converter will hand to an image decoder (64 MiB).</summary>
+    private const long MaxDecodableImageBytes = 64L * 1024 * 1024;
+
     public object? Convert(object value, Type targetType, object parameter, string language)
     {
         if (value is string url && !string.IsNullOrWhiteSpace(url))
@@ -209,6 +212,14 @@ public class StringToImageSourceConverter : IValueConverter
 
                 if (System.IO.File.Exists(url))
                 {
+                    // A file this big is not a photo the bubble can show: decoding it would hold all
+                    // of it in memory (a 302 MB video sent as a document did, 2026-12-09). WhatsApp's
+                    // photo limit is far below this.
+                    if (new System.IO.FileInfo(url).Length > MaxDecodableImageBytes)
+                    {
+                        return null;
+                    }
+
                     if (string.Equals(parameter?.ToString(), "Blur", StringComparison.OrdinalIgnoreCase))
                     {
                         var cacheKey = "blurfile|" + url;
