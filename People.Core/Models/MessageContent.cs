@@ -357,6 +357,14 @@ public class MessageContent : INotifyPropertyChanged
                     return ThumbnailUrl;
                 return null;
             }
+            // Only a photo's own file is an image. A document or audio file must never reach an
+            // image decoder: the photo bubble's Image is bound even while it is collapsed, and a
+            // BitmapImage pointed at a 302 MB .mkv held the whole file in memory every time the
+            // chat opened (Ashish, 2026-12-09). Those types show their thumbnail, if any.
+            if (Type != MessageContentType.Image)
+            {
+                return string.IsNullOrEmpty(ThumbnailUrl) ? null : ThumbnailUrl;
+            }
             if (!string.IsNullOrEmpty(LocalFilePath))
             {
                 if (CheckLocalPathExistsCached(LocalFilePath))

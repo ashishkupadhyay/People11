@@ -86,6 +86,36 @@ public sealed class MediaSizeLimitsTests
 }
 
 [TestClass]
+public sealed class EffectiveImagePathTests
+{
+    [TestMethod]
+    public void DocumentsAndAudioNeverPointAnImageAtTheirFile()
+    {
+        // A real file, so the "file exists" checks can't be what hides it.
+        var path = Path.Combine(Path.GetTempPath(), "PeopleTests-" + Guid.NewGuid().ToString("N") + ".mkv");
+        File.WriteAllBytes(path, new byte[16]);
+        try
+        {
+            var doc = new MessageContent { Type = MessageContentType.Document, LocalFilePath = path, MediaUrl = path };
+            Assert.IsNull(doc.EffectiveImagePath, "a 302 MB .mkv sent as a document was decoded as an image");
+
+            var audio = new MessageContent { Type = MessageContentType.Audio, LocalFilePath = path };
+            Assert.IsNull(audio.EffectiveImagePath);
+
+            var docWithThumb = new MessageContent { Type = MessageContentType.Document, LocalFilePath = path, ThumbnailUrl = "data:image/jpeg;base64,AAAA" };
+            Assert.AreEqual("data:image/jpeg;base64,AAAA", docWithThumb.EffectiveImagePath);
+
+            var photo = new MessageContent { Type = MessageContentType.Image, LocalFilePath = path };
+            Assert.AreEqual(path, photo.EffectiveImagePath);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+}
+
+[TestClass]
 public sealed class MessageNotSentTests
 {
     [TestMethod]
