@@ -13,6 +13,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\People.Core\People.Core.csproj" />
+    <!-- Decoder tests for the bridge event stream (plan-02 stage 2a). They don't load the native DLL. -->
+    <ProjectReference Include="..\People.Providers\People.Providers.csproj" />
   </ItemGroup>
 
   <ItemGroup>
