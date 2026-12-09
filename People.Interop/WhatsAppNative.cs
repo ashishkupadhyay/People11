@@ -17,7 +17,7 @@ public static unsafe partial class WhatsAppNative
     /// The bridge ABI this build was written against. Must equal <c>WA_ABI_VERSION</c> in
     /// <c>lib.rs</c> (ARCH-FFI-13).
     /// </summary>
-    public const uint ExpectedAbiVersion = 3;
+    public const uint ExpectedAbiVersion = 4;
 
     static WhatsAppNative()
     {
@@ -94,13 +94,13 @@ public static unsafe partial class WhatsAppNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int wa_load_cache(string dbPath);
 
+    /// <summary>
+    /// Starts connecting with the session at <paramref name="dbPath"/>. The QR code, success and
+    /// fatal errors arrive as <c>qr</c>, <c>authenticated</c> and <c>error</c> events on the event
+    /// stream (see <see cref="BridgeEvents"/>).
+    /// </summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int wa_authenticate_qr(
-        WhatsAppClientHandle client,
-        string dbPath,
-        delegate* unmanaged[Cdecl]<IntPtr, void> qrCallback,
-        delegate* unmanaged[Cdecl]<void> successCallback,
-        delegate* unmanaged[Cdecl]<IntPtr, void> errorCallback);
+    public static partial int wa_authenticate_qr(WhatsAppClientHandle client, string dbPath);
 
     [LibraryImport(DllName)]
     public static partial IntPtr wa_get_chats(WhatsAppClientHandle client);
@@ -164,40 +164,12 @@ public static unsafe partial class WhatsAppNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int wa_get_message_count(WhatsAppClientHandle client, string chatId);
 
+    /// <summary>
+    /// Registers the event stream callback (plan-02 stage 2a). Called by <see cref="BridgeEvents"/>.
+    /// The batch is valid only during the call; <paramref name="userData"/> comes back unchanged.
+    /// </summary>
     [LibraryImport(DllName)]
-    public static partial int wa_register_history_chunk_callback(
-        WhatsAppClientHandle client,
-        delegate* unmanaged[Cdecl]<IntPtr, void> callback);
-
-    [LibraryImport(DllName)]
-    public static partial int wa_register_connection_state_callback(
-        WhatsAppClientHandle client,
-        delegate* unmanaged[Cdecl]<int, void> callback);
-
-    [LibraryImport(DllName)]
-    public static partial int wa_register_message_callback(
-        WhatsAppClientHandle client,
-        delegate* unmanaged[Cdecl]<IntPtr, void> callback);
-
-    [LibraryImport(DllName)]
-    public static partial int wa_register_sync_progress_callback(
-        WhatsAppClientHandle client,
-        delegate* unmanaged[Cdecl]<int, void> callback);
-
-    [LibraryImport(DllName)]
-    public static partial int wa_register_chats_updated_callback(
-        WhatsAppClientHandle client,
-        delegate* unmanaged[Cdecl]<void> callback);
-
-    [LibraryImport(DllName)]
-    public static partial int wa_register_chat_read_callback(
-        WhatsAppClientHandle client,
-        delegate* unmanaged[Cdecl]<IntPtr, void> callback);
-
-    [LibraryImport(DllName)]
-    public static partial int wa_register_download_progress_callback(
-        WhatsAppClientHandle client,
-        delegate* unmanaged[Cdecl]<IntPtr, long, long, void> callback);
+    internal static partial int wa_register_event_callback(delegate* unmanaged[Cdecl]<void*, byte*, nuint, void> callback, void* userData);
 
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int wa_send_media(
@@ -241,10 +213,6 @@ public static unsafe partial class WhatsAppNative
     [LibraryImport(DllName)]
     public static partial void wa_free_string(IntPtr ptr);
 
-    [LibraryImport(DllName)]
-    public static unsafe partial int wa_register_picture_updated_callback(
-        WhatsAppClientHandle client,
-        delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void> callback);
 
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int wa_get_group_profile_pictures(WhatsAppClientHandle client, ulong requestId, string jidsJson);

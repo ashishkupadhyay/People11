@@ -83,6 +83,9 @@ public class WhatsAppProvider : IWhatsAppProvider
     // Set when the bridge DLL is missing or built for another ABI (ARCH-FFI-13); blocks connecting.
     private string? _bridgeLoadError;
 
+    // Receives the bridge's event batches; kept alive for the process (the bridge holds a handle to it).
+    private WhatsAppEventPump? _eventPump;
+
     private static readonly System.Net.Http.HttpClient _avatarHttpClient = new()
     {
         Timeout = TimeSpan.FromSeconds(12)
@@ -184,6 +187,18 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
         try
         {
+            // One event stream for everything the bridge reports (plan-02 stage 2a).
+            _eventPump = new WhatsAppEventPump(ApplyBridgeEvent, _logger, _providerLifetimeCts.Token);
+            BridgeEvents.Register(_eventPump);
+        }
+        catch (Exception ex)
+        {
+            _bridgeLoadError = "The WhatsApp bridge could not be initialised.";
+            _logger?.LogError(ex, "Failed to register the bridge event callback.");
+            return;
+        }
+        try
+        {
             var dbPath = GetSessionDbPath();
             if (File.Exists(dbPath) || File.Exists(dbPath + ".cache.json"))
             {
@@ -250,19 +265,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 {
                     _logger?.LogInformation("Successfully created WhatsApp client backend.");
                     var dbPath = GetSessionDbPath();
-
-                    unsafe
-                    {
-                        WhatsAppNative.wa_register_message_callback(_client, &OnNativeMessageReceived);
-                        WhatsAppNative.wa_register_sync_progress_callback(_client, &OnNativeSyncProgress);
-                        WhatsAppNative.wa_register_chats_updated_callback(_client, &OnNativeChatsUpdated);
-                        WhatsAppNative.wa_register_chat_read_callback(_client, &OnNativeChatRead);
-                        WhatsAppNative.wa_register_download_progress_callback(_client, &OnNativeDownloadProgress);
-                        WhatsAppNative.wa_register_history_chunk_callback(_client, &OnNativeHistoryChunkReceived);
-                        WhatsAppNative.wa_register_connection_state_callback(_client, &OnNativeConnectionStateChanged);
-                        WhatsAppNative.wa_register_picture_updated_callback(_client, &OnNativePictureUpdated);
-                    }
-
+                    // Events arrive through the event stream registered at startup (plan-02 stage 2a).
                     await Task.Run(() => WhatsAppNative.wa_load_cache(dbPath), ct);
                 }
             }
@@ -334,18 +337,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             var dbPath = GetSessionDbPath();
             _logger?.LogInformation("Authenticating WhatsApp with SQLite DB at '{DbPath}'", dbPath);
 
-            await Task.Run(() =>
-            {
-                unsafe
-                {
-                    WhatsAppNative.wa_authenticate_qr(
-                        _client,
-                        dbPath,
-                        &OnNativeQrReceived,
-                        &OnNativeAuthSuccess,
-                        &OnNativeError);
-                }
-            }, ct);
+            await Task.Run(() => WhatsAppNative.wa_authenticate_qr(_client, dbPath), ct);
         }
         catch (Exception ex)
         {
@@ -362,6 +354,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     {
         _logger?.LogInformation("Signing out of WhatsApp: stopping backend and clearing session.");
         _memoryMessageCache.Clear();
+        ResetChatIndex();
         _pdoAttemptedChats.Clear();
         _localAvatarPathCache.Clear();
         _lastAvatarAttempt.Clear();
@@ -416,49 +409,78 @@ public class WhatsAppProvider : IWhatsAppProvider
         await AuthenticateAsync(ct);
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeError(IntPtr errPtr)
+    // -----------------------------------------------------------------------------------------
+    // Bridge events (plan-02 stage 2a). The bridge sends every event through one batched
+    // stream; WhatsAppEventPump decodes each batch on a background task and calls
+    // ApplyBridgeEvent once per event, in order. Nothing below runs on a bridge thread.
+    // Event fields are checked before use (SEC-FFI-02).
+    // -----------------------------------------------------------------------------------------
+
+    /// <summary>Longest chat or message ID accepted from an event. Real ones are well under 100 characters.</summary>
+    private const int MaxBridgeIdLength = 512;
+
+    private static bool IsPlausibleBridgeId(string? id) =>
+        !string.IsNullOrWhiteSpace(id) && id.Length <= MaxBridgeIdLength && !id.AsSpan().ContainsAnyInRange('\0', '\u001f');
+
+    private void ApplyBridgeEvent(BridgeEvent ev)
     {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeErrorCore(errPtr); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeError), ex); }
+        switch (ev)
+        {
+            case MessageBridgeEvent m when m.Message.ValueKind == JsonValueKind.Object:
+                OnNativeMessageReceivedCore(m.Message);
+                break;
+            case ChatsChangedBridgeEvent c:
+                ApplyChatsChanged(c);
+                break;
+            case SyncProgressBridgeEvent s when s.Percent is >= -1 and <= 100:
+                OnNativeSyncProgressCore(s.Percent);
+                break;
+            case ChatReadBridgeEvent r when IsPlausibleBridgeId(r.ChatId):
+                OnNativeChatReadCore(r.ChatId!);
+                break;
+            case HistoryChunkBridgeEvent h when IsPlausibleBridgeId(h.ChatId):
+                OnNativeHistoryChunkReceivedCore(h.ChatId!);
+                break;
+            case ConnectionStateBridgeEvent cs when cs.State is >= -1 and <= 1:
+                OnNativeConnectionStateChangedCore(cs.State);
+                break;
+            case PictureUpdatedBridgeEvent p when IsPlausibleBridgeId(p.ChatId) && (p.Url?.Length ?? 0) <= 4096:
+                OnNativePictureUpdatedCore(p.ChatId!, p.Url ?? string.Empty);
+                break;
+            case DownloadProgressBridgeEvent d when IsPlausibleBridgeId(d.MessageId) && d.Written >= 0 && d.Total >= 0:
+                MediaDownloadProgress?.Invoke(this, (d.MessageId!, d.Written, d.Total));
+                break;
+            case QrBridgeEvent q when !string.IsNullOrEmpty(q.Code) && q.Code.Length <= 4096:
+                OnNativeQrReceivedCore(q.Code);
+                break;
+            case AuthenticatedBridgeEvent:
+                OnNativeAuthSuccessCore();
+                break;
+            case ErrorBridgeEvent e:
+                OnNativeErrorCore(e.Message);
+                break;
+            default:
+                // An unknown event type, or one whose fields failed the checks above.
+                _logger?.LogDebug("Ignored a {EventType} bridge event.", ev.GetType().Name);
+                break;
+        }
     }
 
-    private static void OnNativeErrorCore(IntPtr errPtr)
+    private static void OnNativeErrorCore(string? err)
     {
-        if (errPtr == IntPtr.Zero || _activeInstance == null) return;
-        string? err = Marshal.PtrToStringUTF8(errPtr);
+        if (_activeInstance == null) return;
+        if (err != null && err.Length > 2048) err = err[..2048];
         _activeInstance._logger?.LogError("WhatsApp backend error: {Error}", err);
         LogDiagnostic($"WhatsApp backend error: {err}");
         _activeInstance.ConnectionState = ConnectionState.Error;
         _activeInstance.OnConnectionStateChanged(ConnectionState.Error, err);
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeQrReceived(IntPtr qrStrPtr)
+    private static void OnNativeQrReceivedCore(string qr)
     {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeQrReceivedCore(qrStrPtr); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeQrReceived), ex); }
-    }
-
-    private static void OnNativeQrReceivedCore(IntPtr qrStrPtr)
-    {
-        if (qrStrPtr == IntPtr.Zero || _activeInstance == null) return;
-        string? qr = Marshal.PtrToStringUTF8(qrStrPtr);
-        if (!string.IsNullOrEmpty(qr))
-        {
-            _activeInstance._logger?.LogInformation("Received QR string from WhatsApp backend.");
-            _activeInstance.QrCodeReceived?.Invoke(_activeInstance, qr);
-        }
-    }
-
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeAuthSuccess()
-    {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeAuthSuccessCore(); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeAuthSuccess), ex); }
+        if (_activeInstance == null) return;
+        _activeInstance._logger?.LogInformation("Received QR string from WhatsApp backend.");
+        _activeInstance.QrCodeReceived?.Invoke(_activeInstance, qr);
     }
 
     private static void OnNativeAuthSuccessCore()
@@ -472,14 +494,6 @@ public class WhatsAppProvider : IWhatsAppProvider
         _activeInstance.ChatUpdated?.Invoke(_activeInstance, new ChatUpdatedEventArgs());
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeSyncProgress(int progress)
-    {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeSyncProgressCore(progress); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeSyncProgress), ex); }
-    }
-
     private static void OnNativeSyncProgressCore(int progress)
     {
         if (_activeInstance == null) return;
@@ -491,20 +505,10 @@ public class WhatsAppProvider : IWhatsAppProvider
         _activeInstance.SyncProgressChanged?.Invoke(_activeInstance, progress);
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeHistoryChunkReceived(IntPtr chatIdPtr)
+    private static void OnNativeHistoryChunkReceivedCore(string rawChatId)
     {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeHistoryChunkReceivedCore(chatIdPtr); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeHistoryChunkReceived), ex); }
-    }
-
-    private static void OnNativeHistoryChunkReceivedCore(IntPtr chatIdPtr)
-    {
-        if (chatIdPtr == IntPtr.Zero || _activeInstance == null) return;
+        if (_activeInstance == null) return;
         _activeInstance._latestSyncedChats = null;
-        string? rawChatId = Marshal.PtrToStringUTF8(chatIdPtr);
-        if (string.IsNullOrWhiteSpace(rawChatId)) return;
 
         var instance = _activeInstance;
         var cleanId = rawChatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? rawChatId[3..] : rawChatId;
@@ -569,14 +573,6 @@ public class WhatsAppProvider : IWhatsAppProvider
         });
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeConnectionStateChanged(int state)
-    {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeConnectionStateChangedCore(state); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeConnectionStateChanged), ex); }
-    }
-
     private static void OnNativeConnectionStateChangedCore(int state)
     {
         if (_activeInstance == null) return;
@@ -605,19 +601,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeChatRead(IntPtr chatIdPtr)
+    private static void OnNativeChatReadCore(string rawChatId)
     {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeChatReadCore(chatIdPtr); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeChatRead), ex); }
-    }
-
-    private static void OnNativeChatReadCore(IntPtr chatIdPtr)
-    {
-        if (chatIdPtr == IntPtr.Zero || _activeInstance == null) return;
-        string? rawChatId = Marshal.PtrToStringUTF8(chatIdPtr);
-        if (string.IsNullOrWhiteSpace(rawChatId)) return;
+        if (_activeInstance == null) return;
 
         var cleanId = rawChatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? rawChatId[3..] : rawChatId;
         _activeInstance._logger?.LogInformation("WhatsApp chat read notification received from backend for {ChatId}", cleanId);
@@ -646,48 +632,193 @@ public class WhatsAppProvider : IWhatsAppProvider
         _activeInstance.ChatMarkedRead?.Invoke(_activeInstance, cleanId);
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeDownloadProgress(IntPtr msgIdPtr, long written, long total)
-    {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeDownloadProgressCore(msgIdPtr, written, total); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeDownloadProgress), ex); }
-    }
-
-    private static void OnNativeDownloadProgressCore(IntPtr msgIdPtr, long written, long total)
-    {
-        if (_activeInstance == null || msgIdPtr == IntPtr.Zero) return;
-        try
-        {
-            var msgId = Marshal.PtrToStringUTF8(msgIdPtr);
-            if (!string.IsNullOrEmpty(msgId))
-            {
-                _activeInstance.MediaDownloadProgress?.Invoke(_activeInstance, (msgId, written, total));
-            }
-        }
-        catch { }
-    }
-
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeChatsUpdated()
-    {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeChatsUpdatedCore(); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeChatsUpdated), ex); }
-    }
-
-    private static void OnNativeChatsUpdatedCore()
-    {
-        if (_activeInstance != null)
-        {
-            _activeInstance._latestSyncedChats = null;
-        }
-        ScheduleChatsUpdatedCoalesced();
-    }
-
     private readonly SemaphoreSlim _chatsSyncSemaphore = new(1, 1);
     private IReadOnlyList<Chat>? _latestSyncedChats;
     private DateTimeOffset _latestSyncedAtUtc;
+
+    // The chat list as the bridge last described it, kept current by chatsChanged events
+    // (plan-02 stage 2a). While it is live, GetChatsAsync serves it without asking the bridge
+    // for the whole list again. Entries are replaced, never changed in place, because the chat
+    // list page holds on to the Chat objects it was given.
+    private readonly Lock _chatIndexLock = new();
+    private readonly Dictionary<string, Chat> _chatIndex = new(StringComparer.OrdinalIgnoreCase);
+    private bool _chatIndexLive;
+    private IReadOnlyList<Chat>? _chatIndexSnapshot;
+    private HashSet<string>? _fullListSeen;
+    private readonly SemaphoreSlim _chatSaveGate = new(1, 1);
+
+    /// <summary>
+    /// Applies a chatsChanged event: merges the changed chats, saves only those, and tells the UI
+    /// once the last part of the change has arrived.
+    /// </summary>
+    private void ApplyChatsChanged(ChatsChangedBridgeEvent change)
+    {
+        var changed = new List<Chat>(change.Chats?.Count ?? 0);
+        bool live;
+        var fullListDone = false;
+        lock (_chatIndexLock)
+        {
+            if (change.Full)
+            {
+                // The parts of a full list are merged like any change (so the old entries still
+                // lend their avatar paths); chats missing from every part are dropped after the last.
+                _fullListSeen ??= new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                _chatIndexLive = true;
+            }
+
+            live = _chatIndexLive;
+            if (live)
+            {
+                foreach (var dto in change.Chats ?? [])
+                {
+                    if (!IsPlausibleBridgeId(dto?.Id)) continue;
+                    _chatIndex.TryGetValue(dto!.Id!, out var previous);
+                    var chat = ConvertNativeChat(dto, previous);
+                    if (chat == null)
+                    {
+                        _chatIndex.Remove(dto.Id!);
+                        continue;
+                    }
+                    _chatIndex[chat.Id] = chat;
+                    _fullListSeen?.Add(chat.Id);
+                    changed.Add(chat);
+                }
+                foreach (var id in change.Removed ?? [])
+                {
+                    if (IsPlausibleBridgeId(id)) _chatIndex.Remove(id);
+                }
+                if (change.Full && !change.More && _fullListSeen != null)
+                {
+                    var seen = _fullListSeen;
+                    foreach (var stale in _chatIndex.Keys.Where(k => !seen.Contains(k)).ToList())
+                    {
+                        _chatIndex.Remove(stale);
+                    }
+                    _fullListSeen = null;
+                    fullListDone = true;
+                }
+                _chatIndexSnapshot = null;
+            }
+        }
+
+        if (!live)
+        {
+            // No full list yet (it arrives with the first change of each connection): fall back
+            // to reading the whole list, as before.
+            ScheduleChatsUpdatedCoalesced();
+            return;
+        }
+
+        _latestSyncedChats = null;
+        if (changed.Count > 0 && _chatRepository != null)
+        {
+            var toSave = changed;
+            _ = Task.Run(async () =>
+            {
+                await _chatSaveGate.WaitAsync().ConfigureAwait(false);
+                try { await _chatRepository.SaveManyAsync(toSave).ConfigureAwait(false); }
+                catch (Exception ex) { _logger?.LogWarning(ex, "Failed to save changed chats."); }
+                finally { _chatSaveGate.Release(); }
+            });
+        }
+        if (!change.More)
+        {
+            ChatUpdated?.Invoke(this, new ChatUpdatedEventArgs());
+        }
+        if (fullListDone)
+        {
+            FillMissingPicturesFromRepository();
+        }
+    }
+
+    /// <summary>
+    /// After a full list, chats the bridge has no avatar for take the one saved in people.db, as
+    /// the old whole-list read did. Entries are replaced, and the UI hears about each one.
+    /// </summary>
+    private void FillMissingPicturesFromRepository()
+    {
+        var repo = _chatRepository;
+        if (repo == null) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                List<Chat> missing;
+                lock (_chatIndexLock)
+                {
+                    missing = _chatIndex.Values.Where(c => string.IsNullOrEmpty(c.PictureUrl)).ToList();
+                }
+                if (missing.Count == 0) return;
+
+                var picMap = await repo.GetPictureUrlsByPlatformAsync(PlatformId).ConfigureAwait(false);
+                if (picMap.Count == 0) return;
+
+                var found = new List<(Chat Old, string Url)>();
+                foreach (var chat in missing)
+                {
+                    if (TryResolvePictureFromMap(picMap, chat.Id, out var pic) && !string.IsNullOrWhiteSpace(pic))
+                    {
+                        found.Add((chat, TryFindExistingLocalAvatar(chat.Id, pic) ?? pic));
+                    }
+                }
+                if (found.Count == 0) return;
+
+                var filled = new List<(string Key, string Url)>(found.Count);
+                lock (_chatIndexLock)
+                {
+                    foreach (var (old, url) in found)
+                    {
+                        // Skip a chat that changed meanwhile; its new version decided its own picture.
+                        if (!_chatIndex.TryGetValue(old.Id, out var current) || !ReferenceEquals(current, old)) continue;
+                        _chatIndex[old.Id] = new Chat
+                        {
+                            Id = old.Id,
+                            PlatformId = old.PlatformId,
+                            Title = old.Title,
+                            IsGroup = old.IsGroup,
+                            UnreadCount = old.UnreadCount,
+                            LastMessageTime = old.LastMessageTime,
+                            LastMessage = old.LastMessage,
+                            PictureUrl = url,
+                        };
+                        filled.Add((old.Id, url));
+                    }
+                    if (filled.Count > 0) _chatIndexSnapshot = null;
+                }
+                foreach (var (id, url) in filled)
+                {
+                    ChatPictureUpdated?.Invoke(this, (CanonicalizeCacheKey(id), url));
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Failed to fill chat pictures from the local database.");
+            }
+        }, _providerLifetimeCts.Token);
+    }
+
+    /// <summary>The live chat list, newest first, or null when the index isn't live.</summary>
+    private IReadOnlyList<Chat>? GetLiveChatList()
+    {
+        lock (_chatIndexLock)
+        {
+            if (!_chatIndexLive) return null;
+            return _chatIndexSnapshot ??= _chatIndex.Values
+                .OrderByDescending(c => c.LastMessageTime)
+                .ToList();
+        }
+    }
+
+    private void ResetChatIndex()
+    {
+        lock (_chatIndexLock)
+        {
+            _chatIndex.Clear();
+            _chatIndexSnapshot = null;
+            _fullListSeen = null;
+            _chatIndexLive = false;
+        }
+    }
 
     private async Task<IReadOnlyList<Chat>> FetchAndPersistNativeChatsAsync(bool persistToDb, CancellationToken ct = default)
     {
@@ -806,30 +937,18 @@ public class WhatsAppProvider : IWhatsAppProvider
     private static bool GetOptionalBool(JsonElement root, string name) =>
         root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.True;
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativeMessageReceived(IntPtr msgJsonPtr)
+    private static void OnNativeMessageReceivedCore(JsonElement root)
     {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativeMessageReceivedCore(msgJsonPtr); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativeMessageReceived), ex); }
-    }
-
-    private static void OnNativeMessageReceivedCore(IntPtr msgJsonPtr)
-    {
-        if (msgJsonPtr == IntPtr.Zero || _activeInstance == null) return;
-        string? json = Marshal.PtrToStringUTF8(msgJsonPtr);
-        if (!string.IsNullOrEmpty(json))
+        if (_activeInstance == null) return;
         {
             try
             {
-                using var doc = JsonDocument.Parse(json);
-                var root = doc.RootElement;
                 var reactionsList = new List<MessageReaction>();
                 if (root.TryGetProperty("reactionDetails", out var rdProp) && rdProp.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var elem in rdProp.EnumerateArray())
                     {
-                        var mr = JsonSerializer.Deserialize<MessageReaction>(elem.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        var mr = elem.Deserialize(WhatsAppBridgeJsonContext.Default.MessageReaction);
                         if (mr != null && !string.IsNullOrEmpty(mr.Emoji))
                             reactionsList.Add(mr);
                     }
@@ -846,7 +965,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                         }
                         else if (elem.ValueKind == JsonValueKind.Object)
                         {
-                            var mr = JsonSerializer.Deserialize<MessageReaction>(elem.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                            var mr = elem.Deserialize(WhatsAppBridgeJsonContext.Default.MessageReaction);
                             if (mr != null && !string.IsNullOrEmpty(mr.Emoji))
                                 reactionsList.Add(mr);
                         }
@@ -1044,6 +1163,15 @@ public class WhatsAppProvider : IWhatsAppProvider
         // 1. If native bridge is initialized, return recent coalesced snapshot or fetch once without duplicate DB writes
         if (HasClient)
         {
+            // The live list kept current by chatsChanged events (plan-02 stage 2a) needs no
+            // round trip to the bridge.
+            var live = offset == 0 ? GetLiveChatList() : null;
+            if (live != null && live.Count > 0)
+            {
+                PrewarmTopMemoryCaches(live);
+                return live;
+            }
+
             IReadOnlyList<Chat> remoteChats;
             var cachedSnap = _latestSyncedChats;
             if (offset == 0 && cachedSnap != null && cachedSnap.Count > 0 &&
@@ -1250,7 +1378,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     public IReadOnlyList<Chat> GetCachedChats()
     {
         if (IsTestingMode) return GetTestingChats();
-        return ReadChatsFromNative(_client);
+        return GetLiveChatList() ?? ReadChatsFromNative(_client);
     }
 
     public IReadOnlyList<Message> GetMemoryCachedMessages(string chatId, int limit = 30)
@@ -1352,38 +1480,16 @@ public class WhatsAppProvider : IWhatsAppProvider
             var json = Marshal.PtrToStringUTF8(ptr);
             if (string.IsNullOrEmpty(json)) return Array.Empty<Chat>();
 
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            var dtos = JsonSerializer.Deserialize<List<NativeChatDto>>(json, options) ?? new List<NativeChatDto>();
+            var dtos = JsonSerializer.Deserialize(json, WhatsAppBridgeJsonContext.Default.ListNativeChatDto) ?? new List<NativeChatDto>();
 
             var chats = new List<Chat>(dtos.Count);
             foreach (var dto in dtos)
             {
-                // Filter out phantom empty chat stubs (must have an ID and either a message, title, or timestamp)
-                if (string.IsNullOrWhiteSpace(dto.Id) || (dto.LastMessage == null && string.IsNullOrWhiteSpace(dto.Title) && dto.LastMessageTimestamp <= 0))
+                var chat = ConvertNativeChat(dto, previous: null);
+                if (chat != null)
                 {
-                    continue;
+                    chats.Add(chat);
                 }
-                var rawId = dto.Id ?? string.Empty;
-                var localPic = TryFindExistingLocalAvatar(rawId, dto.PictureUrl);
-                var chat = new Chat
-                {
-                    Id = rawId,
-                    PlatformId = "WhatsApp",
-                    Title = dto.Title ?? string.Empty,
-                    IsGroup = dto.IsGroup,
-                    UnreadCount = dto.UnreadCount,
-                    PictureUrl = !string.IsNullOrEmpty(localPic) ? localPic : dto.PictureUrl,
-                    LastMessageTime = dto.LastMessageTimestamp > 0
-                        ? DateTimeOffset.FromUnixTimeSeconds(dto.LastMessageTimestamp)
-                        : DateTimeOffset.MinValue
-                };
-
-                if (dto.LastMessage != null)
-                {
-                    chat.LastMessage = ConvertDtoToMessage(dto.LastMessage, chat.Id);
-                }
-
-                chats.Add(chat);
             }
 
             return chats;
@@ -1397,6 +1503,45 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             WhatsAppNative.wa_free_string(ptr);
         }
+    }
+
+    /// <summary>
+    /// Turns a bridge chat into a <see cref="Chat"/>, or null for an empty stub. When the bridge has
+    /// no avatar for it, the previous version of the chat lends its avatar path.
+    /// </summary>
+    private Chat? ConvertNativeChat(NativeChatDto dto, Chat? previous)
+    {
+        // Filter out phantom empty chat stubs (must have an ID and either a message, title, or timestamp)
+        if (string.IsNullOrWhiteSpace(dto.Id) || (dto.LastMessage == null && string.IsNullOrWhiteSpace(dto.Title) && dto.LastMessageTimestamp <= 0))
+        {
+            return null;
+        }
+        var rawId = dto.Id;
+        var localPic = TryFindExistingLocalAvatar(rawId, dto.PictureUrl);
+        var picture = !string.IsNullOrEmpty(localPic) ? localPic : dto.PictureUrl;
+        if (string.IsNullOrEmpty(picture))
+        {
+            picture = previous?.PictureUrl;
+        }
+        var chat = new Chat
+        {
+            Id = rawId,
+            PlatformId = "WhatsApp",
+            Title = dto.Title ?? string.Empty,
+            IsGroup = dto.IsGroup,
+            UnreadCount = dto.UnreadCount,
+            PictureUrl = picture,
+            LastMessageTime = dto.LastMessageTimestamp > 0
+                ? DateTimeOffset.FromUnixTimeSeconds(dto.LastMessageTimestamp)
+                : DateTimeOffset.MinValue
+        };
+
+        if (dto.LastMessage != null)
+        {
+            chat.LastMessage = ConvertDtoToMessage(dto.LastMessage, chat.Id);
+        }
+
+        return chat;
     }
 
     private IReadOnlyList<Chat> GetTestingChats()
@@ -1967,8 +2112,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             var json = Marshal.PtrToStringUTF8(ptr);
             if (string.IsNullOrEmpty(json)) return Array.Empty<Message>();
 
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            var dtos = JsonSerializer.Deserialize<List<NativeMessageDto>>(json, options) ?? new List<NativeMessageDto>();
+            var dtos = JsonSerializer.Deserialize(json, WhatsAppBridgeJsonContext.Default.ListNativeMessageDto) ?? new List<NativeMessageDto>();
 
             var messages = new List<Message>(dtos.Count);
             foreach (var dto in dtos)
@@ -2223,18 +2367,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     _lastReconnectAttempt = DateTimeOffset.UtcNow;
                     _logger?.LogInformation("Watchdog auto-reconnecting to WhatsApp backend socket...");
                     var dbPath = GetSessionDbPath();
-                    await Task.Run(() =>
-                    {
-                        unsafe
-                        {
-                            WhatsAppNative.wa_authenticate_qr(
-                                _client,
-                                dbPath,
-                                &OnNativeQrReceived,
-                                &OnNativeAuthSuccess,
-                                &OnNativeError);
-                        }
-                    });
+                    await Task.Run(() => WhatsAppNative.wa_authenticate_qr(_client, dbPath));
                 }
                 catch (Exception ex)
                 {
@@ -2722,10 +2855,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     return (IReadOnlyList<Contact>)Array.Empty<Contact>();
                 }
 
-                var nativeContacts = JsonSerializer.Deserialize<List<NativeContactDto>>(json, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
+                var nativeContacts = JsonSerializer.Deserialize(json, WhatsAppBridgeJsonContext.Default.ListNativeContactDto);
 
                 if (nativeContacts == null || nativeContacts.Count == 0)
                 {
@@ -3110,15 +3240,6 @@ public class WhatsAppProvider : IWhatsAppProvider
         catch { }
     }
 
-    private static void LogCallbackFailure(string callback, Exception ex)
-    {
-        try
-        {
-            _activeInstance?._logger?.LogError(ex, "Native callback {Callback} failed", callback);
-        }
-        catch { }
-    }
-
     /// <summary>Receives bridge diagnostics, including Rust panics caught at the FFI edge.</summary>
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
     private static void OnNativeLog(int level, IntPtr messagePtr)
@@ -3372,20 +3493,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
     }
 
-    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
-    private static void OnNativePictureUpdated(IntPtr chatIdPtr, IntPtr urlPtr)
+    private static void OnNativePictureUpdatedCore(string rawChatId, string? url)
     {
-        // No exception may cross into the bridge (plan-01 §3, ARCH-FFI-08).
-        try { OnNativePictureUpdatedCore(chatIdPtr, urlPtr); }
-        catch (Exception ex) { LogCallbackFailure(nameof(OnNativePictureUpdated), ex); }
-    }
-
-    private static void OnNativePictureUpdatedCore(IntPtr chatIdPtr, IntPtr urlPtr)
-    {
-        if (chatIdPtr == IntPtr.Zero || _activeInstance == null) return;
-        string? rawChatId = Marshal.PtrToStringUTF8(chatIdPtr);
-        string? url = urlPtr != IntPtr.Zero ? Marshal.PtrToStringUTF8(urlPtr) : null;
-        if (string.IsNullOrWhiteSpace(rawChatId)) return;
+        if (_activeInstance == null) return;
 
         var instance = _activeInstance;
         var canonKey = instance.CanonicalizeCacheKey(rawChatId);
@@ -3809,15 +3919,13 @@ public class WhatsAppProvider : IWhatsAppProvider
                     reqIds.Add(key);
                 }
 
-                var reqJson = JsonSerializer.Serialize(reqIds);
+                var reqJson = JsonSerializer.Serialize(reqIds, WhatsAppBridgeJsonContext.Default.ListString);
                 var lookup = await WhatsAppCommands.GetGroupProfilePicturesAsync(_client, reqJson, ct).ConfigureAwait(false);
                 var respJson = lookup.IsSuccess ? lookup.Payload : null;
 
                 if (!string.IsNullOrWhiteSpace(respJson))
                 {
-                    var groupHits = JsonSerializer.Deserialize<List<NativePictureItemDto>>(
-                        respJson,
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    var groupHits = JsonSerializer.Deserialize(respJson, WhatsAppBridgeJsonContext.Default.ListNativePictureItemDto);
 
                     if (groupHits != null && groupHits.Count > 0)
                     {
@@ -3937,59 +4045,5 @@ public class WhatsAppProvider : IWhatsAppProvider
         _avatarBatchGate.Dispose();
         _providerLifetimeCts.Dispose();
         _ = DisconnectAsync();
-    }
-
-    private class NativePictureItemDto
-    {
-        public string? ChatId { get; set; }
-        public string? Url { get; set; }
-    }
-
-    private class NativeContactDto
-    {
-        public string? Id { get; set; }
-        public string? Name { get; set; }
-        public string? PhoneNumber { get; set; }
-        public string? PlatformId { get; set; }
-    }
-
-    private class NativeChatDto
-    {
-        public string? Id { get; set; }
-        public string? PlatformId { get; set; }
-        public string? Title { get; set; }
-        public bool IsGroup { get; set; }
-        public int UnreadCount { get; set; }
-        public long LastMessageTimestamp { get; set; }
-        public NativeMessageDto? LastMessage { get; set; }
-        public string? PictureUrl { get; set; }
-    }
-
-    private class NativeMessageDto
-    {
-        public string? Id { get; set; }
-        public string? ChatId { get; set; }
-        public string? SenderId { get; set; }
-        public string? SenderName { get; set; }
-        public bool IsOutgoing { get; set; }
-        public string? Text { get; set; }
-        public string? MediaType { get; set; }
-        public string? QuotedText { get; set; }
-        public string? QuotedSender { get; set; }
-        public string? QuotedMessageId { get; set; }
-        public string? QuotedParticipant { get; set; }
-        public List<string>? Reactions { get; set; }
-        public List<MessageReaction>? ReactionDetails { get; set; }
-        public long Timestamp { get; set; }
-        public int Status { get; set; }
-        public string? MediaUrl { get; set; }
-        public string? FileName { get; set; }
-        public long? FileSize { get; set; }
-        public string? MimeType { get; set; }
-        public string? ThumbnailBase64 { get; set; }
-        public string? Caption { get; set; }
-        public int? DurationSeconds { get; set; }
-        public bool IsEdited { get; set; }
-        public bool IsRevoked { get; set; }
     }
 }
