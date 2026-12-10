@@ -138,6 +138,8 @@ public class WhatsAppProvider : IWhatsAppProvider
         _messageRepository = messageRepository;
         _contactRepository = contactRepository;
         _activeInstance = this;
+        // Keep the chat index's pictures current, so a chat list built from it later shows them.
+        ChatPictureUpdated += (_, e) => UpdateIndexedPicture(e.ChatId, e.PictureUrl);
 
         try
         {
@@ -716,8 +718,21 @@ public class WhatsAppProvider : IWhatsAppProvider
             _ = Task.Run(async () =>
             {
                 await _chatSaveGate.WaitAsync().ConfigureAwait(false);
-                try { await _chatRepository.SaveManyAsync(toSave).ConfigureAwait(false); }
-                catch (Exception ex) { _logger?.LogWarning(ex, "Failed to save changed chats."); }
+                try
+                {
+                    try
+                    {
+                        await _chatRepository.SaveManyAsync(toSave).ConfigureAwait(false);
+                    }
+                    catch (Exception first) when (first is not OperationCanceledException)
+                    {
+                        // Another save (the message save loop, or the chat list page) inserted one
+                        // of these chats or their last messages first. The bridge only sends a chat
+                        // again when it changes, so try once more now that those rows exist.
+                        await _chatRepository.SaveManyAsync(toSave).ConfigureAwait(false);
+                    }
+                }
+                catch (Exception ex) { _logger?.LogWarning(ex, "Failed to save {Count} changed chats.", toSave.Count); }
                 finally { _chatSaveGate.Release(); }
             });
         }
@@ -795,6 +810,50 @@ public class WhatsAppProvider : IWhatsAppProvider
                 _logger?.LogWarning(ex, "Failed to fill chat pictures from the local database.");
             }
         }, _providerLifetimeCts.Token);
+    }
+
+    /// <summary>
+    /// Copies of index entries for a caller. Callers change the chats they get (titles, unread
+    /// counts, pictures, sometimes from a background thread) and the chat list page shows them,
+    /// so the index must never hand out its own objects: that's how the old whole-list read
+    /// worked, and sharing them broke avatar updates in the 2026-12-10 retest.
+    /// </summary>
+    private static List<Chat> CopyChats(IReadOnlyList<Chat> chats)
+    {
+        var copies = new List<Chat>(chats.Count);
+        foreach (var c in chats)
+        {
+            copies.Add(CopyChat(c));
+        }
+        return copies;
+    }
+
+    internal static Chat CopyChat(Chat c) => new()
+    {
+        Id = c.Id,
+        PlatformId = c.PlatformId,
+        Title = c.Title,
+        IsGroup = c.IsGroup,
+        UnreadCount = c.UnreadCount,
+        PictureUrl = c.PictureUrl,
+        LastMessageTime = c.LastMessageTime,
+        LastMessage = c.LastMessage != null ? CloneMessage(c.LastMessage) : null,
+    };
+
+    /// <summary>Replaces an index entry with a copy that has the new picture (entries are never changed in place).</summary>
+    private void UpdateIndexedPicture(string chatId, string? pictureUrl)
+    {
+        if (string.IsNullOrWhiteSpace(chatId) || string.IsNullOrWhiteSpace(pictureUrl)) return;
+        lock (_chatIndexLock)
+        {
+            if (!_chatIndexLive) return;
+            var key = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
+            if (!_chatIndex.TryGetValue(key, out var current) || string.Equals(current.PictureUrl, pictureUrl, StringComparison.Ordinal)) return;
+            var updated = CopyChat(current);
+            updated.PictureUrl = pictureUrl;
+            _chatIndex[current.Id] = updated;
+            _chatIndexSnapshot = null;
+        }
     }
 
     /// <summary>The live chat list, newest first, or null when the index isn't live.</summary>
@@ -1169,7 +1228,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             if (live != null && live.Count > 0)
             {
                 PrewarmTopMemoryCaches(live);
-                return live;
+                return CopyChats(live);
             }
 
             IReadOnlyList<Chat> remoteChats;
@@ -1378,7 +1437,8 @@ public class WhatsAppProvider : IWhatsAppProvider
     public IReadOnlyList<Chat> GetCachedChats()
     {
         if (IsTestingMode) return GetTestingChats();
-        return GetLiveChatList() ?? ReadChatsFromNative(_client);
+        var live = GetLiveChatList();
+        return live != null ? CopyChats(live) : ReadChatsFromNative(_client);
     }
 
     public IReadOnlyList<Message> GetMemoryCachedMessages(string chatId, int limit = 30)

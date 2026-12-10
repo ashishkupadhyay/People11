@@ -110,6 +110,84 @@ public sealed class BridgeEventDecodingTests
     }
 
     [TestMethod]
+    [Timeout(10000, CooperativeCancellation = true)]
+    public async Task ThePumpKeepsApplyingEventsAfterItsStatsLine()
+    {
+        // The 2026-12-10 retest: the first stats line threw and stopped the pump, so every later
+        // event was lost. Run batches through the real channel with stats due on every batch.
+        var logger = new CapturingLogger();
+        var applied = 0;
+        var allApplied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource();
+        var pump = new WhatsAppEventPump(
+            _ => { if (Interlocked.Increment(ref applied) == 50) allApplied.TrySetResult(); },
+            logger,
+            cts.Token,
+            statsInterval: TimeSpan.Zero);
+
+        for (var i = 0; i < 50; i++)
+        {
+            pump.OnBatch(Utf8("""[{"type":"authenticated"}]"""));
+            if (i % 10 == 0) await Task.Delay(20);
+        }
+
+        await allApplied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(50, applied);
+        Assert.IsTrue(logger.Lines.Any(l => l.StartsWith("Bridge events in the last minute", StringComparison.Ordinal)));
+        Assert.IsFalse(logger.Lines.Any(l => l.Contains("pump stopped", StringComparison.Ordinal)));
+        cts.Cancel();
+    }
+
+    [TestMethod]
+    public void ChatsHandedOutAreCopiesNotTheIndexEntries()
+    {
+        var entry = new People.Core.Models.Chat
+        {
+            Id = "1@s.whatsapp.net",
+            Title = "Ana",
+            UnreadCount = 2,
+            PictureUrl = @"C:\avatars\1.jpg",
+            LastMessage = new People.Core.Models.Message { Id = "M1", Status = People.Core.Models.MessageStatus.Sent },
+        };
+
+        var copy = WhatsAppProvider.CopyChat(entry);
+        copy.Title = "Changed";
+        copy.PictureUrl = null;
+        copy.LastMessage!.Status = People.Core.Models.MessageStatus.Read;
+
+        Assert.AreNotSame(entry, copy);
+        Assert.AreNotSame(entry.LastMessage, copy.LastMessage);
+        Assert.AreEqual("Ana", entry.Title);
+        Assert.AreEqual(@"C:\avatars\1.jpg", entry.PictureUrl);
+        Assert.AreEqual(People.Core.Models.MessageStatus.Sent, entry.LastMessage.Status);
+        Assert.AreEqual(2, copy.UnreadCount);
+    }
+
+    [TestMethod]
+    public void ASlowEventIsLoggedByTypeOnly()
+    {
+        var logger = new CapturingLogger();
+        var pump = new WhatsAppEventPump(_ => Thread.Sleep(1100), logger, CancellationToken.None);
+
+        pump.ProcessBatch(Utf8("""[{"type":"chatRead","chatId":"secret-chat-id"}]"""));
+
+        var line = logger.Lines.Single(l => l.Contains("took", StringComparison.Ordinal));
+        StringAssert.Contains(line, nameof(ChatReadBridgeEvent));
+        Assert.DoesNotContain("secret-chat-id", line);
+    }
+
+    private sealed class CapturingLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> Lines { get; } = new();
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            lock (Lines) Lines.Add(formatter(state, exception));
+        }
+    }
+
+    [TestMethod]
     public void DeeplyNestedInputIsRejected()
     {
         var deep = "[" + string.Concat(Enumerable.Repeat("{\"type\":\"message\",\"message\":", 100)) + "{}" + new string('}', 100) + "]";

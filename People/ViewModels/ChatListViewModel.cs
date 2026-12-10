@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using People.Core.Interfaces;
 using People.Core.Interfaces.Repositories;
 using People.Core.Models;
@@ -110,6 +111,9 @@ public partial class ChatListViewModel : ViewModelBase
     private readonly IDispatcherService _dispatcherService;
     private readonly ISettingsService _settingsService;
     private readonly IChatRepository? _chatRepository;
+    // Sync screen and chat list timings only, never chat names or content (SEC-LOG-01).
+    private readonly ILogger<ChatListViewModel>? _logger;
+    private readonly System.Diagnostics.Stopwatch _syncBarTimer = new();
     private readonly Dictionary<string, string> _contactNamesByPhoneDigits = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _contactNamesById = new(StringComparer.OrdinalIgnoreCase);
     private int _isLoadingChats;
@@ -128,12 +132,14 @@ public partial class ChatListViewModel : ViewModelBase
         IMessagingProvider provider, 
         IDispatcherService dispatcherService,
         ISettingsService settingsService,
-        IChatRepository? chatRepository = null)
+        IChatRepository? chatRepository = null,
+        ILogger<ChatListViewModel>? logger = null)
     {
         _provider = provider;
         _dispatcherService = dispatcherService;
         _settingsService = settingsService;
         _chatRepository = chatRepository;
+        _logger = logger;
 
         _settingsService.SettingChanged += OnSettingChanged;
         _provider.ConnectionStateChanged += OnConnectionStateChanged;
@@ -227,6 +233,8 @@ public partial class ChatListViewModel : ViewModelBase
                 IsSyncing = true;
                 SyncStatusText = "Downloading recent messages";
                 SyncProgress = 5;
+                _syncBarTimer.Restart();
+                _logger?.LogInformation("Chat list: sync bar shown at launch.");
             });
 
             _ = LoadChatsAsync();
@@ -487,6 +495,12 @@ public partial class ChatListViewModel : ViewModelBase
         bool nativeIdleLongEnough = _provider is not IWhatsAppProvider wp || !wp.GetNativeSyncStatus().IsSyncing;
         if ((nativeIdleLongEnough && idleSec >= 25.0 && totalSec >= 30.0) || totalSec >= 180)
         {
+            if (Volatile.Read(ref _completingInitialSync) == 0)
+            {
+                _logger?.LogInformation(
+                    "Sync screen: watchdog finishing the initial sync after {TotalSeconds:F0} s ({IdleSeconds:F0} s idle, bridge syncing: {BridgeSyncing}).",
+                    totalSec, idleSec, !nativeIdleLongEnough);
+            }
             CompleteInitialSync();
         }
     }
@@ -498,6 +512,40 @@ public partial class ChatListViewModel : ViewModelBase
 
         _ = Task.Run(async () =>
         {
+            // Each step is timed so a stuck sync screen shows in the log where it stopped.
+            var total = System.Diagnostics.Stopwatch.StartNew();
+            var step = System.Diagnostics.Stopwatch.StartNew();
+            void LogStep(string name)
+            {
+                _logger?.LogInformation("Sync screen: {Step} took {Ms} ms.", name, step.ElapsedMilliseconds);
+                step.Restart();
+            }
+            // Each step is best effort and gets a time limit. A step that outlives it keeps
+            // running in the background while the sync screen moves on, so a slow or stuck bridge
+            // call can't hold the screen (the 2026-12-10 retest waited here for over 5 minutes).
+            async Task RunStep(string name, Func<Task> work, TimeSpan limit)
+            {
+                var task = Task.Run(work);
+                try
+                {
+                    await task.WaitAsync(limit);
+                }
+                catch (TimeoutException)
+                {
+                    _logger?.LogWarning("Sync screen: {Step} is still running after {Seconds:F0} s; moving on.", name, limit.TotalSeconds);
+                    _ = task.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+                }
+                catch (OperationCanceledException)
+                {
+                    // The step stopped at its own time limit.
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "Sync screen: {Step} failed.", name);
+                }
+                LogStep(name);
+            }
+            _logger?.LogInformation("Sync screen: finishing the initial sync.");
             try
             {
                 _syncWatchdogTimer?.Change(Timeout.Infinite, Timeout.Infinite);
@@ -508,9 +556,10 @@ public partial class ChatListViewModel : ViewModelBase
                     InitialSyncText = "Downloading recent messages";
                     InitialSyncProgress = Math.Max(InitialSyncProgress, 80);
                 });
+                LogStep("UI update");
 
                 // 1. Finish contacts (Windows + WhatsApp) before populating chat titles
-                try { await RebuildContactsAsync(); } catch { }
+                await RunStep("contacts", RebuildContactsAsync, TimeSpan.FromSeconds(15));
 
                 await _dispatcherService.EnqueueAsync(() =>
                 {
@@ -519,7 +568,7 @@ public partial class ChatListViewModel : ViewModelBase
                 });
 
                 // 2. Populate and sort chats on the UI thread before leaving sync screen
-                await LoadChatsAsync(triggerAvatarRefresh: false);
+                await RunStep("chat list", () => LoadChatsAsync(triggerAvatarRefresh: false), TimeSpan.FromSeconds(15));
 
                 List<Chat> sortedSnapshot = new();
                 await _dispatcherService.EnqueueAsync(() =>
@@ -528,16 +577,16 @@ public partial class ChatListViewModel : ViewModelBase
                         InitialSyncProgress = Math.Max(InitialSyncProgress, 88);
                     sortedSnapshot = Chats.ToList();
                 });
+                LogStep("UI update");
 
                 // 3. Cache initial group and recent chat profile pictures (bounded to 25s)
                 if (_provider is IWhatsAppProvider waPicProvider && sortedSnapshot.Count > 0)
                 {
-                    try
+                    await RunStep("profile pictures", async () =>
                     {
                         using var avatarCts = new CancellationTokenSource(25000);
                         await waPicProvider.RefreshMissingProfilePicturesAsync(sortedSnapshot, avatarCts.Token);
-                    }
-                    catch { }
+                    }, TimeSpan.FromSeconds(27));
 
                     await _dispatcherService.EnqueueAsync(() =>
                     {
@@ -546,16 +595,15 @@ public partial class ChatListViewModel : ViewModelBase
                     });
 
                     // 4. Prewarm synced conversations' messages and reactions in RAM + DB before leaving download screen
-                    try
+                    await RunStep("recent messages", async () =>
                     {
                         using var prewarmCts = new CancellationTokenSource(15000);
                         await waPicProvider.PrewarmTopMemoryCachesAsync(sortedSnapshot, Math.Min(sortedSnapshot.Count, 100), prewarmCts.Token);
-                    }
-                    catch { }
+                    }, TimeSpan.FromSeconds(16));
                 }
 
                 // 5. Final awaited sort & UI refresh after avatars, names, and messages settle
-                await LoadChatsAsync(triggerAvatarRefresh: false);
+                await RunStep("chat list", () => LoadChatsAsync(triggerAvatarRefresh: false), TimeSpan.FromSeconds(15));
 
                 await _dispatcherService.EnqueueAsync(() =>
                 {
@@ -572,9 +620,11 @@ public partial class ChatListViewModel : ViewModelBase
                     SyncStatusText = string.Empty;
                     RequestDrillInToMain?.Invoke(this, EventArgs.Empty);
                 });
+                _logger?.LogInformation("Sync screen: done in {Ms} ms.", total.ElapsedMilliseconds);
             }
-            catch
+            catch (Exception ex)
             {
+                _logger?.LogWarning(ex, "Sync screen: finishing the initial sync failed after {Ms} ms.", total.ElapsedMilliseconds);
                 _dispatcherService.Enqueue(() =>
                 {
                     IsInitialSyncing = false;
@@ -617,11 +667,17 @@ public partial class ChatListViewModel : ViewModelBase
             else if (progress >= 100)
             {
                 SyncProgress = 100;
+                var reload = System.Diagnostics.Stopwatch.StartNew();
                 await LoadChatsAsync();
                 IsSyncing = false;
                 IsSyncIndeterminate = false;
                 SyncProgress = 0;
                 SyncStatusText = string.Empty;
+                _logger?.LogInformation(
+                    "Chat list: sync bar hidden {BarMs} ms after it was shown; the last reload took {ReloadMs} ms.",
+                    _syncBarTimer.IsRunning ? _syncBarTimer.ElapsedMilliseconds : -1,
+                    reload.ElapsedMilliseconds);
+                _syncBarTimer.Reset();
             }
             else if (progress < 0)
             {
@@ -633,6 +689,7 @@ public partial class ChatListViewModel : ViewModelBase
             else if (Chats.Count == 0 && _provider.ConnectionState == ConnectionState.Connected && !IsSyncing)
             {
                 IsInitialSyncing = true;
+                _logger?.LogInformation("Sync screen: shown (no chats yet, sync progress arrived).");
                 StartSyncWatchdog();
                 int scaled = Math.Clamp((int)Math.Round(5 + progress * 0.75), 5, 80);
                 SyncProgress = scaled;
@@ -952,6 +1009,7 @@ public partial class ChatListViewModel : ViewModelBase
                     IsInitialSyncing = true;
                     InitialSyncProgress = 5;
                     InitialSyncText = "Downloading recent messages";
+                    _logger?.LogInformation("Sync screen: shown after sign-in.");
                     StartSyncWatchdog();
                     RequestDrillInToSync?.Invoke(this, EventArgs.Empty);
                 }
