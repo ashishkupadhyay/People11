@@ -17,7 +17,7 @@ public static unsafe partial class WhatsAppNative
     /// The bridge ABI this build was written against. Must equal <c>WA_ABI_VERSION</c> in
     /// <c>lib.rs</c> (ARCH-FFI-13).
     /// </summary>
-    public const uint ExpectedAbiVersion = 5;
+    public const uint ExpectedAbiVersion = 6;
 
     static WhatsAppNative()
     {
@@ -84,6 +84,15 @@ public static unsafe partial class WhatsAppNative
 
     [LibraryImport(DllName)]
     public static partial int wa_is_runner_alive(WhatsAppClientHandle client);
+
+    /// <summary>
+    /// Asks the bridge to try to reconnect now instead of waiting out WhatsApp's reconnect backoff
+    /// (plan-02 stage 2c retest). <paramref name="reason"/> is a <see cref="ReconnectReason"/>.
+    /// Returns at once and does nothing while connected. 0 when the request was taken, otherwise
+    /// a <c>BridgeStatus</c> code.
+    /// </summary>
+    [LibraryImport(DllName)]
+    public static partial int wa_reconnect_now(WhatsAppClientHandle client, int reason);
 
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int wa_is_authenticated(string dbPath);
@@ -277,4 +286,14 @@ public static unsafe partial class WhatsAppNative
 
     [LibraryImport(DllName)]
     public static partial IntPtr wa_get_sync_status(WhatsAppClientHandle client);
+}
+
+/// <summary>Why the app asks for a reconnect (<see cref="WhatsAppNative.wa_reconnect_now"/>); values match <c>reconnect.rs</c>.</summary>
+public enum ReconnectReason
+{
+    /// <summary>Windows reported a network change.</summary>
+    NetworkChanged = 1,
+
+    /// <summary>A message is waiting to be sent.</summary>
+    MessageWaiting = 2,
 }

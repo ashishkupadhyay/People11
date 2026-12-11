@@ -255,21 +255,40 @@ public class MessageRepository : IMessageRepository
 
     public async Task SaveAsync(Message message)
     {
-        using var context = await _contextFactory.CreateDbContextAsync();
-        await EnsureValidChatIdsAsync(context, new[] { message });
-        var existing = await context.Messages.FindAsync(message.Id);
-
-        if (existing == null)
+        // Two passes at most: another writer can insert the same ID between the lookup and the
+        // insert (a sent message is saved by the provider while the conversation saves its chat,
+        // whose LastMessage is that message). The second pass finds that row and updates it.
+        for (var pass = 0; ; pass++)
         {
-            context.Messages.Add(message);
-        }
-        else
-        {
-            ApplyMessageUpdates(existing, message);
-        }
+            using var context = await _contextFactory.CreateDbContextAsync();
+            await EnsureValidChatIdsAsync(context, new[] { message });
+            var existing = await context.Messages.FindAsync(message.Id);
 
-        await context.SaveChangesAsync();
+            if (existing == null)
+            {
+                context.Messages.Add(message);
+            }
+            else
+            {
+                ApplyMessageUpdates(existing, message);
+            }
+
+            try
+            {
+                await context.SaveChangesAsync();
+                return;
+            }
+            catch (DbUpdateException ex) when (pass == 0 && existing == null && IsDuplicateKey(ex))
+            {
+                // Inserted meanwhile by another writer: go round once more as an update.
+            }
+        }
     }
+
+    /// <summary>SQLite's primary key or unique constraint failure (SQLITE_CONSTRAINT_PRIMARYKEY / _UNIQUE).</summary>
+    private static bool IsDuplicateKey(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 } sqlite
+        && sqlite.SqliteExtendedErrorCode is 1555 or 2067;
 
     public async Task SaveManyAsync(IEnumerable<Message> messages)
     {
