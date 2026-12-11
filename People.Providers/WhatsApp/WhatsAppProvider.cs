@@ -722,9 +722,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
 
         _latestSyncedChats = null;
-        if (changed.Count > 0 && _chatRepository != null)
+        var toSave = changed.FindAll(c => !PreviewWasDeletedHere(c));
+        if (toSave.Count > 0 && _chatRepository != null)
         {
-            var toSave = changed;
             _ = Task.Run(async () =>
             {
                 await _chatSaveGate.WaitAsync().ConfigureAwait(false);
@@ -924,13 +924,14 @@ public class WhatsAppProvider : IWhatsAppProvider
                 _latestSyncedChats = chats;
                 _latestSyncedAtUtc = DateTimeOffset.UtcNow;
 
+                var toSave = chats.Where(c => !PreviewWasDeletedHere(c)).ToList();
                 if (persistToDb)
                 {
-                    try { await _chatRepository.SaveManyAsync(chats).ConfigureAwait(false); } catch { }
+                    try { await _chatRepository.SaveManyAsync(toSave).ConfigureAwait(false); } catch { }
                 }
                 else
                 {
-                    var snapshot = chats;
+                    var snapshot = toSave;
                     _ = Task.Run(async () =>
                     {
                         try { await _chatRepository.SaveManyAsync(snapshot).ConfigureAwait(false); } catch { }
@@ -1654,7 +1655,11 @@ public class WhatsAppProvider : IWhatsAppProvider
         // 1. Fetch from native bridge first if ready
         if (HasClient)
         {
-            var bridgeMsgs = await FetchMessagesFromNativeAsync(chatId, 0, limit, ct);
+            // A copy the bridge still had when the user deleted the message must not be shown or
+            // stored again.
+            var bridgeMsgs = (await FetchMessagesFromNativeAsync(chatId, 0, limit, ct))
+                .Where(m => !(m.IsOutgoing && !m.IsRevoked && WasDeletedWhileSending(m.Id)))
+                .ToList();
             if (bridgeMsgs.Count > 0)
             {
                 resultList.AddRange(bridgeMsgs);
@@ -2657,6 +2662,15 @@ public class WhatsAppProvider : IWhatsAppProvider
     private bool WasDeletedWhileSending(string messageId) => _outboxDropped.ContainsKey(messageId);
 
     /// <summary>
+    /// True when the chat's preview is one of the user's messages they deleted for themselves in this
+    /// session. Such a chat isn't saved: <c>ChatRepository.SaveManyAsync</c> stores a missing last
+    /// message as a new row, which would bring the message back, and send it after a restart if it
+    /// was still sending (2c retest 2, 2026-12-11). The bridge sends the corrected preview right after.
+    /// </summary>
+    private bool PreviewWasDeletedHere(Chat chat) =>
+        chat.LastMessage is { IsOutgoing: true, IsRevoked: false } last && WasDeletedWhileSending(last.Id);
+
+    /// <summary>
     /// Marks the user's message Failed in the store, the chat's cache and the open chat, where it
     /// shows "Not sent" with Retry (UX-CHAT-29, REL-SEND-02). Every layer merges the status, so a
     /// message WhatsApp confirmed in the meantime stays confirmed.
@@ -3446,27 +3460,25 @@ public class WhatsAppProvider : IWhatsAppProvider
             return true;
         }
 
+        if (!forEveryone)
+        {
+            return await DeleteForMeAsync(cleanId, messageId);
+        }
+
         if (!HasClient || !IsClientReady)
         {
             if (_messageRepository != null)
             {
                 try
                 {
-                    if (forEveryone)
+                    var existing = await _messageRepository.GetByIdAsync(messageId);
+                    if (existing != null)
                     {
-                        var existing = await _messageRepository.GetByIdAsync(messageId);
-                        if (existing != null)
-                        {
-                            existing.IsRevoked = true;
-                            existing.Content.IsRevoked = true;
-                            existing.Content.Type = MessageContentType.Text;
-                            existing.Content.Text = existing.IsOutgoing ? "You deleted this message" : "This message was deleted";
-                            await _messageRepository.SaveAsync(existing);
-                        }
-                    }
-                    else
-                    {
-                        await _messageRepository.DeleteAsync(messageId);
+                        existing.IsRevoked = true;
+                        existing.Content.IsRevoked = true;
+                        existing.Content.Type = MessageContentType.Text;
+                        existing.Content.Text = existing.IsOutgoing ? "You deleted this message" : "This message was deleted";
+                        await _messageRepository.SaveAsync(existing);
                     }
                 }
                 catch { }
@@ -3478,66 +3490,40 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             // Not cancellable once started: the local copy is updated whatever the server says.
             ct.ThrowIfCancellationRequested();
-            if (forEveryone)
+            var revoke = await WhatsAppCommands.RevokeMessageAsync(_client, cleanId, messageId);
+            if (!revoke.IsSuccess)
             {
-                var revoke = await WhatsAppCommands.RevokeMessageAsync(_client, cleanId, messageId);
-                if (!revoke.IsSuccess)
-                {
-                    _logger?.LogInformation("Revoke for {MessageId} returned {Status}", messageId, revoke.Status);
-                }
-                if (_messageRepository != null)
-                {
-                    try
-                    {
-                        var existing = await _messageRepository.GetByIdAsync(messageId);
-                        if (existing != null)
-                        {
-                            existing.IsRevoked = true;
-                            existing.Content.IsRevoked = true;
-                            existing.Content.Type = MessageContentType.Text;
-                            existing.Content.Text = existing.IsOutgoing ? "You deleted this message" : "This message was deleted";
-                            existing.Content.Caption = null;
-                            existing.Content.LocalFilePath = null;
-                            existing.Content.ThumbnailUrl = null;
-                            existing.Content.FileName = null;
-                            existing.Content.FileSize = null;
-                            existing.Content.MediaUrl = null;
-                            existing.QuotedText = null;
-                            existing.QuotedSender = null;
-                            existing.QuotedMessageId = null;
-                            existing.QuotedParticipant = null;
-                            existing.Reactions = new List<MessageReaction>();
-                            existing.IsEdited = false;
-                            await _messageRepository.SaveAsync(existing);
-                        }
-                    }
-                    catch { }
-                }
-                return revoke.IsSuccess;
+                _logger?.LogInformation("Revoke for {MessageId} returned {Status}", messageId, revoke.Status);
             }
-            else
+            if (_messageRepository != null)
             {
-                bool fromMe = true;
-                if (_messageRepository != null)
+                try
                 {
-                    try
+                    var existing = await _messageRepository.GetByIdAsync(messageId);
+                    if (existing != null)
                     {
-                        var existing = await _messageRepository.GetByIdAsync(messageId);
-                        if (existing != null)
-                        {
-                            fromMe = existing.IsOutgoing;
-                        }
+                        existing.IsRevoked = true;
+                        existing.Content.IsRevoked = true;
+                        existing.Content.Type = MessageContentType.Text;
+                        existing.Content.Text = existing.IsOutgoing ? "You deleted this message" : "This message was deleted";
+                        existing.Content.Caption = null;
+                        existing.Content.LocalFilePath = null;
+                        existing.Content.ThumbnailUrl = null;
+                        existing.Content.FileName = null;
+                        existing.Content.FileSize = null;
+                        existing.Content.MediaUrl = null;
+                        existing.QuotedText = null;
+                        existing.QuotedSender = null;
+                        existing.QuotedMessageId = null;
+                        existing.QuotedParticipant = null;
+                        existing.Reactions = new List<MessageReaction>();
+                        existing.IsEdited = false;
+                        await _messageRepository.SaveAsync(existing);
                     }
-                    catch { }
-
-                    // The local copy goes first: the sync below can wait for the network, and an
-                    // app closed meanwhile must not find the message again on its next start, where
-                    // the outbox would send one that was still sending (2c retest, 2026-12-11).
-                    try { await _messageRepository.DeleteAsync(messageId); } catch { }
                 }
-                var delete = await WhatsAppCommands.DeleteMessageForMeAsync(_client, cleanId, messageId, fromMe, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                return delete.IsSuccess;
+                catch { }
             }
+            return revoke.IsSuccess;
         }
         catch (Exception ex)
         {
@@ -3546,6 +3532,53 @@ public class WhatsAppProvider : IWhatsAppProvider
             {
                 try { await _messageRepository.DeleteAsync(messageId); } catch { }
             }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Delete for me. Online or not, the stored copy goes first, then the bridge's copy and the chat
+    /// preview that shows it, and only then the sync to the user's other devices, which can wait for
+    /// the network. An app closed meanwhile must not find the message again on its next start, where
+    /// the outbox would send one that was still sending (2c retests 1 and 2, 2026-12-11).
+    /// </summary>
+    private async Task<bool> DeleteForMeAsync(string cleanChatId, string messageId)
+    {
+        bool fromMe = true;
+        if (_messageRepository != null)
+        {
+            try
+            {
+                var existing = await _messageRepository.GetByIdAsync(messageId);
+                if (existing != null)
+                {
+                    fromMe = existing.IsOutgoing;
+                }
+            }
+            catch { }
+            try { await _messageRepository.DeleteAsync(messageId); } catch { }
+        }
+
+        if (!HasClient)
+        {
+            return true;
+        }
+
+        try
+        {
+            // Also while offline: the bridge drops its copy and fixes the chat preview before it
+            // tries the sync, and that preview would otherwise store the message again here. Offline
+            // the sync fails after at most 10 s, and the bridge still reports the delete as done.
+            var delete = await WhatsAppCommands.DeleteMessageForMeAsync(_client, cleanChatId, messageId, fromMe, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            if (!delete.IsSuccess)
+            {
+                _logger?.LogInformation("Delete for me of {MessageId} returned {Status}", messageId, delete.Status);
+            }
+            return delete.IsSuccess;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Delete for me failed for {MessageId}", messageId);
             return false;
         }
     }
