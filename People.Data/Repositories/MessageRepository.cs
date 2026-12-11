@@ -234,6 +234,25 @@ public class MessageRepository : IMessageRepository
         return pending.OrderBy(m => m.Timestamp).ToList();
     }
 
+    public async Task<IReadOnlyList<Message>> GetUnconfirmedOutgoingMessagesAsync(string platformId, string chatId)
+    {
+        using var context = await _contextFactory.CreateDbContextAsync();
+        var candidates = GetCandidateChatIds(chatId);
+        // The (PlatformId, IsOutgoing, Status) index finds the few unconfirmed messages; the chat
+        // filter then runs over those. Sorted after loading, as above.
+        var unconfirmed = await context.Messages
+            .Where(m => m.PlatformId == platformId && m.IsOutgoing &&
+                        (m.Status == MessageStatus.Sending || m.Status == MessageStatus.Failed) &&
+                        candidates.Contains(m.ChatId!))
+            .AsNoTracking()
+            .ToListAsync();
+        foreach (var m in unconfirmed)
+        {
+            HealLegacyMessage(m);
+        }
+        return unconfirmed.OrderBy(m => m.Timestamp).ToList();
+    }
+
     public async Task SaveAsync(Message message)
     {
         using var context = await _contextFactory.CreateDbContextAsync();
@@ -296,8 +315,28 @@ public class MessageRepository : IMessageRepository
         await context.SaveChangesAsync();
     }
 
+    public async Task<bool> MarkForRetryAsync(string id)
+    {
+        using var context = await _contextFactory.CreateDbContextAsync();
+        var existing = await context.Messages.FindAsync(id);
+        if (existing == null || !existing.IsOutgoing || !People.Core.Helpers.MessageStatusRules.CanRetry(existing.Status))
+        {
+            return false;
+        }
+
+        // The one way back to Sending: SaveAsync's merge never moves a message there.
+        existing.Status = MessageStatus.Sending;
+        await context.SaveChangesAsync();
+        return true;
+    }
+
     private static void ApplyMessageUpdates(Message existing, Message incoming)
     {
+        // A sent message keeps its PC time until a copy WhatsApp confirmed brings WhatsApp's time
+        // (REL-TIME-01), so read the copy's status before the merge below changes it.
+        bool takeTimestamp = People.Core.Helpers.MessageStatusRules.ShouldTakeTimestamp(
+            existing.IsOutgoing || incoming.IsOutgoing, incoming.Status);
+
         // Status never moves backwards, and a read message never turns Failed (plan-01 §6, D7).
         var mergedStatus = People.Core.Helpers.MessageStatusRules.Merge(existing.Status, incoming.Status);
         incoming.Status = mergedStatus;
@@ -325,7 +364,7 @@ public class MessageRepository : IMessageRepository
                 }
             }
         }
-        if (incoming.Timestamp != default && existing.Timestamp != incoming.Timestamp) existing.Timestamp = incoming.Timestamp;
+        if (takeTimestamp && incoming.Timestamp != default && existing.Timestamp != incoming.Timestamp) existing.Timestamp = incoming.Timestamp;
         if (!string.IsNullOrEmpty(incoming.QuotedText)) existing.QuotedText = incoming.QuotedText;
         if (!string.IsNullOrEmpty(incoming.QuotedSender) &&
             People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.QuotedSender, incoming.QuotedSender))

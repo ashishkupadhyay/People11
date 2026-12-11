@@ -595,22 +595,33 @@
                                                                    Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingSubtextColorConverter}}"
                                                                    Visibility="{x:Bind IsEdited, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                                    VerticalAlignment="Center" />
-                                                        <TextBlock Text="{x:Bind FormattedTime, Mode=OneTime}" 
+                                                        <!-- OneWay: a sent message's time changes once, to WhatsApp's, when the server acks it (REL-TIME-01). -->
+                                                        <TextBlock Text="{x:Bind FormattedTime, Mode=OneWay}"
                                                                    FontSize="10" 
                                                                    Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingSubtextColorConverter}}" />
 
                                                         <!-- Not sent (UX-CHAT-29, UX-CHAT-16): a critical InfoBadge plus text, never colour alone.
-                                                             The badge carries its own background, so it keeps its contrast on the accent bubble. -->
-                                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
-                                                                    Visibility="{x:Bind IsNotSent, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                            <InfoBadge Style="{ThemeResource CriticalIconInfoBadgeStyle}"
-                                                                       VerticalAlignment="Center"
-                                                                       AutomationProperties.AccessibilityView="Raw" />
-                                                            <TextBlock x:Uid="MessageNotSentText"
-                                                                       Style="{StaticResource CaptionTextBlockStyle}"
-                                                                       VerticalAlignment="Center"
-                                                                       Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingSubtextColorConverter}}" />
-                                                        </StackPanel>
+                                                             The badge carries its own background, so it keeps its contrast on the accent bubble.
+                                                             Selecting it sends the message again; Retry is also in the bubble's menu. -->
+                                                        <Button x:Uid="MessageRetryButton"
+                                                                Style="{ThemeResource SubtleButtonStyle}"
+                                                                Visibility="{x:Bind IsNotSent, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                                Click="MessageRetry_Click"
+                                                                Tapped="DocumentButton_Tapped"
+                                                                Padding="4,0"
+                                                                MinWidth="0"
+                                                                MinHeight="0"
+                                                                VerticalAlignment="Center">
+                                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                                <InfoBadge Style="{ThemeResource CriticalIconInfoBadgeStyle}"
+                                                                           VerticalAlignment="Center"
+                                                                           AutomationProperties.AccessibilityView="Raw" />
+                                                                <TextBlock x:Uid="MessageNotSentText"
+                                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                                           VerticalAlignment="Center"
+                                                                           Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingSubtextColorConverter}}" />
+                                                            </StackPanel>
+                                                        </Button>
 
                                                         <!-- Status Icon Container for Outgoing Messages -->
                                                         <Grid Visibility="{x:Bind ShowStatusIcon, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"

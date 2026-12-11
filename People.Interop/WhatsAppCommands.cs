@@ -10,24 +10,32 @@ namespace People.Interop;
 /// </remarks>
 public static class WhatsAppCommands
 {
-    /// <summary>Sends a text message. On success the payload is the server-assigned message ID.</summary>
+    /// <summary>
+    /// Sends a text message under <paramref name="messageId"/>, the ID the app committed it with
+    /// (<see langword="null"/> makes a new one). On success the payload is the message ID, and the
+    /// message was written to WhatsApp, not yet accepted: the server's ack arrives later as a
+    /// message event, Sent with WhatsApp's time or Failed (plan-02 stage 2c, REL-SEND-02).
+    /// Sending an ID again is safe: one still waiting for its ack is not written twice, and one
+    /// already confirmed gets its message event again.
+    /// </summary>
     public static Task<BridgeResult> SendMessageAsync(
         WhatsAppClientHandle client, string chatId, string text,
-        string? quotedId, string? quotedText, string? quotedSender,
+        string? quotedId, string? quotedText, string? quotedSender, string? messageId,
         CancellationToken ct = default)
         => BridgeRequests.StartAsync(
-            id => WhatsAppNative.wa_send_message(client, id, chatId, text, quotedId, quotedText, quotedSender), ct);
+            id => WhatsAppNative.wa_send_message(client, id, chatId, text, quotedId, quotedText, quotedSender, messageId), ct);
 
     /// <summary>
     /// Uploads and sends a file: <paramref name="mediaType"/> 0 image, 1 video, 2 audio, anything
-    /// else a document. On success the payload is the server-assigned message ID.
+    /// else a document. The ID and the result work as for <see cref="SendMessageAsync"/>; sending
+    /// an ID again after a dropped connection writes the same message without uploading it again.
     /// </summary>
     public static Task<BridgeResult> SendMediaAsync(
         WhatsAppClientHandle client, string chatId, string filePath, int mediaType,
-        string? caption, string? fileName,
+        string? caption, string? fileName, string? messageId,
         CancellationToken ct = default)
         => BridgeRequests.StartAsync(
-            id => WhatsAppNative.wa_send_media(client, id, chatId, filePath, mediaType, caption, fileName), ct);
+            id => WhatsAppNative.wa_send_media(client, id, chatId, filePath, mediaType, caption, fileName, messageId), ct);
 
     /// <summary>
     /// Reads WhatsApp's size limits per media type (UX-CHAT-33). The payload is JSON

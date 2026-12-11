@@ -161,6 +161,10 @@
 
   <!-- Message status (UX-CHAT-29) -->
   <data name="MessageNotSentText.Text" xml:space="preserve"><value>Not sent</value></data>
+  <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Not sent</value></data>
+  <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve"><value>Select to send it again</value></data>
+  <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send again</value></data>
+  <data name="MessageRetryMenuItem" xml:space="preserve"><value>Retry</value></data>
 
   <!-- Attachment size limits (UX-CHAT-33). {0} is WhatsApp's limit, {1} the file's size, such as "64 MB". -->
   <data name="AttachmentVideoTooLargeTitle" xml:space="preserve"><value>This video is too large to send as a video</value></data>

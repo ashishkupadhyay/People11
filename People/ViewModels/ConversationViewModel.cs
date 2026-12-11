@@ -537,8 +537,11 @@ public partial class ConversationViewModel : ViewModelBase
                         // Merge incoming with existing without resetting whole collection
                         foreach (var msg in msgs)
                         {
-                            var existing = Messages.FirstOrDefault(m => m.Id == msg.Id ||
-                                (m.IsOutgoing && m.Status == MessageStatus.Sending && m.Content?.Text == msg.Content?.Text));
+                            // Content matching only for a bubble still under an older "pending_" ID.
+                            var existing = Messages.FirstOrDefault(m => m.Id == msg.Id) ??
+                                Messages.FirstOrDefault(m => m.IsOutgoing && msg.IsOutgoing &&
+                                    m.Id.StartsWith("pending_", StringComparison.Ordinal) &&
+                                    m.Content?.Text == msg.Content?.Text);
                             if (existing != null)
                             {
                                 MergeIncomingMessageMetadata(existing, msg);
@@ -707,7 +710,9 @@ public partial class ConversationViewModel : ViewModelBase
             QuotedText = quotedText,
             QuotedSender = quotedSender
         };
-        var pendingId = "pending_" + Guid.NewGuid().ToString("N");
+        // REL-SEND-01: the bubble carries the message's WhatsApp ID from the start, so the ack,
+        // receipts and Retry all find it by ID.
+        var pendingId = _provider.CreateMessageId();
         var pendingMsg = new Message
         {
             Id = pendingId,
@@ -771,20 +776,78 @@ public partial class ConversationViewModel : ViewModelBase
             var existing = Messages.FirstOrDefault(m => m.Id == pendingId);
             if (existing != null)
             {
-                if (sentMsg.Id != pendingId)
-                {
-                    existing.Id = sentMsg.Id;
-                }
-                existing.Status = sentMsg.Status;
-                existing.Timestamp = sentMsg.Timestamp;
+                ApplySendResult(existing, sentMsg);
             }
-            else if (!Messages.Any(m => m.Id == sentMsg.Id))
+            else if (!Messages.Any(m => m.Id == sentMsg.Id) && !_deletedMessageIds.Contains(sentMsg.Id))
             {
                 Messages.Add(sentMsg);
             }
             RecalculateDateSeparators();
             UpdateChatDateString();
         });
+    }
+
+    // Messages the user deleted for themselves in this session. An event already on its way for
+    // one of them (the ack of a message deleted while sending) must not put its bubble back.
+    private readonly HashSet<string> _deletedMessageIds = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Applies what the provider returned for a message the user just sent. The bubble keeps the
+    /// PC's time and "sending" until WhatsApp's ack arrives as a MessageReceived event (plan-02
+    /// stage 2c); status only moves forward, so an ack that got here first isn't undone.
+    /// </summary>
+    private static void ApplySendResult(Message bubble, Message result)
+    {
+        if (!string.Equals(bubble.Id, result.Id, StringComparison.Ordinal))
+        {
+            bubble.Id = result.Id;
+        }
+        bubble.Status = MessageStatusRules.Merge(bubble.Status, result.Status);
+        if (MessageStatusRules.ShouldTakeTimestamp(isOutgoing: true, result.Status) && result.Timestamp != default)
+        {
+            bubble.Timestamp = result.Timestamp;
+        }
+    }
+
+    /// <summary>
+    /// Applies a newer copy's status and, for a sent message WhatsApp confirmed, its time
+    /// (REL-TIME-01). Status never moves backwards (MessageStatusRules).
+    /// </summary>
+    private static void MergeStatusAndTime(Message existing, Message incoming)
+    {
+        if (existing.IsOutgoing &&
+            MessageStatusRules.ShouldTakeTimestamp(isOutgoing: true, incoming.Status) &&
+            incoming.Timestamp != default && incoming.Timestamp != existing.Timestamp)
+        {
+            existing.Timestamp = incoming.Timestamp;
+        }
+        existing.Status = MessageStatusRules.Merge(existing.Status, incoming.Status);
+    }
+
+    /// <summary>Sends a message that wasn't sent again, under its own ID (UX-CHAT-29).</summary>
+    [RelayCommand]
+    private async Task RetryMessageAsync(Message? message)
+    {
+        if (message == null || !message.IsOutgoing || !MessageStatusRules.CanRetry(message.Status) || CurrentChat == null) return;
+
+        // The user's Retry is the one thing that moves a message back to "sending". Set it before
+        // the send starts so a quick ack isn't overwritten afterwards.
+        message.Status = MessageStatus.Sending;
+        bool queued;
+        try
+        {
+            queued = await _provider.RetryMessageAsync(CurrentChat.Id, message.Id);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Retry failed for message {message.Id}: {ex.Message}");
+            queued = false;
+        }
+
+        if (!queued && message.Status == MessageStatus.Sending)
+        {
+            message.Status = MessageStatus.Failed;
+        }
     }
 
     private void OnChatUpdated(object? sender, ChatUpdatedEventArgs e)
@@ -898,20 +961,21 @@ public partial class ConversationViewModel : ViewModelBase
                         continue;
                     }
 
-                    // Check if there is an outgoing pending message matching this sent message
+                    // A bubble from an older version still under its "pending_" ID takes the sent
+                    // message's ID. Bubbles with WhatsApp IDs match by ID only (plan-02 stage 2c).
                     if (msg.IsOutgoing)
                     {
                         var pendingMatch = Messages.FirstOrDefault(m => m.IsOutgoing &&
-                            (m.Status == MessageStatus.Sending || m.Id.StartsWith("pending_")) &&
+                            m.Id.StartsWith("pending_", StringComparison.Ordinal) &&
                             m.Content?.Text == msg.Content?.Text);
                         if (pendingMatch != null)
                         {
                             pendingMatch.Id = msg.Id;
-                            pendingMatch.Status = msg.Status;
-                            pendingMatch.Timestamp = msg.Timestamp;
+                            MergeStatusAndTime(pendingMatch, msg);
                             continue;
                         }
                     }
+                    if (_deletedMessageIds.Contains(msg.Id)) continue;
 
                     int index = 0;
                     while (index < Messages.Count && Messages[index].Timestamp < msg.Timestamp)
@@ -1012,18 +1076,22 @@ public partial class ConversationViewModel : ViewModelBase
         {
             _dispatcherService.Enqueue(() =>
             {
-                var existing = Messages.FirstOrDefault(m => m.Id == e.Message.Id ||
-                    (m.IsOutgoing && e.Message.IsOutgoing &&
-                     (m.Status == MessageStatus.Sending || m.Id.StartsWith("pending_")) &&
-                     Math.Abs((e.Message.Timestamp - m.Timestamp).TotalSeconds) <= 120 &&
-                     (m.Content?.Text == e.Message.Content?.Text || (m.Content?.Type != MessageContentType.Text && m.Content?.Type == e.Message.Content?.Type))));
+                // By ID first. Only a bubble from an older version, still under its "pending_" ID,
+                // is matched by content; bubbles with WhatsApp IDs never are, so two identical
+                // messages sent close together keep their own statuses (plan-02 stage 2c).
+                var existing = Messages.FirstOrDefault(m => m.Id == e.Message.Id)
+                    ?? Messages.FirstOrDefault(m => m.IsOutgoing && e.Message.IsOutgoing &&
+                        m.Id.StartsWith("pending_", StringComparison.Ordinal) &&
+                        Math.Abs((e.Message.Timestamp - m.Timestamp).TotalSeconds) <= 120 &&
+                        (m.Content?.Text == e.Message.Content?.Text || (m.Content?.Type != MessageContentType.Text && m.Content?.Type == e.Message.Content?.Type)));
+                if (existing == null && _deletedMessageIds.Contains(e.Message.Id))
+                {
+                    return;
+                }
                 if (existing != null)
                 {
                     existing.Id = e.Message.Id;
-                    if (e.Message.Status > existing.Status)
-                    {
-                        existing.Status = e.Message.Status;
-                    }
+                    MergeStatusAndTime(existing, e.Message);
                     if (e.Message.IsRevoked)
                     {
                         existing.IsRevoked = true;
@@ -1131,10 +1199,7 @@ public partial class ConversationViewModel : ViewModelBase
         {
             existing.Id = incoming.Id;
         }
-        if (incoming.Status > existing.Status)
-        {
-            existing.Status = incoming.Status;
-        }
+        MergeStatusAndTime(existing, incoming);
         if (!incoming.IsOutgoing &&
             People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, incoming.SenderName))
         {
@@ -2553,7 +2618,9 @@ public partial class ConversationViewModel : ViewModelBase
     private async Task SendCustomMessageAsync(MessageContent content)
     {
         if (CurrentChat == null) return;
-        var pendingId = "pending_" + Guid.NewGuid().ToString("N");
+        var chat = CurrentChat;
+        // REL-SEND-01: the WhatsApp ID first; the provider commits the message under it.
+        var pendingId = _provider.CreateMessageId();
         var pendingMsg = new Message
         {
             Id = pendingId,
@@ -2587,47 +2654,26 @@ public partial class ConversationViewModel : ViewModelBase
 
         try
         {
-            var repo = App.Current.Services.GetService<IMessageRepository>();
-            if (repo != null) await repo.SaveAsync(pendingMsg);
+            // The provider commits the message itself before sending it (REL-SEND-01).
             var chatRepo = App.Current.Services.GetService<IChatRepository>();
-            if (chatRepo != null) await chatRepo.SaveAsync(CurrentChat);
+            if (chatRepo != null) await chatRepo.SaveAsync(chat);
         }
         catch { }
 
         try
         {
-            var sentMsg = await _provider.SendMessageAsync(CurrentChat.Id, content, pendingMsg.Id);
+            var sentMsg = await _provider.SendMessageAsync(chat.Id, content, pendingMsg.Id);
             _dispatcherService.Enqueue(() =>
             {
                 var existing = Messages.FirstOrDefault(m => m.Id == pendingId);
                 if (existing != null)
                 {
-                    existing.Id = sentMsg.Id;
-                    existing.Status = sentMsg.Status;
-                    existing.Timestamp = sentMsg.Timestamp;
+                    ApplySendResult(existing, sentMsg);
                 }
-                CurrentChat.RefreshLastMessagePreview();
+                chat.RefreshLastMessagePreview();
                 RecalculateDateSeparators();
                 UpdateChatDateString();
             });
-            if (sentMsg.Id != pendingId)
-            {
-                _ = Task.Run(async () =>
-                {
-                    try
-                    {
-                        var repo = App.Current.Services.GetService<IMessageRepository>();
-                        if (repo != null)
-                        {
-                            await repo.DeleteAsync(pendingId);
-                            await repo.SaveAsync(sentMsg);
-                        }
-                        var chatRepo = App.Current.Services.GetService<IChatRepository>();
-                        if (chatRepo != null) await chatRepo.SaveAsync(CurrentChat);
-                    }
-                    catch { }
-                });
-            }
         }
         catch (Exception ex)
         {
@@ -2635,7 +2681,7 @@ public partial class ConversationViewModel : ViewModelBase
             _dispatcherService.Enqueue(() =>
             {
                 var existing = Messages.FirstOrDefault(m => m.Id == pendingId);
-                if (existing != null)
+                if (existing != null && MessageStatusRules.CanTransition(existing.Status, MessageStatus.Failed))
                 {
                     existing.Status = MessageStatus.Failed;
                 }
@@ -2712,6 +2758,11 @@ public partial class ConversationViewModel : ViewModelBase
         {
             // "Delete for me": remove from local view and local SQLite storage
             Messages.Remove(msg);
+            if (!string.IsNullOrEmpty(msg.Id))
+            {
+                if (_deletedMessageIds.Count >= 500) _deletedMessageIds.Clear();
+                _deletedMessageIds.Add(msg.Id);
+            }
             RecalculateDateSeparators();
             UpdateChatDateString();
 
@@ -2777,7 +2828,7 @@ public partial class ConversationViewModel : ViewModelBase
             DurationSeconds = sourceMsg.Content?.DurationSeconds
         };
 
-        var pendingId = "pending_" + Guid.NewGuid().ToString("N");
+        var pendingId = _provider.CreateMessageId();
         var fwdMsg = new Message
         {
             Id = pendingId,

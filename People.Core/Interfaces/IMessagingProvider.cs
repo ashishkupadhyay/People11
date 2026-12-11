@@ -19,7 +19,27 @@ public interface IMessagingProvider : IDisposable
     Task<IReadOnlyList<Message>> GetMessagesAsync(string chatId, int offset = 0, int limit = 50, CancellationToken ct = default);
     Task<IReadOnlyList<Message>> GetOlderMessagesAsync(string chatId, int count = 25, DateTimeOffset? beforeTimestamp = null, string? anchorMessageId = null, bool anchorFromMe = false, CancellationToken ct = default);
     
+    /// <summary>
+    /// A new ID in the network's own format for a message about to be sent. The caller shows the
+    /// message under this ID and passes it to <see cref="SendMessageAsync"/>, which commits it
+    /// before sending and keeps it on every retry, so the message never changes ID (REL-SEND-01).
+    /// </summary>
+    string CreateMessageId();
+
+    /// <summary>
+    /// Commits <paramref name="content"/> as a message under <paramref name="clientMessageId"/>
+    /// (a new ID when <see langword="null"/>) and sends it. The returned message is
+    /// <see cref="MessageStatus.Sending"/> until the network confirms it; the confirmation, with the
+    /// network's time, arrives later through <see cref="MessageReceived"/> (REL-SEND-02,
+    /// REL-TIME-01). It is <see cref="MessageStatus.Failed"/> when it can't be sent at all.
+    /// </summary>
     Task<Message> SendMessageAsync(string chatId, MessageContent content, string? clientMessageId = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// Sends a failed message of the user's again, under the same ID (UX-CHAT-29). Returns
+    /// <see langword="false"/> when the message isn't a failed outgoing message.
+    /// </summary>
+    Task<bool> RetryMessageAsync(string chatId, string messageId, CancellationToken ct = default);
     Task MarkAsReadAsync(string chatId, string messageId, CancellationToken ct = default);
     Task<string?> DownloadMediaAsync(string chatId, string messageId, string? fileName = null, CancellationToken ct = default);
     Task<bool> SendReactionAsync(string chatId, string messageId, string emoji, CancellationToken ct = default);

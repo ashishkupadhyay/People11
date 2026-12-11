@@ -20,8 +20,23 @@ public interface IMessageRepository
     Task<IReadOnlyList<Message>> GetOlderMessagesBeforeAsync(string chatId, DateTimeOffset beforeTimestamp, int limit = 25, string? excludeMessageId = null);
     Task<IReadOnlyList<Message>> GetPendingOutgoingMessagesAsync(string platformId);
     Task HealPersistedLegacyMessagesAsync();
+    /// <summary>
+    /// The user's messages in a chat that WhatsApp hasn't confirmed: still sending, or failed.
+    /// The chat view merges them into what the bridge returns, so a message sent offline, which
+    /// only the store has, still shows, with Retry once it failed (REL-SEND-02, UX-CHAT-29).
+    /// </summary>
+    Task<IReadOnlyList<Message>> GetUnconfirmedOutgoingMessagesAsync(string platformId, string chatId);
+
     Task SaveAsync(Message message);
     Task SaveManyAsync(IEnumerable<Message> messages);
+
+    /// <summary>
+    /// Sets a failed outgoing message back to Sending for the user's Retry (UX-CHAT-29). Returns
+    /// false, changing nothing, when the message is missing, not outgoing or not failed. Saves
+    /// never move a message back to Sending on their own (MessageStatusRules).
+    /// </summary>
+    Task<bool> MarkForRetryAsync(string id);
+
     Task DeleteAsync(string id);
 }
 

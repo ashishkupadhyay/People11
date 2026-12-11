@@ -834,6 +834,12 @@ public sealed partial class ConversationPage : Page
                 flyout = GetOrCreateTextContextMenu();
             }
 
+            if (!msg.IsRevoked)
+            {
+                EnsureRetryItem(flyout);
+                ShowRetryItemFor(flyout, msg);
+            }
+
             args.Handled = true;
             if (args.TryGetPosition(fe, out var pt))
             {
@@ -843,6 +849,48 @@ public sealed partial class ConversationPage : Page
             {
                 flyout.ShowAt(fe);
             }
+        }
+    }
+
+    // UX-CHAT-29: Retry heads the menu of a message that wasn't sent, and is hidden otherwise.
+    // The menus are shared by every bubble, so the item is added once and toggled per opening.
+    private const string RetryMenuTag = "retry";
+
+    private void EnsureRetryItem(MenuFlyout menu)
+    {
+        if (menu.Items.Any(i => RetryMenuTag.Equals(i.Tag)))
+        {
+            return;
+        }
+
+        var retryItem = new MenuFlyoutItem
+        {
+            Text = s_strings.Value.GetString("MessageRetryMenuItem"),
+            Icon = new FontIcon { Glyph = "" },
+            Tag = RetryMenuTag,
+        };
+        retryItem.Click += MessageRetry_Click;
+        menu.Items.Insert(0, retryItem);
+        menu.Items.Insert(1, new MenuFlyoutSeparator { Tag = RetryMenuTag });
+    }
+
+    private static void ShowRetryItemFor(MenuFlyout menu, Message msg)
+    {
+        var visibility = msg.IsNotSent ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var item in menu.Items)
+        {
+            if (RetryMenuTag.Equals(item.Tag))
+            {
+                item.Visibility = visibility;
+            }
+        }
+    }
+
+    private void MessageRetry_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetMessageFromSender(sender) is Message msg && msg.IsNotSent)
+        {
+            ViewModel.RetryMessageCommand.Execute(msg);
         }
     }
 

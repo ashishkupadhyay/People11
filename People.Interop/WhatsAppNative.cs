@@ -17,7 +17,7 @@ public static unsafe partial class WhatsAppNative
     /// The bridge ABI this build was written against. Must equal <c>WA_ABI_VERSION</c> in
     /// <c>lib.rs</c> (ARCH-FFI-13).
     /// </summary>
-    public const uint ExpectedAbiVersion = 4;
+    public const uint ExpectedAbiVersion = 5;
 
     static WhatsAppNative()
     {
@@ -136,9 +136,66 @@ public static unsafe partial class WhatsAppNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int wa_is_self_chat(WhatsAppClientHandle client, string chatId);
 
+    /// <summary>
+    /// A new WhatsApp message ID (<c>3EB0</c> and 18 hex digits) for a message the app is about
+    /// to commit and send (REL-SEND-01). Needs no client. Free the result with
+    /// <see cref="wa_free_string"/>; <see cref="IntPtr.Zero"/> only if the bridge failed.
+    /// Use <see cref="NewMessageId"/>.
+    /// </summary>
+    [LibraryImport(DllName)]
+    internal static partial IntPtr wa_new_message_id();
+
+    /// <summary>
+    /// A new WhatsApp message ID from the bridge, checked before use (SEC-FFI-02), or
+    /// <see langword="null"/> when the bridge returned nothing usable.
+    /// </summary>
+    public static string? NewMessageId()
+    {
+        var ptr = wa_new_message_id();
+        if (ptr == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            var id = Marshal.PtrToStringUTF8(ptr);
+            return IsValidOutgoingMessageId(id) ? id : null;
+        }
+        finally
+        {
+            wa_free_string(ptr);
+        }
+    }
+
+    /// <summary>
+    /// True for an ID the bridge accepts for a message to send: 8 to 64 ASCII letters and
+    /// digits. Matches <c>is_valid_outgoing_message_id</c> in the bridge.
+    /// </summary>
+    public static bool IsValidOutgoingMessageId([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? id)
+    {
+        if (id is null || id.Length < 8 || id.Length > 64)
+        {
+            return false;
+        }
+
+        foreach (var c in id)
+        {
+            if (!char.IsAsciiLetterOrDigit(c))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // Async commands (see BridgeRequests); call them through WhatsAppCommands.
+    // wa_send_message and wa_send_media write the message under messageId (null makes a new ID).
+    // Success means it was written; the server's ack arrives later as a message event with status
+    // Sent and WhatsApp's time, or Failed (plan-02 stage 2c).
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
-    internal static partial int wa_send_message(WhatsAppClientHandle client, ulong requestId, string chatId, string text, string? quotedId, string? quotedText, string? quotedSender);
+    internal static partial int wa_send_message(WhatsAppClientHandle client, ulong requestId, string chatId, string text, string? quotedId, string? quotedText, string? quotedSender, string? messageId);
 
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int wa_revoke_message(WhatsAppClientHandle client, ulong requestId, string chatId, string messageId);
@@ -179,7 +236,8 @@ public static unsafe partial class WhatsAppNative
         string filePath,
         int mediaType,
         string? caption,
-        string? fileName);
+        string? fileName,
+        string? messageId);
 
     [LibraryImport(DllName)]
     internal static partial int wa_get_media_limits(WhatsAppClientHandle client, ulong requestId);
