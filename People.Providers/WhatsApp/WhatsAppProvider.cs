@@ -102,8 +102,9 @@ public class WhatsAppProvider : IWhatsAppProvider
     // Outbox queue for offline message persistence and background dispatching
     private readonly ConcurrentQueue<Message> _outboxQueue = new();
     private readonly ConcurrentDictionary<string, int> _outboxRetryCounts = new();
-    // IDs of queued messages the user deleted before they were sent. The queue can't drop an item
-    // in the middle, so the outbox skips these when it reaches them.
+    // IDs of the user's messages deleted in this session (DropFromOutbox). The queue can't drop an
+    // item in the middle, so the outbox skips these when it reaches them, and nothing queues or
+    // stores one of them again. Only the user's Retry clears an entry.
     private readonly ConcurrentDictionary<string, byte> _outboxDropped = new(StringComparer.Ordinal);
     // IDs of media sends whose upload is running right now (direct or from the outbox). The
     // outbox and the pending-message loader skip them, so one file is never uploaded twice at once.
@@ -147,10 +148,11 @@ public class WhatsAppProvider : IWhatsAppProvider
         try
         {
             NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+            NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
         }
         catch { }
 
-        _outboxTimer = new System.Threading.Timer(OnOutboxTimerTick, null, 1500, 1500);
+        _outboxTimer =new System.Threading.Timer(OnOutboxTimerTick, null, 1500, 1500);
         _watchdogTimer = new System.Threading.Timer(OnWatchdogTimerTick, null, 15000, 15000);
         _ = Task.Run(() => RunMessagePersistenceLoopAsync(_providerLifetimeCts.Token));
 
@@ -597,6 +599,11 @@ public class WhatsAppProvider : IWhatsAppProvider
             {
                 instance.ConnectionState = ConnectionState.Connecting;
                 instance.OnConnectionStateChanged(ConnectionState.Connecting);
+            }
+            // Messages queued while the dead connection still looked alive: keep reconnect waits short.
+            if (!instance._outboxQueue.IsEmpty)
+            {
+                instance.RequestReconnect(ReconnectReason.MessageWaiting);
             }
         }
         else if (state < 0)
@@ -1141,6 +1148,13 @@ public class WhatsAppProvider : IWhatsAppProvider
                     QuotedParticipant = GetOptionalString(root, "quotedParticipant"),
                     Reactions = reactionsList
                 };
+
+                // A late ack for a message the user deleted while it was sending must not bring it
+                // back. A revoke still goes through, so "You deleted this message" is kept.
+                if (msg.IsOutgoing && !msg.IsRevoked && _activeInstance.WasDeletedWhileSending(msg.Id))
+                {
+                    return;
+                }
 
                 _activeInstance.EnrichLocalMessagesFromNative(new[] { msg });
 
@@ -2437,10 +2451,40 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
     }
 
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        // A new address often means the network came back; WhatsApp's backoff can't know that.
+        RequestReconnect(ReconnectReason.NetworkChanged);
+    }
+
+    /// <summary>
+    /// Asks the bridge to reconnect now rather than wait out WhatsApp's reconnect backoff, which
+    /// grows to minutes while offline (plan-02 stage 2c retest, 2026-12-11). Does nothing while
+    /// connected; the bridge spaces its attempts and holds off after the server asks it to.
+    /// </summary>
+    private void RequestReconnect(ReconnectReason reason)
+    {
+        if (IsTestingMode || !HasClient || IsClientReady)
+            return;
+        try
+        {
+            var status = WhatsAppNative.wa_reconnect_now(_client, (int)reason);
+            if (status != 0)
+            {
+                _logger?.LogWarning("wa_reconnect_now returned {Status}", status);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "wa_reconnect_now failed");
+        }
+    }
+
     private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
     {
         if (e.IsAvailable)
         {
+            RequestReconnect(ReconnectReason.NetworkChanged);
             _logger?.LogInformation("Network connectivity available. Fast-draining outbox queue.");
             _ = Task.Run(async () =>
             {
@@ -2584,10 +2628,16 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             return;
         }
+        if (WasDeletedWhileSending(msg.Id))
+        {
+            return;
+        }
         if (!_outboxQueue.Any(m => m.Id == msg.Id))
         {
             _outboxQueue.Enqueue(CloneMessage(msg));
         }
+        // Queued because the connection is down: try to get it back now.
+        RequestReconnect(ReconnectReason.MessageWaiting);
         _ = ProcessOutboxQueueAsync();
     }
 
@@ -2597,11 +2647,14 @@ public class WhatsAppProvider : IWhatsAppProvider
     /// </summary>
     private void DropFromOutbox(string messageId)
     {
-        if (_outboxQueue.Any(m => m.Id == messageId))
-        {
-            _outboxDropped.TryAdd(messageId, 0);
-        }
+        // Recorded even when it isn't queued yet: a direct send that times out after the delete
+        // queues it then, and the 2c retest sent such a message after a restart (2026-12-11).
+        // Only the user's Retry clears it.
+        _outboxDropped.TryAdd(messageId, 0);
     }
+
+    /// <summary>True when the user deleted this message while it was being sent.</summary>
+    private bool WasDeletedWhileSending(string messageId) => _outboxDropped.ContainsKey(messageId);
 
     /// <summary>
     /// Marks the user's message Failed in the store, the chat's cache and the open chat, where it
@@ -2823,7 +2876,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     {
         _outboxQueue.TryDequeue(out _);
         _outboxRetryCounts.TryRemove(messageId, out _);
-        _outboxDropped.TryRemove(messageId, out _);
+        // A deleted message stays marked (DropFromOutbox), so a late path can't queue it again.
     }
 
     /// <summary>
@@ -2987,8 +3040,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         // Written: the message stays "sending" until the server's ack arrives as a message event,
         // Sent with WhatsApp's time or Failed (plan-02 stage 2c, REL-SEND-02).
 
-        // The chat's last message, after the send so it doesn't delay it.
-        if (_chatRepository != null)
+        // The chat's last message, after the send so it doesn't delay it. Not for a message the
+        // user deleted during the send: saving the chat would store the message again.
+        if (_chatRepository != null && !WasDeletedWhileSending(msg.Id))
         {
             try
             {
@@ -3374,6 +3428,14 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         // A message deleted before it was sent must never go out afterwards (plan-02 stage 2c).
         DropFromOutbox(messageId);
+        if (!forEveryone && _memoryMessageCache.TryGetValue(CanonicalizeCacheKey(chatId), out var cachedList))
+        {
+            // Reopening the chat in this session must not bring it back from RAM.
+            lock (cachedList)
+            {
+                cachedList.RemoveAll(m => string.Equals(m.Id, messageId, StringComparison.Ordinal));
+            }
+        }
 
         if (IsTestingMode || cleanId.StartsWith("sample_wa_"))
         {
@@ -3467,12 +3529,13 @@ public class WhatsAppProvider : IWhatsAppProvider
                         }
                     }
                     catch { }
-                }
-                var delete = await WhatsAppCommands.DeleteMessageForMeAsync(_client, cleanId, messageId, fromMe, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                if (_messageRepository != null)
-                {
+
+                    // The local copy goes first: the sync below can wait for the network, and an
+                    // app closed meanwhile must not find the message again on its next start, where
+                    // the outbox would send one that was still sending (2c retest, 2026-12-11).
                     try { await _messageRepository.DeleteAsync(messageId); } catch { }
                 }
+                var delete = await WhatsAppCommands.DeleteMessageForMeAsync(_client, cleanId, messageId, fromMe, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 return delete.IsSuccess;
             }
         }
@@ -4296,6 +4359,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         try
         {
             NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+            NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
         }
         catch { }
         try { _providerLifetimeCts.Cancel(); } catch { }
