@@ -75,6 +75,27 @@ public class ChatRepository : IChatRepository
             .ToList();
         if (chatList.Count == 0) return;
 
+        try
+        {
+            await SaveManyOnceAsync(chatList);
+        }
+        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        {
+            // Another writer stored one of these chats, or a last message stored below, after this
+            // save looked them up: go round once more, now as updates. In the 2c retest of
+            // 2026-12-11 the chat list's save of a chat raced the save of its new message, and the
+            // chat's update was lost.
+            await SaveManyOnceAsync(chatList);
+        }
+    }
+
+    /// <summary>SQLite's primary key or unique constraint failure, as in MessageRepository.</summary>
+    private static bool IsDuplicateKey(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 } sqlite
+        && sqlite.SqliteExtendedErrorCode is 1555 or 2067;
+
+    private async Task SaveManyOnceAsync(List<Chat> chatList)
+    {
         using var context = await _contextFactory.CreateDbContextAsync();
         var allIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var lmById = new Dictionary<string, Message>(StringComparer.Ordinal);
