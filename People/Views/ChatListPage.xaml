@@ -169,7 +169,7 @@
                                               IsItemClickEnabled="True"
                                               ItemClick="NewChatList_ItemClick"
                                               MaxHeight="450"
-                                              AutomationProperties.Name="New chat list"
+                                              x:Uid="NewChatContactsList"
                                               AutomationProperties.AutomationId="NewChatList">
                                         <ListView.ItemContainerTransitions>
                                             <TransitionCollection>
@@ -244,7 +244,7 @@
                       SelectionMode="Single"
                       IsItemClickEnabled="True"
                       ItemClick="ChatList_ItemClick"
-                      AutomationProperties.Name="Chats list"
+                      x:Uid="ChatsList"
                       AutomationProperties.AutomationId="ChatsListView">
                 <ListView.ItemContainerTransitions>
                     <TransitionCollection />

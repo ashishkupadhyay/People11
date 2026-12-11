@@ -150,6 +150,7 @@ public partial class ConversationViewModel : ViewModelBase
         if (_provider is IWhatsAppProvider waProvider)
         {
             waProvider.MediaDownloadProgress += OnMediaDownloadProgress;
+            waProvider.MediaUploadProgressChanged += OnMediaUploadProgressChanged;
             waProvider.HistoryMessagesUpdated += OnHistoryMessagesUpdated;
             waProvider.ChatPictureUpdated += OnChatPictureUpdated;
         }
@@ -161,6 +162,7 @@ public partial class ConversationViewModel : ViewModelBase
                 foreach (Message m in args.NewItems)
                 {
                     m.IsGroupChat = isGroup;
+                    ShowUploadOf(m);
                 }
             }
         };
@@ -262,6 +264,49 @@ public partial class ConversationViewModel : ViewModelBase
                 msg.Content.DownloadProgress = Math.Min(100.0, Math.Max(0.0, pct));
             }
         });
+    }
+
+    /// <summary>
+    /// The provider owns each upload's state (plan-02 stage 2b); the open chat copies it onto the
+    /// bubble, whose ring and Cancel show it (UX-CHAT-32).
+    /// </summary>
+    private void OnMediaUploadProgressChanged(object? sender, MediaUploadProgress e)
+    {
+        _dispatcherService.Enqueue(() =>
+        {
+            var msg = Messages.FirstOrDefault(m => m.Id == e.MessageId);
+            msg?.Content?.ApplyUpload(e);
+        });
+    }
+
+    /// <summary>A bubble that appears mid-upload (opening the chat, a refresh) shows where it is.</summary>
+    private void ShowUploadOf(Message m)
+    {
+        if (!m.IsOutgoing || m.Content == null || m.Content.Type == MessageContentType.Text) return;
+        if (_provider is not IWhatsAppProvider waProvider) return;
+        var upload = waProvider.GetMediaUploadProgress(m.Id);
+        if (upload.State != MediaUploadState.None || m.Content.UploadState != MediaUploadState.None)
+        {
+            m.Content.ApplyUpload(upload);
+        }
+    }
+
+    /// <summary>
+    /// Stops sending a media message whose upload hasn't finished (UX-CHAT-32). It then shows "Not
+    /// sent" with Retry; after the server has the file it is too late and the message goes.
+    /// </summary>
+    [RelayCommand]
+    private async Task CancelUploadAsync(Message? message)
+    {
+        if (message?.Content is not { IsUploading: true } || _provider is not IWhatsAppProvider waProvider) return;
+        try
+        {
+            await waProvider.CancelMediaUploadAsync(message.Id);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Cancelling the upload of message {Id} failed", message.Id);
+        }
     }
 
     public event EventHandler<Message>? OlderMessagesLoaded;
@@ -686,7 +731,11 @@ public partial class ConversationViewModel : ViewModelBase
         }
     }
 
-    [RelayCommand]
+    // AllowConcurrentExecutions: the composer is ready again as soon as the bubble shows. By
+    // default the command stays disabled until the previous send's network call returns, which
+    // greyed out the send button for up to 10 s on a dead connection (2c retest 4, 2026-12-11).
+    // The provider keeps texts to one chat in order.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SendMessageAsync()
     {
         if (string.IsNullOrWhiteSpace(MessageText) || CurrentChat == null) return;
@@ -1238,7 +1287,14 @@ public partial class ConversationViewModel : ViewModelBase
              (existing.Content.Type == MessageContentType.Text && incoming.Content.Type != MessageContentType.Text) ||
              (string.IsNullOrEmpty(existing.Content.ThumbnailUrl) && !string.IsNullOrEmpty(incoming.Content.ThumbnailUrl))))
         {
+            var previous = existing.Content;
             existing.Content = incoming.Content;
+            // The upload ring lives on the bubble's content (UX-CHAT-32): keep it across the swap.
+            if (previous != null && previous.UploadState != MediaUploadState.None)
+            {
+                incoming.Content.ApplyUpload(new MediaUploadProgress(
+                    existing.Id, previous.UploadState, previous.UploadSentBytes, previous.UploadTotalBytes));
+            }
         }
         MergeReactionsIfChanged(existing, incoming);
         return nameChanged;

@@ -174,6 +174,7 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged(nameof(CaptionMaxWidth));
                 OnPropertyChanged(nameof(ShowStatusIcon));
                 OnPropertyChanged(nameof(IsNotSent));
+                OnPropertyChanged(nameof(ShowNotSentBadge));
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(QuoteColorSeed));
             }
@@ -272,6 +273,7 @@ public class Message : INotifyPropertyChanged
                 _status = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsNotSent));
+                OnPropertyChanged(nameof(ShowNotSentBadge));
             }
         }
     }
@@ -282,6 +284,13 @@ public class Message : INotifyPropertyChanged
     /// </summary>
     [NotMapped]
     public bool IsNotSent => IsOutgoing && !IsRevoked && Status == MessageStatus.Failed;
+
+    /// <summary>
+    /// The critical badge beside "Not sent". A photo, video, audio or file bubble shows Retry in
+    /// its ring's place instead, so it doesn't carry two error marks (UX-CHAT-29).
+    /// </summary>
+    [NotMapped]
+    public bool ShowNotSentBadge => IsNotSent && !(IsImageContent || IsVideoContent || IsDocumentContent || IsAudioContent);
 
     private MessageContent _content = new();
     public MessageContent Content
@@ -305,6 +314,7 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(ShowStatusIcon));
                 OnPropertyChanged(nameof(IsNotSent));
+                OnPropertyChanged(nameof(ShowNotSentBadge));
                 OnPropertyChanged(nameof(CanReact));
                 OnPropertyChanged(nameof(CaptionMaxWidth));
             }
@@ -339,6 +349,7 @@ public class Message : INotifyPropertyChanged
                 OnPropertyChanged(nameof(RevokedDisplayText));
                 OnPropertyChanged(nameof(ShowStatusIcon));
                 OnPropertyChanged(nameof(IsNotSent));
+                OnPropertyChanged(nameof(ShowNotSentBadge));
                 OnPropertyChanged(nameof(CanReact));
                 OnPropertyChanged(nameof(CaptionMaxWidth));
             }

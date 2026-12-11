@@ -111,7 +111,18 @@
   <data name="SearchContactsBox.PlaceholderText" xml:space="preserve"><value>Search contacts...</value></data>
 
   <data name="TypeMessageInput.PlaceholderText" xml:space="preserve"><value>Type a message...</value></data>
-  <data name="SendMessageBtn.AutomationProperties.Name" xml:space="preserve"><value>Send message</value></data>
+  <data name="SendMessageBtn.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send message</value></data>
+  <data name="SendMessageBtn.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send message</value></data>
+  <!-- Accessible names never name the control type: Narrator adds "button" or "list" itself, so
+       "Emoji button" was read "Emoji button, button" (Ashish's retest, 2026-12-12; UX-A11Y-01). -->
+  <data name="TypeMessageInput.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Message</value></data>
+  <data name="ComposerEmojiButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Emoji, GIFs and stickers</value></data>
+  <data name="ComposerEmojiButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Emoji, GIFs and stickers</value></data>
+  <data name="ComposerAttachButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Attach</value></data>
+  <data name="ComposerAttachButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Attach</value></data>
+  <data name="MessagesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Messages</value></data>
+  <data name="ChatsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Chats</value></data>
+  <data name="NewChatContactsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Contacts</value></data>
 
   <data name="NavWhatsApp.Content" xml:space="preserve"><value>WhatsApp</value></data>
   <data name="NavSMS.Content" xml:space="preserve"><value>SMS</value></data>
@@ -161,10 +172,34 @@
 
   <!-- Message status (UX-CHAT-29) -->
   <data name="MessageNotSentText.Text" xml:space="preserve"><value>Not sent</value></data>
+  <data name="MessageEditedLabel.Text" xml:space="preserve"><value>Edited</value></data>
   <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Not sent</value></data>
   <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve"><value>Select to send it again</value></data>
   <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send again</value></data>
   <data name="MessageRetryMenuItem" xml:space="preserve"><value>Retry</value></data>
+
+  <!-- Media uploads (UX-CHAT-32, UX-CHAT-29). In MediaUploading* and MediaUpload{Started,Finished,Failed},
+       {0} is one of the MediaKind* words and {1} a whole number. In MediaUploadSize, {0} and {1} are
+       sizes such as "12.4 MB". -->
+  <data name="MediaCancelUploadButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cancel upload</value></data>
+  <data name="MediaCancelUploadButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Cancel upload</value></data>
+  <data name="MediaRetrySendButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send again</value></data>
+  <data name="MediaRetrySendButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send again</value></data>
+  <data name="MediaCancelDownloadButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cancel download</value></data>
+  <data name="MediaCancelDownloadButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Cancel download</value></data>
+  <data name="MediaPlayPauseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Play or pause</value></data>
+  <data name="MediaPlayPauseButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Play or pause</value></data>
+  <data name="MediaUploadingPercent" xml:space="preserve"><value>Uploading {0}, {1} percent</value></data>
+  <data name="MediaUploadingNoPercent" xml:space="preserve"><value>Uploading {0}</value></data>
+  <data name="MediaUploadStarted" xml:space="preserve"><value>Uploading {0}</value></data>
+  <data name="MediaUploadFinished" xml:space="preserve"><value>Finished uploading {0}</value></data>
+  <data name="MediaUploadFailed" xml:space="preserve"><value>Couldn't send {0}</value></data>
+  <data name="MediaUploadCancelled" xml:space="preserve"><value>Upload canceled</value></data>
+  <data name="MediaUploadSize" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="MediaKindPhoto" xml:space="preserve"><value>photo</value></data>
+  <data name="MediaKindVideo" xml:space="preserve"><value>video</value></data>
+  <data name="MediaKindAudio" xml:space="preserve"><value>audio</value></data>
+  <data name="MediaKindFile" xml:space="preserve"><value>file</value></data>
 
   <!-- Attachment size limits (UX-CHAT-33). {0} is WhatsApp's limit, {1} the file's size, such as "64 MB". -->
   <data name="AttachmentVideoTooLargeTitle" xml:space="preserve"><value>This video is too large to send as a video</value></data>

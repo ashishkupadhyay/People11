@@ -27,14 +27,17 @@ public sealed class BridgeEventDecodingTests
               {"type":"downloadProgress","messageId":"M1","written":10,"total":20},
               {"type":"qr","code":"2@abc"},
               {"type":"authenticated"},
-              {"type":"error","message":"boom"}
+              {"type":"error","message":"boom"},
+              {"type":"uploadProgress","messageId":"3EB0AA","phase":"uploading","done":30,"total":100}
             ]
             """);
 
         var events = WhatsAppEventPump.Decode(batch);
 
         Assert.IsNotNull(events);
-        Assert.HasCount(11, events);
+        Assert.HasCount(12, events);
+        var upload = Assert.IsInstanceOfType<UploadProgressBridgeEvent>(events[11]);
+        Assert.AreEqual(("3EB0AA", "uploading", 30L, 100L), (upload.MessageId, upload.Phase, upload.Done, upload.Total));
         var message = Assert.IsInstanceOfType<MessageBridgeEvent>(events[0]);
         Assert.AreEqual("M1", message.Message.GetProperty("id").GetString());
         var chats = Assert.IsInstanceOfType<ChatsChangedBridgeEvent>(events[1]);

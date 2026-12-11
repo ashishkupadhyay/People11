@@ -206,6 +206,64 @@ public class MessageContent : INotifyPropertyChanged
     [JsonIgnore]
     public bool ShowDownloadIcon => !IsDownloading && !IsDownloaded;
 
+    // Upload state of the user's own media message (transient, not serialized; plan-02 stage 2b,
+    // UX-CHAT-32). The provider owns it and the conversation view model copies it here.
+    private MediaUploadState _uploadState;
+    private double _uploadProgress;
+    private long _uploadSentBytes;
+    private long _uploadTotalBytes;
+
+    /// <summary>What the upload is doing; <see cref="MediaUploadState.None"/> when there is none.</summary>
+    [JsonIgnore]
+    public MediaUploadState UploadState => _uploadState;
+
+    /// <summary>True while the bubble shows the upload ring with Cancel.</summary>
+    [JsonIgnore]
+    public bool IsUploading => MediaUploadProgress.IsActiveState(_uploadState);
+
+    /// <summary>The ring's value, 0 to 99 (never 100 before the server has the file).</summary>
+    [JsonIgnore]
+    public double UploadProgress => _uploadProgress;
+
+    /// <summary>Indeterminate while preparing, waiting, or before the first bytes are counted.</summary>
+    [JsonIgnore]
+    public bool IsUploadIndeterminate => _uploadState != MediaUploadState.Uploading || _uploadProgress <= 0.0;
+
+    [JsonIgnore]
+    public long UploadSentBytes => _uploadSentBytes;
+
+    [JsonIgnore]
+    public long UploadTotalBytes => _uploadTotalBytes;
+
+    /// <summary>Shows <paramref name="upload"/> on this bubble.</summary>
+    public void ApplyUpload(MediaUploadProgress upload)
+    {
+        var state = upload.State;
+        var percent = upload.Percent;
+        var sent = state == MediaUploadState.Uploading ? upload.SentBytes : 0;
+        var total = state == MediaUploadState.Uploading ? upload.TotalBytes : 0;
+        bool stateChanged = _uploadState != state;
+        bool percentChanged = Math.Abs(_uploadProgress - percent) > 0.001;
+        bool bytesChanged = _uploadSentBytes != sent || _uploadTotalBytes != total;
+        if (!stateChanged && !percentChanged && !bytesChanged) return;
+
+        bool wasIndeterminate = IsUploadIndeterminate;
+        bool wasUploading = IsUploading;
+        _uploadState = state;
+        _uploadProgress = percent;
+        _uploadSentBytes = sent;
+        _uploadTotalBytes = total;
+        if (stateChanged) OnPropertyChanged(nameof(UploadState));
+        if (wasUploading != IsUploading) OnPropertyChanged(nameof(IsUploading));
+        if (percentChanged) OnPropertyChanged(nameof(UploadProgress));
+        if (bytesChanged)
+        {
+            OnPropertyChanged(nameof(UploadSentBytes));
+            OnPropertyChanged(nameof(UploadTotalBytes));
+        }
+        if (wasIndeterminate != IsUploadIndeterminate) OnPropertyChanged(nameof(IsUploadIndeterminate));
+    }
+
     [JsonIgnore]
     public CancellationTokenSource? DownloadCts { get; set; }
 
@@ -388,20 +446,20 @@ public class MessageContent : INotifyPropertyChanged
         }
     }
 
-    public string FormattedFileSize
+    public string FormattedFileSize =>
+        FileSize is > 0 ? FormatSize(FileSize.Value) : string.Empty;
+
+    /// <summary>A byte count as the bubbles show sizes ("12.4 MB").</summary>
+    public static string FormatSize(long byteCount)
     {
-        get
-        {
-            if (!FileSize.HasValue || FileSize.Value <= 0) return string.Empty;
-            double bytes = FileSize.Value;
-            if (bytes >= 1024 * 1024 * 1024)
-                return $"{bytes / (1024 * 1024 * 1024):0.0} GB";
-            if (bytes >= 1024 * 1024)
-                return $"{bytes / (1024 * 1024):0.0} MB";
-            if (bytes >= 1024)
-                return $"{bytes / 1024:0} KB";
-            return $"{bytes} B";
-        }
+        double bytes = Math.Max(0, byteCount);
+        if (bytes >= 1024 * 1024 * 1024)
+            return $"{bytes / (1024 * 1024 * 1024):0.0} GB";
+        if (bytes >= 1024 * 1024)
+            return $"{bytes / (1024 * 1024):0.0} MB";
+        if (bytes >= 1024)
+            return $"{bytes / 1024:0} KB";
+        return $"{bytes} B";
     }
 
     public string FormattedFileType

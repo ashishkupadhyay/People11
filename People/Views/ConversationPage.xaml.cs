@@ -1480,6 +1480,14 @@ public sealed partial class ConversationPage : Page
         }
     }
 
+    private void CancelUpload_Click(object sender, RoutedEventArgs e)
+    {
+        if (GetMessageFromSender(sender) is Message msg)
+        {
+            ViewModel.CancelUploadCommand.Execute(msg);
+        }
+    }
+
     private void PlayAudio_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is Message msg)
