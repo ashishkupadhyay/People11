@@ -76,6 +76,7 @@ internal sealed class NativeMessageDto
 [JsonDerivedType(typeof(ConnectionStateBridgeEvent), "connectionState")]
 [JsonDerivedType(typeof(PictureUpdatedBridgeEvent), "pictureUpdated")]
 [JsonDerivedType(typeof(DownloadProgressBridgeEvent), "downloadProgress")]
+[JsonDerivedType(typeof(UploadProgressBridgeEvent), "uploadProgress")]
 [JsonDerivedType(typeof(QrBridgeEvent), "qr")]
 [JsonDerivedType(typeof(AuthenticatedBridgeEvent), "authenticated")]
 [JsonDerivedType(typeof(ErrorBridgeEvent), "error")]
@@ -131,6 +132,21 @@ internal sealed class DownloadProgressBridgeEvent : BridgeEvent
 {
     public string? MessageId { get; set; }
     public long Written { get; set; }
+    public long Total { get; set; }
+}
+
+/// <summary>
+/// The upload of one of the user's media messages (plan-02 stage 2b, ABI 7). <see cref="Phase"/>
+/// is "preparing" (an attempt started: waiting for the upload slot or encrypting), "uploading"
+/// (<see cref="Done"/> of <see cref="Total"/> bytes sent), "uploaded" (the server has the file)
+/// or "stopped" (the attempt ended without it). The phases are never merged or dropped; byte
+/// counts are, so only the latest one arrives.
+/// </summary>
+internal sealed class UploadProgressBridgeEvent : BridgeEvent
+{
+    public string? MessageId { get; set; }
+    public string? Phase { get; set; }
+    public long Done { get; set; }
     public long Total { get; set; }
 }
 

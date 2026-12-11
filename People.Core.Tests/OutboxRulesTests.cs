@@ -39,6 +39,30 @@ public sealed class OutboxRulesTests
     }
 
     [TestMethod]
+    [DataRow(People.Interop.BridgeStatus.NotConnected)]
+    [DataRow(People.Interop.BridgeStatus.NoClient)]
+    [DataRow(People.Interop.BridgeStatus.Busy)]
+    [DataRow(People.Interop.BridgeStatus.Timeout)]
+    [DataRow(People.Interop.BridgeStatus.Network)]
+    [DataRow(People.Interop.BridgeStatus.Cancelled)]
+    public void MayRetryMediaSend_KeepsTheClockWhenALaterTryCanSendIt(People.Interop.BridgeStatus status)
+    {
+        // ADR-P11: a stall, a lost connection, quit or no connection yet: it goes again by itself
+        // (the user's own Cancel is tracked apart and always shows "Not sent").
+        Assert.IsTrue(WhatsAppProvider.MayRetryMediaSend(status));
+    }
+
+    [TestMethod]
+    [DataRow(People.Interop.BridgeStatus.Remote)]
+    [DataRow(People.Interop.BridgeStatus.Io)]
+    [DataRow(People.Interop.BridgeStatus.TooLarge)]
+    [DataRow(People.Interop.BridgeStatus.InvalidArgument)]
+    public void MayRetryMediaSend_ShowsNotSentWhenNoTryCanFixIt(People.Interop.BridgeStatus status)
+    {
+        Assert.IsFalse(WhatsAppProvider.MayRetryMediaSend(status));
+    }
+
+    [TestMethod]
     public void HasWaitedTooLong_KeepsAMessageForTwoHours()
     {
         Assert.IsFalse(WhatsAppProvider.HasWaitedTooLong(s_sentAt, null, s_sentAt.AddMinutes(5)));

@@ -64,6 +64,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     public event EventHandler<int>? SyncProgressChanged;
     public event EventHandler<string>? ChatMarkedRead;
     public event EventHandler<(string MessageId, long BytesReceived, long TotalBytes)>? MediaDownloadProgress;
+    public event EventHandler<MediaUploadProgress>? MediaUploadProgressChanged;
     public event EventHandler<string>? HistoryMessagesUpdated;
     public event EventHandler<(string ChatId, string? PictureUrl)>? ChatPictureUpdated;
 
@@ -117,6 +118,23 @@ public class WhatsAppProvider : IWhatsAppProvider
     // IDs of media sends whose upload is running right now (direct or from the outbox). The
     // outbox and the pending-message loader skip them, so one file is never uploaded twice at once.
     private readonly ConcurrentDictionary<string, byte> _mediaSendsInFlight = new();
+    // The upload of each of the user's media messages being sent, as its bubble shows it (plan-02
+    // stage 2b, UX-CHAT-32). The provider is the one owner of this state; an event for a message
+    // not in here (one that already went, failed or was deleted) is late and ignored.
+    private readonly ConcurrentDictionary<string, MediaUploadProgress> _mediaUploads = new(StringComparer.Ordinal);
+    // Media messages whose file the server already has in this session: a later try only writes
+    // the message (the bridge keeps it), so their bubbles don't show the ring again.
+    private readonly ConcurrentDictionary<string, byte> _mediaUploaded = new(StringComparer.Ordinal);
+    // Upload attempts the bridge reported as started and not yet ended. A byte count outside an
+    // open attempt is a late one from the attempt before and is ignored.
+    private readonly ConcurrentDictionary<string, byte> _openUploadAttempts = new(StringComparer.Ordinal);
+    // Media messages the user cancelled. Whatever their send returns, they show "Not sent" and
+    // the outbox drops them; only the user's Retry clears an entry.
+    private readonly ConcurrentDictionary<string, byte> _cancelledUploads = new(StringComparer.Ordinal);
+    // One text send at a time per chat (canonical ID). The composer no longer waits for a send
+    // to finish, so without this a text typed while the previous one is still being written could
+    // overtake it (REL-SEND-03).
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _chatSendGates = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, List<Message>> _memoryMessageCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, List<TaskCompletionSource<bool>>> _pdoWaiters = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _pdoAttemptedChats = new(StringComparer.OrdinalIgnoreCase);
@@ -375,6 +393,14 @@ public class WhatsAppProvider : IWhatsAppProvider
         _lastAvatarAttempt.Clear();
         _inflightPictureLookups.Clear();
         _inflightAvatarDownloads.Clear();
+        lock (_mediaUploadLock)
+        {
+            // The bridge stops every upload at sign-out; the rings go with the account's data.
+            _mediaUploads.Clear();
+            _mediaUploaded.Clear();
+            _openUploadAttempts.Clear();
+            _cancelledUploads.Clear();
+        }
 
         await DisconnectAsync();
 
@@ -464,6 +490,10 @@ public class WhatsAppProvider : IWhatsAppProvider
                 break;
             case DownloadProgressBridgeEvent d when IsPlausibleBridgeId(d.MessageId) && d.Written >= 0 && d.Total >= 0:
                 MediaDownloadProgress?.Invoke(this, (d.MessageId!, d.Written, d.Total));
+                break;
+            case UploadProgressBridgeEvent u when IsPlausibleBridgeId(u.MessageId) && u.Done >= 0 && u.Total >= 0
+                && u.Phase is "preparing" or "uploading" or "uploaded" or "stopped":
+                ApplyUploadProgress(u.MessageId!, u.Phase, u.Done, u.Total);
                 break;
             case QrBridgeEvent q when !string.IsNullOrEmpty(q.Code) && q.Code.Length <= 4096:
                 OnNativeQrReceivedCore(q.Code);
@@ -2619,10 +2649,15 @@ public class WhatsAppProvider : IWhatsAppProvider
                     continue;
                 }
 
+                // Cancelled by the user while the store still said Sending: not sent.
+                if (_cancelledUploads.ContainsKey(msg.Id))
+                    continue;
+
                 // Includes messages written before the connection dropped and never acked: the
                 // bridge sends them again under the same ID, or repeats the confirmation if the ack
                 // came in meanwhile (plan-02 stage 2c, REL-SEND-03).
                 _outboxQueue.Enqueue(msg);
+                TrackMediaUpload(msg);
                 queuedAny = true;
                 _logger?.LogInformation("Loaded pending outbox message {Id}", msg.Id);
             }
@@ -2644,7 +2679,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             return;
         }
-        if (WasDeletedWhileSending(msg.Id))
+        if (WasDeletedWhileSending(msg.Id) || _cancelledUploads.ContainsKey(msg.Id))
         {
             return;
         }
@@ -2652,9 +2687,27 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             _outboxQueue.Enqueue(CloneMessage(msg));
         }
+        TrackMediaUpload(msg);
         // Queued because the connection is down: try to get it back now.
         RequestReconnect(ReconnectReason.MessageWaiting);
         _ = ProcessOutboxQueueAsync();
+    }
+
+    /// <summary>
+    /// True when the outbox still holds a message for this chat (canonical ID) that wasn't
+    /// deleted. A new text then queues behind it instead of overtaking it.
+    /// </summary>
+    private bool HasQueuedMessageForChat(string canonicalChatId)
+    {
+        foreach (var queuedMsg in _outboxQueue)
+        {
+            if (!_outboxDropped.ContainsKey(queuedMsg.Id) &&
+                string.Equals(CanonicalizeCacheKey(queuedMsg.ChatId), canonicalChatId, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>
@@ -2747,6 +2800,8 @@ public class WhatsAppProvider : IWhatsAppProvider
     /// </summary>
     private async Task MarkOutgoingFailedAsync(Message msg)
     {
+        // A media message's ring gives way to Retry (UX-CHAT-29, UX-CHAT-32).
+        EndMediaUpload(msg.Id, forget: true);
         var failed = CloneMessage(msg);
         failed.Status = MessageStatus.Failed;
         if (_messageRepository != null)
@@ -2839,8 +2894,9 @@ public class WhatsAppProvider : IWhatsAppProvider
                     break;
                 }
 
-                // Deleted while it waited, or already confirmed: nothing to send.
-                if (_outboxDropped.ContainsKey(msg.Id) ||
+                // Deleted or cancelled while it waited (Cancel already showed it as not sent), or
+                // already confirmed: nothing to send.
+                if (_outboxDropped.ContainsKey(msg.Id) || _cancelledUploads.ContainsKey(msg.Id) ||
                     msg.Status == MessageStatus.Sent || msg.Status == MessageStatus.Delivered || msg.Status == MessageStatus.Read)
                 {
                     RemoveOutboxHead(msg.Id);
@@ -2889,11 +2945,20 @@ public class WhatsAppProvider : IWhatsAppProvider
 
                 bool written = false;
                 bool mediaFailedForGood = false;
-                if (isMediaSend) _mediaSendsInFlight.TryAdd(msg.Id, 0);
+                bool fileMissing = false;
+                if (isMediaSend)
+                {
+                    _mediaSendsInFlight.TryAdd(msg.Id, 0);
+                    TrackMediaUpload(msg);
+                }
                 try
                 {
                     BridgeResult? sendResult = null;
-                    if (msg.Content.Type == MessageContentType.Text)
+                    if (isMediaSend && _cancelledUploads.ContainsKey(msg.Id))
+                    {
+                        // Cancelled between the check above and now: not sent (MediaSendFailedForGood).
+                    }
+                    else if (msg.Content.Type == MessageContentType.Text)
                     {
                         var quotedId = msg.Content.QuotedMessageId ?? msg.QuotedMessageId;
                         if (!string.IsNullOrEmpty(quotedId) && quotedId.StartsWith("pending_"))
@@ -2920,6 +2985,11 @@ public class WhatsAppProvider : IWhatsAppProvider
                             msg.Content.FileName,
                             msg.Id);
                     }
+                    else
+                    {
+                        fileMissing = true;
+                        _logger?.LogWarning("Outbox media message {Id}: its file is gone; it shows as not sent.", msg.Id);
+                    }
 
                     if (sendResult is { } r)
                     {
@@ -2930,13 +3000,17 @@ public class WhatsAppProvider : IWhatsAppProvider
                         else
                         {
                             _logger?.LogInformation("Outbox send for message {Id} returned {Status}.", msg.Id, r.Status);
-                            mediaFailedForGood = isMediaSend && !MayRetryMediaSend(r.Status);
                         }
+                    }
+                    if (isMediaSend)
+                    {
+                        mediaFailedForGood = MediaSendFailedForGood(msg.Id, sendResult, fileMissing);
                     }
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogWarning(ex, "Error executing send in outbox queue for message {Id}", msg.Id);
+                    mediaFailedForGood = isMediaSend && _cancelledUploads.ContainsKey(msg.Id);
                 }
                 finally
                 {
@@ -2945,8 +3019,9 @@ public class WhatsAppProvider : IWhatsAppProvider
 
                 if (mediaFailedForGood)
                 {
-                    // The upload started and then failed. Retrying on a timer would upload the whole
-                    // file again each time; the user retries from the failed bubble instead.
+                    // Cancelled by the user, refused by the media server, or a file that can't be
+                    // read: no later try helps, so it shows "Not sent" with Retry (UX-CHAT-29).
+                    // A lost connection or a stall keeps the clock instead (ADR-P11).
                     RemoveOutboxHead(msg.Id);
                     await MarkOutgoingFailedAsync(msg);
                     continue;
@@ -2987,12 +3062,204 @@ public class WhatsAppProvider : IWhatsAppProvider
     }
 
     /// <summary>
-    /// True when a media send failed before any upload started, so queuing it again costs
-    /// nothing. Any other failure (timeout, server error, unreadable or oversized file) means
-    /// the upload may have run, so the message is marked failed instead of retried on a timer.
+    /// True when a later try can still send a media message that failed with
+    /// <paramref name="status"/>, so it keeps the clock and the outbox tries again (ADR-P11): no
+    /// connection or client yet, already uploading, no data for 30 s (<see cref="BridgeStatus.Timeout"/>),
+    /// a lost connection (<see cref="BridgeStatus.Network"/>), or stopped by quit or a delete
+    /// (<see cref="BridgeStatus.Cancelled"/>; the user's Cancel is tracked apart). A large upload
+    /// resumes where the server stopped. False when the media server refused the file, or the
+    /// file is unreadable, too large or invalid: "Not sent" with Retry (UX-CHAT-29).
     /// </summary>
     internal static bool MayRetryMediaSend(BridgeStatus status) =>
-        status is BridgeStatus.NotConnected or BridgeStatus.NoClient or BridgeStatus.Busy;
+        status is BridgeStatus.NotConnected or BridgeStatus.NoClient or BridgeStatus.Busy
+            or BridgeStatus.Timeout or BridgeStatus.Network or BridgeStatus.Cancelled;
+
+    // -----------------------------------------------------------------------------------------
+    // Media upload state (plan-02 stage 2b, UX-CHAT-32, ADR-P11). The bubble of a media message
+    // being sent shows a ring with Cancel: indeterminate while it waits or the bridge prepares
+    // the file, then the share of bytes sent, never 100 % before the server has the file. All
+    // changes happen under one lock, so a late event can't bring back a ring that has ended.
+    // -----------------------------------------------------------------------------------------
+
+    private readonly object _mediaUploadLock = new();
+
+    public MediaUploadProgress GetMediaUploadProgress(string messageId) =>
+        !string.IsNullOrEmpty(messageId) && _mediaUploads.TryGetValue(messageId, out var upload)
+            ? upload
+            : new MediaUploadProgress(messageId ?? string.Empty, MediaUploadState.None, 0, 0);
+
+    /// <summary>Records and announces an upload's new state. Call under <see cref="_mediaUploadLock"/>.</summary>
+    private void PublishMediaUpload(MediaUploadProgress upload)
+    {
+        _mediaUploads[upload.MessageId] = upload;
+        // Handlers only queue work for the UI thread, so raising under the lock keeps the order.
+        MediaUploadProgressChanged?.Invoke(this, upload);
+    }
+
+    /// <summary>
+    /// Shows the ring on a media message about to be sent or waiting to go. Not for one whose file
+    /// the server already has in this session (a later try only writes the message), nor one the
+    /// user cancelled.
+    /// </summary>
+    private void TrackMediaUpload(Message msg)
+    {
+        if (!msg.IsOutgoing || msg.Status != MessageStatus.Sending || msg.Content.Type == MessageContentType.Text) return;
+        lock (_mediaUploadLock)
+        {
+            if (_mediaUploads.ContainsKey(msg.Id) || _mediaUploaded.ContainsKey(msg.Id) || _cancelledUploads.ContainsKey(msg.Id)) return;
+            PublishMediaUpload(new MediaUploadProgress(msg.Id, MediaUploadState.Waiting, 0, 0));
+        }
+    }
+
+    /// <summary>Applies an upload progress event from the bridge.</summary>
+    private void ApplyUploadProgress(string messageId, string phase, long done, long total)
+    {
+        lock (_mediaUploadLock)
+        {
+            // Not tracked: the message already went, failed or was deleted.
+            if (!_mediaUploads.TryGetValue(messageId, out var current)) return;
+            switch (phase)
+            {
+                case "preparing":
+                    _openUploadAttempts.TryAdd(messageId, 0);
+                    _mediaUploaded.TryRemove(messageId, out _);
+                    PublishMediaUpload(new MediaUploadProgress(messageId, MediaUploadState.Preparing, 0, 0));
+                    break;
+                case "uploading" when _openUploadAttempts.ContainsKey(messageId):
+                    PublishMediaUpload(new MediaUploadProgress(messageId, MediaUploadState.Uploading, Math.Min(done, total), total));
+                    break;
+                case "uploaded":
+                    // The server has the file. The message is being written; the bubble keeps its
+                    // clock until WhatsApp's ack, and a later try writes it without uploading.
+                    _openUploadAttempts.TryRemove(messageId, out _);
+                    _mediaUploaded.TryAdd(messageId, 0);
+                    PublishMediaUpload(new MediaUploadProgress(messageId, MediaUploadState.Uploaded, 0, 0));
+                    break;
+                case "stopped":
+                    // Goes again by itself (ADR-P11) unless the send's result says otherwise, which
+                    // ends the ring (EndMediaUpload).
+                    _openUploadAttempts.TryRemove(messageId, out _);
+                    if (current.IsActive)
+                    {
+                        PublishMediaUpload(new MediaUploadProgress(messageId, MediaUploadState.Waiting, 0, 0));
+                    }
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Ends the ring: the message was written (<paramref name="forget"/> false: the server keeps
+    /// the file for a resend), failed for good, was cancelled or deleted.
+    /// </summary>
+    private void EndMediaUpload(string messageId, bool forget)
+    {
+        lock (_mediaUploadLock)
+        {
+            _openUploadAttempts.TryRemove(messageId, out _);
+            if (forget) _mediaUploaded.TryRemove(messageId, out _);
+            if (_mediaUploads.TryRemove(messageId, out var current) && current.IsActive)
+            {
+                // A written message ends as Uploaded even when its send's result came before the
+                // bridge's "uploaded" event, so the bubble can tell Narrator it finished (UX-CHAT-32).
+                var end = forget ? MediaUploadState.None : MediaUploadState.Uploaded;
+                MediaUploadProgressChanged?.Invoke(this, new MediaUploadProgress(messageId, end, 0, 0));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The bridge's answer to stopping <paramref name="messageId"/>'s upload, or
+    /// <see cref="BridgeStatus.NotFound"/> without a bridge.
+    /// </summary>
+    private BridgeStatus CancelBridgeUpload(string messageId)
+    {
+        if (IsTestingMode || _bridgeLoadError != null) return BridgeStatus.NotFound;
+        try
+        {
+            return WhatsAppNative.CancelUpload(messageId);
+        }
+        catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            return BridgeStatus.NotFound;
+        }
+    }
+
+    /// <summary>The longest Cancel waits for a send the app started but the bridge hasn't begun uploading.</summary>
+    private static readonly TimeSpan CancelWaitForUploadStart = TimeSpan.FromSeconds(30);
+
+    public async Task<bool> CancelMediaUploadAsync(string messageId)
+    {
+        if (string.IsNullOrEmpty(messageId) || !GetMediaUploadProgress(messageId).IsActive) return false;
+
+        // From here the outbox drops it and any send result shows it as not sent.
+        _cancelledUploads.TryAdd(messageId, 0);
+        var waitUntil = DateTimeOffset.UtcNow + CancelWaitForUploadStart;
+        while (true)
+        {
+            // Off the UI thread: the bridge also deletes the encrypted file kept for a retry.
+            var status = await Task.Run(() => CancelBridgeUpload(messageId));
+            if (status == BridgeStatus.Ok)
+            {
+                // Its send returns Cancelled and shows "Not sent" (the send paths below).
+                _logger?.LogInformation("Cancelled the upload of message {Id}", messageId);
+                return true;
+            }
+            if (status == BridgeStatus.Busy)
+            {
+                // The server has the file and the message is being written: it goes.
+                _cancelledUploads.TryRemove(messageId, out _);
+                _logger?.LogInformation("Cancel for message {Id} came after its upload finished; it is being sent.", messageId);
+                return false;
+            }
+            // Nothing uploading. A send the app started may not have reached the upload yet (the
+            // bridge checks the file and the limits first); its result shows "Not sent" when it ends.
+            if (!_mediaSendsInFlight.ContainsKey(messageId) || DateTimeOffset.UtcNow >= waitUntil) break;
+            await Task.Delay(100);
+        }
+
+        if (_mediaSendsInFlight.ContainsKey(messageId))
+        {
+            _logger?.LogInformation("Cancel for message {Id}: its send hasn't reached the upload yet; it shows as not sent when it ends.", messageId);
+            return true;
+        }
+
+        // Waiting in the outbox: it leaves the queue when the outbox reaches it.
+        Message? msg = _outboxQueue.FirstOrDefault(m => m.Id == messageId);
+        if (msg == null && _messageRepository != null)
+        {
+            try { msg = await _messageRepository.GetByIdAsync(messageId); }
+            catch (Exception ex) { _logger?.LogWarning(ex, "Couldn't read cancelled message {Id}", messageId); }
+        }
+        if (msg is { IsOutgoing: true, Status: MessageStatus.Sending })
+        {
+            await MarkOutgoingFailedAsync(msg);
+        }
+        else
+        {
+            EndMediaUpload(messageId, forget: true);
+        }
+        _logger?.LogInformation("Cancelled message {Id} before its upload started", messageId);
+        return true;
+    }
+
+    /// <summary>
+    /// After a media send's attempt: whether the message now shows "Not sent". A cancelled one does,
+    /// whatever the bridge answered, unless it was written; so does a missing file or a failure no
+    /// later try can fix (<see cref="MayRetryMediaSend"/>).
+    /// </summary>
+    private bool MediaSendFailedForGood(string messageId, BridgeResult? result, bool fileMissing)
+    {
+        if (result is { IsSuccess: true })
+        {
+            _cancelledUploads.TryRemove(messageId, out _);
+            EndMediaUpload(messageId, forget: false);
+            return false;
+        }
+        if (_cancelledUploads.ContainsKey(messageId)) return true;
+        if (fileMissing) return true;
+        return result is { } r && !MayRetryMediaSend(r.Status);
+    }
 
     private static int ToBridgeMediaType(MessageContentType type) => type switch
     {
@@ -3066,65 +3333,93 @@ public class WhatsAppProvider : IWhatsAppProvider
         bool written = false;
         bool attempted = false;
         bool failedForGood = false;
+        bool queued = false;
         bool connected = HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess();
         if (content.Type == MessageContentType.Text)
         {
-            if (connected)
+            // The previous text to this chat finishes its attempt first, and a text with earlier
+            // ones still queued waits behind them, so texts go in the order they were sent
+            // (REL-SEND-03). The bubble is already showing with its clock; only this send waits.
+            var gate = _chatSendGates.GetOrAdd(canonSendChatId, static _ => new SemaphoreSlim(1, 1));
+            await gate.WaitAsync();
+            try
             {
-                try
+                connected = HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess();
+                if (connected && !WasDeletedWhileSending(msg.Id) && !HasQueuedMessageForChat(canonSendChatId))
                 {
-                    var quotedId = content.QuotedMessageId;
-                    if (!string.IsNullOrEmpty(quotedId) && quotedId.StartsWith("pending_"))
+                    try
                     {
-                        quotedId = null;
+                        var quotedId = content.QuotedMessageId;
+                        if (!string.IsNullOrEmpty(quotedId) && quotedId.StartsWith("pending_"))
+                        {
+                            quotedId = null;
+                        }
+                        // No cancellation token once started: abandoning a send that the server may
+                        // still accept would queue a duplicate. The bridge times the send out itself.
+                        ct.ThrowIfCancellationRequested();
+                        attempted = true;
+                        var result = await WhatsAppCommands.SendMessageAsync(_client, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender, msg.Id);
+                        if (result.IsSuccess)
+                        {
+                            written = true;
+                        }
+                        else
+                        {
+                            _logger?.LogInformation("Direct send for message {Id} returned {Status}; queuing for retry", msg.Id, result.Status);
+                        }
                     }
-                    // No cancellation token once started: abandoning a send that the server may
-                    // still accept would queue a duplicate. The bridge times the send out itself.
-                    ct.ThrowIfCancellationRequested();
-                    attempted = true;
-                    var result = await WhatsAppCommands.SendMessageAsync(_client, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender, msg.Id);
-                    if (result.IsSuccess)
+                    catch (Exception ex)
                     {
-                        written = true;
-                    }
-                    else
-                    {
-                        _logger?.LogInformation("Direct send for message {Id} returned {Status}; queuing for retry", msg.Id, result.Status);
+                        _logger?.LogWarning(ex, "Direct send failed for message {Id}; queuing for retry", msg.Id);
                     }
                 }
-                catch (Exception ex)
+
+                if (!written)
                 {
-                    _logger?.LogWarning(ex, "Direct send failed for message {Id}; queuing for retry", msg.Id);
+                    // Queued before the gate opens, so the next text to this chat sees it and
+                    // queues behind it. Keeps the clock (Ashish, 2026-12-11); a failed direct
+                    // attempt counts as its first try, so the next one waits a moment.
+                    if (attempted) NoteFailedSendAttempt(msg.Id);
+                    _logger?.LogInformation("Message {Id} enqueued in Outbox.", msg.Id);
+                    EnqueueOutbox(msg);
+                    queued = true;
                 }
+            }
+            finally
+            {
+                gate.Release();
             }
         }
         else if (connected && !string.IsNullOrEmpty(content.LocalFilePath) && File.Exists(content.LocalFilePath))
         {
             _mediaSendsInFlight.TryAdd(msg.Id, 0);
+            TrackMediaUpload(msg);
+            BridgeResult? result = null;
             try
             {
-                // As for text: no cancellation once the upload has started.
+                // As for text: no cancellation token once the upload has started; the user's
+                // Cancel on the bubble stops it (CancelMediaUploadAsync).
                 ct.ThrowIfCancellationRequested();
                 attempted = true;
-                var result = await WhatsAppCommands.SendMediaAsync(
-                    _client,
-                    chatId,
-                    content.LocalFilePath,
-                    ToBridgeMediaType(content.Type),
-                    content.Caption ?? content.Text,
-                    content.FileName,
-                    msg.Id);
-
-                if (result.IsSuccess)
+                if (!_cancelledUploads.ContainsKey(msg.Id))
                 {
-                    written = true;
-                }
-                else
-                {
-                    _logger?.LogInformation("Direct media send for message {Id} returned {Status}", msg.Id, result.Status);
-                    // The upload started and failed: show it as failed rather than uploading the
-                    // whole file again from the outbox timer.
-                    failedForGood = !MayRetryMediaSend(result.Status);
+                    var sent = await WhatsAppCommands.SendMediaAsync(
+                        _client,
+                        chatId,
+                        content.LocalFilePath,
+                        ToBridgeMediaType(content.Type),
+                        content.Caption ?? content.Text,
+                        content.FileName,
+                        msg.Id);
+                    result = sent;
+                    if (sent.IsSuccess)
+                    {
+                        written = true;
+                    }
+                    else
+                    {
+                        _logger?.LogInformation("Direct media send for message {Id} returned {Status}", msg.Id, sent.Status);
+                    }
                 }
             }
             catch (Exception ex)
@@ -3133,6 +3428,10 @@ public class WhatsAppProvider : IWhatsAppProvider
             }
             finally
             {
+                // Cancelled, refused by the media server or an unreadable file: "Not sent" with
+                // Retry. A lost connection or a stall keeps the clock and goes from the outbox
+                // (ADR-P11).
+                failedForGood = MediaSendFailedForGood(msg.Id, result, fileMissing: false);
                 _mediaSendsInFlight.TryRemove(msg.Id, out _);
             }
         }
@@ -3142,7 +3441,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             await MarkOutgoingFailedAsync(msg);
             msg.Status = MessageStatus.Failed;
         }
-        else if (!written)
+        else if (!written && !queued)
         {
             // Keeps the clock and goes from the outbox (Ashish, 2026-12-11); a failed direct
             // attempt counts as its first try, so the next one waits a moment.
@@ -3202,6 +3501,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         _outboxRetryCounts.TryRemove(msg.Id, out _);
         _outboxNotBefore.TryRemove(msg.Id, out _);
         _outboxDropped.TryRemove(msg.Id, out _);
+        _cancelledUploads.TryRemove(msg.Id, out _);
         // The outbox's two hours start again from this Retry.
         _outboxRetriedAt[msg.Id] = DateTimeOffset.UtcNow;
 
@@ -3544,6 +3844,13 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         // A message deleted before it was sent must never go out afterwards (plan-02 stage 2c).
         DropFromOutbox(messageId);
+        if (_mediaUploads.ContainsKey(messageId))
+        {
+            // Its upload stops, and the encrypted file kept for a retry goes (plan-02 stage 2b).
+            // The bridge's delete does the same when it runs; this covers a delete while offline.
+            EndMediaUpload(messageId, forget: true);
+            _ = Task.Run(() => CancelBridgeUpload(messageId));
+        }
         if (!forEveryone && _memoryMessageCache.TryGetValue(CanonicalizeCacheKey(chatId), out var cachedList))
         {
             // Reopening the chat in this session must not bring it back from RAM.

@@ -27,6 +27,12 @@ public enum BridgeStatus
     Busy = 12,
     /// <summary>The file is over WhatsApp's limit for the type it was sent as (UX-CHAT-33). Nothing was uploaded.</summary>
     TooLarge = 13,
+    /// <summary>
+    /// A media send that a later try can finish (plan-02 stage 2b, ABI 7): the upload lost its
+    /// connection, or the message couldn't be written after the upload. Like <see cref="Timeout"/>,
+    /// the message keeps the clock and goes again (ADR-P11).
+    /// </summary>
+    Network = 14,
 
     /// <summary>C# only: the bridge's reply failed validation (SEC-FFI-02).</summary>
     InvalidResponse = 100,

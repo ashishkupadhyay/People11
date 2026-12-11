@@ -17,7 +17,7 @@ public static unsafe partial class WhatsAppNative
     /// The bridge ABI this build was written against. Must equal <c>WA_ABI_VERSION</c> in
     /// <c>lib.rs</c> (ARCH-FFI-13).
     /// </summary>
-    public const uint ExpectedAbiVersion = 6;
+    public const uint ExpectedAbiVersion = 7;
 
     static WhatsAppNative()
     {
@@ -93,6 +93,41 @@ public static unsafe partial class WhatsAppNative
     /// </summary>
     [LibraryImport(DllName)]
     public static partial int wa_reconnect_now(WhatsAppClientHandle client, int reason);
+
+    /// <summary>
+    /// Stops the upload of the media message <paramref name="messageId"/> (plan-02 stage 2b, ABI 7).
+    /// Returns at once. <see cref="BridgeStatus.Ok"/>: it was uploading, and its send completes
+    /// with <see cref="BridgeStatus.Cancelled"/>. <see cref="BridgeStatus.NotFound"/>: no upload
+    /// was running; the caller stops the message itself. <see cref="BridgeStatus.Busy"/>: the
+    /// server already has the file and the message goes. Use <see cref="CancelUpload"/>.
+    /// </summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int wa_cancel_upload(string messageId);
+
+    /// <summary>
+    /// Stops the upload of the media message <paramref name="messageId"/>; see
+    /// <see cref="wa_cancel_upload"/>. An ID the bridge wouldn't send under returns
+    /// <see cref="BridgeStatus.InvalidArgument"/> without a call.
+    /// </summary>
+    public static BridgeStatus CancelUpload(string? messageId)
+    {
+        if (!IsValidOutgoingMessageId(messageId))
+        {
+            return BridgeStatus.InvalidArgument;
+        }
+
+        var status = wa_cancel_upload(messageId);
+        // SEC-FFI-02: only the documented answers.
+        return status switch
+        {
+            (int)BridgeStatus.Ok => BridgeStatus.Ok,
+            (int)BridgeStatus.NotFound => BridgeStatus.NotFound,
+            (int)BridgeStatus.Busy => BridgeStatus.Busy,
+            (int)BridgeStatus.InvalidArgument => BridgeStatus.InvalidArgument,
+            (int)BridgeStatus.Panic => BridgeStatus.Panic,
+            _ => BridgeStatus.InvalidResponse,
+        };
+    }
 
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int wa_is_authenticated(string dbPath);

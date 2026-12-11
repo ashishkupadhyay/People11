@@ -15,6 +15,25 @@ public interface IWhatsAppProvider : IMessagingProvider
     event EventHandler<string>? HistoryMessagesUpdated;
     event EventHandler<(string ChatId, string? PictureUrl)>? ChatPictureUpdated;
     event EventHandler<(string MessageId, long BytesReceived, long TotalBytes)>? MediaDownloadProgress;
+
+    /// <summary>
+    /// The upload of one of the user's media messages changed (plan-02 stage 2b, UX-CHAT-32).
+    /// Raised on a background thread.
+    /// </summary>
+    event EventHandler<MediaUploadProgress>? MediaUploadProgressChanged;
+
+    /// <summary>
+    /// What the upload of <paramref name="messageId"/> is doing now, for a bubble that appears
+    /// after the last <see cref="MediaUploadProgressChanged"/>.
+    /// </summary>
+    MediaUploadProgress GetMediaUploadProgress(string messageId);
+
+    /// <summary>
+    /// Stops sending a media message whose upload hasn't finished; it then shows "Not sent" with
+    /// Retry. False when it's too late: the server has the file and the message goes.
+    /// </summary>
+    Task<bool> CancelMediaUploadAsync(string messageId);
+
     Task AuthenticateAsync(CancellationToken ct = default);
     Task SignOutAsync(CancellationToken ct = default);
     Task ReauthenticateAsync(CancellationToken ct = default);
