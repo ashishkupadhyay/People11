@@ -453,12 +453,24 @@ public partial class ChatListViewModel : ViewModelBase
     private DateTimeOffset _lastInitialSyncActivity = DateTimeOffset.MinValue;
     private int _completingInitialSync;
 
+    // Avatars are fetched while the sync screen waits for the recent history, so they don't add
+    // their own wait at the end (sync screen option 1). 0 = not started, 1 = running or done.
+    private int _avatarPrefetchStarted;
+    private Task? _initialAvatarPrefetch;
+    private const double AvatarPrefetchDelaySeconds = 8;
+
+    // The bridge holds the sync open until the phone's recent history is in, and gives up itself
+    // after 60 s without a chunk. This cap is only for a bridge that never answers.
+    private const double InitialSyncHardLimitSeconds = 300;
+
     private void StartSyncWatchdog()
     {
         var now = DateTimeOffset.UtcNow;
         _initialSyncStartTime = now;
         _lastInitialSyncActivity = now;
         _completingInitialSync = 0;
+        Volatile.Write(ref _avatarPrefetchStarted, 0);
+        _initialAvatarPrefetch = null;
         _syncWatchdogTimer?.Dispose();
         _syncWatchdogTimer = new System.Threading.Timer(OnSyncWatchdogTick, null, 4000, 1500);
     }
@@ -491,9 +503,14 @@ public partial class ChatListViewModel : ViewModelBase
         var idleSec = (DateTimeOffset.UtcNow - _lastInitialSyncActivity).TotalSeconds;
         var totalSec = (DateTimeOffset.UtcNow - _initialSyncStartTime).TotalSeconds;
 
-        // Trust Rust's sync progress monitor; only act as a 25s-idle / 180s-max emergency stall guard
+        if (totalSec >= AvatarPrefetchDelaySeconds && Volatile.Read(ref _completingInitialSync) == 0)
+        {
+            StartInitialAvatarPrefetch();
+        }
+
+        // Trust Rust's sync progress monitor; only act as a 25 s idle / 5 min emergency stall guard.
         bool nativeIdleLongEnough = _provider is not IWhatsAppProvider wp || !wp.GetNativeSyncStatus().IsSyncing;
-        if ((nativeIdleLongEnough && idleSec >= 25.0 && totalSec >= 30.0) || totalSec >= 180)
+        if ((nativeIdleLongEnough && idleSec >= 25.0 && totalSec >= 30.0) || totalSec >= InitialSyncHardLimitSeconds)
         {
             if (Volatile.Read(ref _completingInitialSync) == 0)
             {
@@ -503,6 +520,47 @@ public partial class ChatListViewModel : ViewModelBase
             }
             CompleteInitialSync();
         }
+    }
+
+    /// <summary>
+    /// Starts fetching avatars for the chats the first history chunk brought, while the sync
+    /// screen waits for the rest. Tried again on a later tick if no chats are in yet.
+    /// </summary>
+    private void StartInitialAvatarPrefetch()
+    {
+        if (_provider is not IWhatsAppProvider waProvider
+            || Interlocked.CompareExchange(ref _avatarPrefetchStarted, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _initialAvatarPrefetch = Task.Run(async () =>
+        {
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var chats = await _provider.GetChatsAsync().ConfigureAwait(false);
+                if (chats.Count == 0)
+                {
+                    Volatile.Write(ref _avatarPrefetchStarted, 0);
+                    return;
+                }
+
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+                await waProvider.RefreshMissingProfilePicturesAsync(chats, cts.Token).ConfigureAwait(false);
+                _logger?.LogInformation(
+                    "Sync screen: avatars for {Count} chats fetched during the download in {Ms} ms.",
+                    chats.Count, timer.ElapsedMilliseconds);
+            }
+            catch (OperationCanceledException)
+            {
+                _logger?.LogInformation("Sync screen: avatar fetch during the download stopped at its 90 s limit.");
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Sync screen: avatar fetch during the download failed.");
+            }
+        });
     }
 
     private void CompleteInitialSync()
@@ -579,7 +637,13 @@ public partial class ChatListViewModel : ViewModelBase
                 });
                 LogStep("UI update");
 
-                // 3. Cache initial group and recent chat profile pictures (bounded to 25s)
+                // 3. Cache initial group and recent chat profile pictures (bounded to 25s). Most were
+                // fetched during the download; let a fetch still running finish first, then pick up
+                // chats that arrived after it started.
+                if (_initialAvatarPrefetch is { IsCompleted: false } prefetch)
+                {
+                    await RunStep("avatars from the download", () => prefetch, TimeSpan.FromSeconds(10));
+                }
                 if (_provider is IWhatsAppProvider waPicProvider && sortedSnapshot.Count > 0)
                 {
                     await RunStep("profile pictures", async () =>
@@ -792,10 +856,12 @@ public partial class ChatListViewModel : ViewModelBase
             if (chat != null)
             {
                 string? previousLastMsgId = chat.LastMessage?.Id;
+                // By ID; content matching only for a preview still under an older "pending_" ID
+                // (plan-02 stage 2c: sent messages carry their WhatsApp ID from the start).
                 bool matchesExistingLast = chat.LastMessage != null && (
                     chat.LastMessage.Id == msg.Id
                     || (msg.IsOutgoing && chat.LastMessage.IsOutgoing &&
-                        (chat.LastMessage.Id.StartsWith("pending_") || chat.LastMessage.Status == MessageStatus.Sending) &&
+                        chat.LastMessage.Id.StartsWith("pending_", StringComparison.Ordinal) &&
                         Math.Abs((msg.Timestamp - chat.LastMessage.Timestamp).TotalSeconds) <= 120 &&
                         (chat.LastMessage.Content?.Text == msg.Content?.Text ||
                          (chat.LastMessage.Content?.Type != MessageContentType.Text && chat.LastMessage.Content?.Type == msg.Content?.Type))));
@@ -803,10 +869,9 @@ public partial class ChatListViewModel : ViewModelBase
                 if (matchesExistingLast && chat.LastMessage != null)
                 {
                     chat.LastMessage.Id = msg.Id;
-                    if (msg.Status >= chat.LastMessage.Status)
-                    {
-                        chat.LastMessage.Status = msg.Status;
-                    }
+                    // Forward only: a late ack still clears "Not sent", and a read message never
+                    // turns Failed (MessageStatusRules).
+                    chat.LastMessage.Status = People.Core.Helpers.MessageStatusRules.Merge(chat.LastMessage.Status, msg.Status);
                     if (msg.IsRevoked)
                     {
                         chat.LastMessage.IsRevoked = true;
@@ -1235,9 +1300,10 @@ public partial class ChatListViewModel : ViewModelBase
                             if (sameLastMsgId && existing.LastMessage != null && incoming.LastMessage != null)
                             {
                                 bool refreshed = false;
-                                if (incoming.LastMessage.Status > existing.LastMessage.Status)
+                                var mergedStatus = People.Core.Helpers.MessageStatusRules.Merge(existing.LastMessage.Status, incoming.LastMessage.Status);
+                                if (mergedStatus != existing.LastMessage.Status)
                                 {
-                                    existing.LastMessage.Status = incoming.LastMessage.Status;
+                                    existing.LastMessage.Status = mergedStatus;
                                     refreshed = true;
                                 }
                                 if (incoming.LastMessage.IsRevoked && !existing.LastMessage.IsRevoked)
@@ -1275,10 +1341,9 @@ public partial class ChatListViewModel : ViewModelBase
                                 if (incoming.LastMessage != null)
                                 {
                                     if (existing.LastMessage != null &&
-                                        existing.LastMessage.Id == incoming.LastMessage.Id &&
-                                        existing.LastMessage.Status > incoming.LastMessage.Status)
+                                        existing.LastMessage.Id == incoming.LastMessage.Id)
                                     {
-                                        incoming.LastMessage.Status = existing.LastMessage.Status;
+                                        incoming.LastMessage.Status = People.Core.Helpers.MessageStatusRules.Merge(existing.LastMessage.Status, incoming.LastMessage.Status);
                                     }
                                     existing.LastMessage = incoming.LastMessage;
                                     existing.RefreshLastMessagePreview();

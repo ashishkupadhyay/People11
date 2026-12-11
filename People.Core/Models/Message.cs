@@ -228,7 +228,26 @@ public class Message : INotifyPropertyChanged
 
     [NotMapped]
     public string SenderAvatarDisplayName => People.Core.Helpers.ContactNameHelper.GetAvatarDisplayName(_senderName);
-    public DateTimeOffset Timestamp { get; set; }
+
+    private DateTimeOffset _timestamp;
+
+    /// <summary>
+    /// WhatsApp's time for the message. A message the user sent shows the PC's time until the
+    /// server's ack replaces it (REL-TIME-01), so the bubble's time can change once.
+    /// </summary>
+    public DateTimeOffset Timestamp
+    {
+        get => _timestamp;
+        set
+        {
+            if (_timestamp != value)
+            {
+                _timestamp = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(FormattedTime));
+            }
+        }
+    }
     private bool _isEdited;
     public bool IsEdited
     {

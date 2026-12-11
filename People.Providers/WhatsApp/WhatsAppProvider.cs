@@ -102,6 +102,9 @@ public class WhatsAppProvider : IWhatsAppProvider
     // Outbox queue for offline message persistence and background dispatching
     private readonly ConcurrentQueue<Message> _outboxQueue = new();
     private readonly ConcurrentDictionary<string, int> _outboxRetryCounts = new();
+    // IDs of queued messages the user deleted before they were sent. The queue can't drop an item
+    // in the middle, so the outbox skips these when it reaches them.
+    private readonly ConcurrentDictionary<string, byte> _outboxDropped = new(StringComparer.Ordinal);
     // IDs of media sends whose upload is running right now (direct or from the outbox). The
     // outbox and the pending-message loader skip them, so one file is never uploaded twice at once.
     private readonly ConcurrentDictionary<string, byte> _mediaSendsInFlight = new();
@@ -1125,7 +1128,10 @@ public class WhatsAppProvider : IWhatsAppProvider
                         DurationSeconds = duration
                     },
                     Timestamp = GetOptionalInt64(root, "timestamp") is long tsSec ? DateTimeOffset.FromUnixTimeSeconds(tsSec) : DateTimeOffset.UtcNow,
-                    Status = GetOptionalInt32(root, "status") is int stVal ? (MessageStatus)stVal : (isOutgoingMsg ? MessageStatus.Sent : MessageStatus.Delivered),
+                    // SEC-FFI-02: a status outside the enum would pass every merge check unpredictably.
+                    Status = GetOptionalInt32(root, "status") is int stVal && People.Core.Helpers.MessageStatusRules.IsKnown(stVal)
+                        ? (MessageStatus)stVal
+                        : (isOutgoingMsg ? MessageStatus.Sent : MessageStatus.Delivered),
                     IsOutgoing = isOutgoingMsg,
                     IsEdited = GetOptionalBool(root, "isEdited"),
                     IsRevoked = isRevoked,
@@ -1693,13 +1699,19 @@ public class WhatsAppProvider : IWhatsAppProvider
             }
         }
 
-        // 3. Always merge pending outgoing messages (Status == Sending) from in-memory outbox
+        // 3. The user's own messages WhatsApp hasn't confirmed. The store has every one of them
+        // (committed before sending, REL-SEND-01): one sent offline is only there, and one that
+        // failed may still say "sending" in the bridge's copy, but must show "Not sent" with Retry
+        // (REL-SEND-02, UX-CHAT-29). Then anything queued that the store lacks.
+        await MergeUnconfirmedOutgoingAsync(chatId, resultList, limit);
+
         var cleanChatId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
         var bareUser = cleanChatId.Split('@')[0].Split(':')[0];
 
         var pendingMessages = new List<Message>();
         foreach (var p in _outboxQueue)
         {
+            if (_outboxDropped.ContainsKey(p.Id)) continue;
             var c = p.ChatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? p.ChatId[3..] : p.ChatId;
             var cBare = c.Split('@')[0].Split(':')[0];
             if (string.Equals(c, cleanChatId, StringComparison.OrdinalIgnoreCase) ||
@@ -1714,9 +1726,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         foreach (var p in pendingMessages)
         {
-            // Only add if not already in resultList by ID and not replaced by a sent message with matching text near timestamp
-            if (!resultList.Any(r => r.Id == p.Id) &&
-                !resultList.Any(r => r.IsOutgoing && r.Status != MessageStatus.Sending && r.Content?.Text == p.Content?.Text && Math.Abs((r.Timestamp - p.Timestamp).TotalSeconds) <= 120))
+            if (!resultList.Any(r => r.Id == p.Id) && !IsLegacyPendingAlreadySent(p, resultList))
             {
                 resultList.Add(CloneMessage(p));
             }
@@ -1729,6 +1739,68 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
         return orderedResult;
     }
+
+    /// <summary>
+    /// Adds the chat's unconfirmed messages from the store to <paramref name="resultList"/>, and
+    /// moves the status of those already in it forward to the store's (a failure the bridge's copy
+    /// doesn't know about). Never moves a status back (MessageStatusRules).
+    /// </summary>
+    private async Task MergeUnconfirmedOutgoingAsync(string chatId, List<Message> resultList, int limit)
+    {
+        if (_messageRepository == null) return;
+
+        IReadOnlyList<Message> unconfirmed;
+        try
+        {
+            unconfirmed = await _messageRepository.GetUnconfirmedOutgoingMessagesAsync(PlatformId, chatId);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Couldn't read the unsent messages of a chat");
+            return;
+        }
+        if (unconfirmed.Count == 0) return;
+
+        // A full page begins at its oldest message; an unsent message older than that belongs to
+        // an older page and would otherwise show above a gap.
+        var oldestShown = resultList.Count >= limit && resultList.Count > 0
+            ? resultList.Min(m => m.Timestamp)
+            : DateTimeOffset.MinValue;
+
+        var added = new List<Message>();
+        foreach (var stored in unconfirmed)
+        {
+            if (_outboxDropped.ContainsKey(stored.Id)) continue;
+
+            var shown = resultList.Find(r => string.Equals(r.Id, stored.Id, StringComparison.Ordinal));
+            if (shown != null)
+            {
+                shown.Status = People.Core.Helpers.MessageStatusRules.Merge(shown.Status, stored.Status);
+                continue;
+            }
+
+            if (stored.Timestamp < oldestShown || IsLegacyPendingAlreadySent(stored, resultList)) continue;
+            added.Add(stored);
+        }
+
+        if (added.Count > 0)
+        {
+            EnrichLocalMessagesFromNative(added);
+            resultList.AddRange(added);
+        }
+    }
+
+    /// <summary>
+    /// True for a message queued by an older version under a "pending_" ID whose sent copy is
+    /// already in <paramref name="shown"/> under its WhatsApp ID (same text, within two minutes).
+    /// Messages with WhatsApp IDs are matched by ID only, so two identical messages both show.
+    /// </summary>
+    private static bool IsLegacyPendingAlreadySent(Message pending, IEnumerable<Message> shown) =>
+        !WhatsAppNative.IsValidOutgoingMessageId(pending.Id) &&
+        shown.Any(r => r.IsOutgoing &&
+                       r.Status != MessageStatus.Sending &&
+                       r.Content?.Text == pending.Content?.Text &&
+                       Math.Abs((r.Timestamp - pending.Timestamp).TotalSeconds) <= 120);
 
     private IReadOnlyList<Message> UpsertMemoryCacheMessages(string chatId, IEnumerable<Message> incoming)
     {
@@ -1745,10 +1817,16 @@ public class WhatsAppProvider : IWhatsAppProvider
                 var existing = list.FirstOrDefault(x => x.Id == m.Id);
                 if (existing != null)
                 {
-                    if (m.Status > existing.Status)
+                    // A sent message keeps the PC's time until a copy WhatsApp confirmed brings
+                    // WhatsApp's (REL-TIME-01); read before the status merge below.
+                    if (existing.IsOutgoing &&
+                        People.Core.Helpers.MessageStatusRules.ShouldTakeTimestamp(isOutgoing: true, m.Status) &&
+                        m.Timestamp != default && m.Timestamp != existing.Timestamp)
                     {
-                        existing.Status = m.Status;
+                        existing.Timestamp = m.Timestamp;
                     }
+                    // Forward only; a read message never turns Failed and nothing returns to Sending.
+                    existing.Status = People.Core.Helpers.MessageStatusRules.Merge(existing.Status, m.Status);
                     if (m.IsEdited)
                     {
                         existing.IsEdited = true;
@@ -2145,7 +2223,10 @@ public class WhatsAppProvider : IWhatsAppProvider
             Timestamp = dto.Timestamp > 0
                 ? DateTimeOffset.FromUnixTimeSeconds(dto.Timestamp)
                 : DateTimeOffset.UnixEpoch,
-            Status = (MessageStatus)dto.Status,
+            // SEC-FFI-02: only a status the app knows.
+            Status = People.Core.Helpers.MessageStatusRules.IsKnown(dto.Status)
+                ? (MessageStatus)dto.Status
+                : (dto.IsOutgoing ? MessageStatus.Sent : MessageStatus.Delivered),
             IsEdited = !isRevoked && dto.IsEdited,
             QuotedText = isRevoked ? null : dto.QuotedText,
             QuotedSender = isRevoked ? null : dto.QuotedSender,
@@ -2456,29 +2537,39 @@ public class WhatsAppProvider : IWhatsAppProvider
         if (_messageRepository == null) return;
         try
         {
+            bool queuedAny = false;
             var pending = await _messageRepository.GetPendingOutgoingMessagesAsync(PlatformId);
             foreach (var msg in pending)
             {
-                if (msg.Status == MessageStatus.Sent || msg.Status == MessageStatus.Read)
+                if (msg.Status != MessageStatus.Sending)
                     continue;
 
                 // A direct media send still uploading is saved as Sending too; don't queue it again.
                 if (_mediaSendsInFlight.ContainsKey(msg.Id))
                     continue;
 
-                // If pending message is older than 2 hours, mark as Failed instead of retrying endlessly on boot
+                // If pending message is older than 2 hours, mark as Failed instead of retrying endlessly on boot.
+                // It then shows "Not sent" with Retry (UX-CHAT-29).
                 if (DateTimeOffset.UtcNow - msg.Timestamp > TimeSpan.FromHours(2))
                 {
-                    msg.Status = MessageStatus.Failed;
-                    await _messageRepository.SaveAsync(msg);
+                    await MarkOutgoingFailedAsync(msg);
                     continue;
                 }
 
+                // Includes messages written before the connection dropped and never acked: the
+                // bridge sends them again under the same ID, or repeats the confirmation if the ack
+                // came in meanwhile (plan-02 stage 2c, REL-SEND-03).
                 if (!_outboxQueue.Any(m => m.Id == msg.Id))
                 {
                     _outboxQueue.Enqueue(msg);
-                    _logger?.LogInformation("Loaded pending outbox message {Id} for chat {ChatId}", msg.Id, msg.ChatId);
+                    queuedAny = true;
+                    _logger?.LogInformation("Loaded pending outbox message {Id}", msg.Id);
                 }
+            }
+
+            if (queuedAny)
+            {
+                _ = ProcessOutboxQueueAsync();
             }
         }
         catch (Exception ex)
@@ -2498,6 +2589,95 @@ public class WhatsAppProvider : IWhatsAppProvider
             _outboxQueue.Enqueue(CloneMessage(msg));
         }
         _ = ProcessOutboxQueueAsync();
+    }
+
+    /// <summary>
+    /// Stops a queued message from being sent: the user deleted it (plan-02 stage 2c). A send
+    /// already being written can't be called back.
+    /// </summary>
+    private void DropFromOutbox(string messageId)
+    {
+        if (_outboxQueue.Any(m => m.Id == messageId))
+        {
+            _outboxDropped.TryAdd(messageId, 0);
+        }
+    }
+
+    /// <summary>
+    /// Marks the user's message Failed in the store, the chat's cache and the open chat, where it
+    /// shows "Not sent" with Retry (UX-CHAT-29, REL-SEND-02). Every layer merges the status, so a
+    /// message WhatsApp confirmed in the meantime stays confirmed.
+    /// </summary>
+    private async Task MarkOutgoingFailedAsync(Message msg)
+    {
+        var failed = CloneMessage(msg);
+        failed.Status = MessageStatus.Failed;
+        if (_messageRepository != null)
+        {
+            try { await _messageRepository.SaveAsync(CloneMessage(failed)); }
+            catch (Exception ex) { _logger?.LogWarning(ex, "Failed to save failed message {Id}", failed.Id); }
+        }
+
+        var canonChatId = CanonicalizeCacheKey(failed.ChatId);
+        if (!string.IsNullOrEmpty(canonChatId) && _memoryMessageCache.ContainsKey(canonChatId))
+        {
+            UpsertMemoryCacheMessages(canonChatId, new[] { failed });
+        }
+        MessageReceived?.Invoke(this, new MessageReceivedEventArgs(failed));
+    }
+
+    /// <summary>
+    /// Gives a message queued by an older version (a "pending_" ID, which WhatsApp can't use) its
+    /// WhatsApp ID before its next attempt, so every attempt from now on uses that ID
+    /// (REL-SEND-01). The row moves to the new ID, the chat's last message follows it, and the open
+    /// chat re-keys its bubble from the event.
+    /// </summary>
+    private async Task AssignWhatsAppIdAsync(Message msg)
+    {
+        var oldId = msg.Id;
+        var newId = CreateMessageId();
+        msg.Id = newId;
+        if (_outboxRetryCounts.TryRemove(oldId, out var count))
+        {
+            _outboxRetryCounts[newId] = count;
+        }
+
+        var canonChatId = CanonicalizeCacheKey(msg.ChatId);
+        if (!string.IsNullOrEmpty(canonChatId) && _memoryMessageCache.TryGetValue(canonChatId, out var cachedList))
+        {
+            lock (cachedList)
+            {
+                cachedList.RemoveAll(m => m.Id == oldId);
+            }
+            UpsertMemoryCacheMessages(canonChatId, new[] { msg });
+        }
+
+        if (_messageRepository != null)
+        {
+            try
+            {
+                // The new row and the chat's pointer first, then the old row: Chat.LastMessageId
+                // is a foreign key.
+                await _messageRepository.SaveAsync(CloneMessage(msg));
+                if (_chatRepository != null)
+                {
+                    var chat = await _chatRepository.GetByIdAsync(canonChatId)
+                        ?? await _chatRepository.GetByIdAsync(msg.ChatId);
+                    if (chat?.LastMessage?.Id == oldId)
+                    {
+                        chat.LastMessage = CloneMessage(msg);
+                        await _chatRepository.SaveAsync(chat);
+                    }
+                }
+                await _messageRepository.DeleteAsync(oldId);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Couldn't store queued message {OldId} under its WhatsApp ID {NewId}", oldId, newId);
+            }
+        }
+
+        MessageReceived?.Invoke(this, new MessageReceivedEventArgs(CloneMessage(msg)));
     }
 
     public async Task ProcessOutboxQueueAsync()
@@ -2522,11 +2702,11 @@ public class WhatsAppProvider : IWhatsAppProvider
                     break;
                 }
 
-                // If already sent or read, dequeue and skip
-                if (msg.Status == MessageStatus.Sent || msg.Status == MessageStatus.Read)
+                // Deleted while it waited, or already confirmed: nothing to send.
+                if (_outboxDropped.ContainsKey(msg.Id) ||
+                    msg.Status == MessageStatus.Sent || msg.Status == MessageStatus.Delivered || msg.Status == MessageStatus.Read)
                 {
-                    _outboxQueue.TryDequeue(out _);
-                    _outboxRetryCounts.TryRemove(msg.Id, out _);
+                    RemoveOutboxHead(msg.Id);
                     continue;
                 }
 
@@ -2534,13 +2714,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                 if (retries > 15)
                 {
                     _logger?.LogWarning("Outbox message {Id} exceeded maximum retry attempts (15). Marking as Failed.", msg.Id);
-                    _outboxQueue.TryDequeue(out _);
-                    _outboxRetryCounts.TryRemove(msg.Id, out _);
-                    msg.Status = MessageStatus.Failed;
-                    if (_messageRepository != null)
-                    {
-                        try { await _messageRepository.SaveAsync(msg); } catch { }
-                    }
+                    RemoveOutboxHead(msg.Id);
+                    await MarkOutgoingFailedAsync(msg);
                     continue;
                 }
 
@@ -2551,9 +2726,14 @@ public class WhatsAppProvider : IWhatsAppProvider
                     break;
                 }
 
-                _logger?.LogInformation("Dispatching queued message {Id} to {ChatId} (attempt {Attempt})", msg.Id, msg.ChatId, retries + 1);
+                if (!WhatsAppNative.IsValidOutgoingMessageId(msg.Id))
+                {
+                    await AssignWhatsAppIdAsync(msg);
+                }
 
-                string? realId = null;
+                _logger?.LogInformation("Dispatching queued message {Id} (attempt {Attempt})", msg.Id, retries + 1);
+
+                bool written = false;
                 bool mediaFailedForGood = false;
                 if (isMediaSend) _mediaSendsInFlight.TryAdd(msg.Id, 0);
                 try
@@ -2572,7 +2752,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                             msg.Content.Text,
                             quotedId,
                             msg.Content.QuotedText ?? msg.QuotedText,
-                            msg.Content.QuotedParticipant ?? msg.QuotedParticipant ?? msg.Content.QuotedSender ?? msg.QuotedSender);
+                            msg.Content.QuotedParticipant ?? msg.QuotedParticipant ?? msg.Content.QuotedSender ?? msg.QuotedSender,
+                            msg.Id);
                     }
                     else if (!string.IsNullOrEmpty(msg.Content.LocalFilePath) && File.Exists(msg.Content.LocalFilePath))
                     {
@@ -2582,14 +2763,15 @@ public class WhatsAppProvider : IWhatsAppProvider
                             msg.Content.LocalFilePath,
                             ToBridgeMediaType(msg.Content.Type),
                             msg.Content.Caption ?? msg.Content.Text,
-                            msg.Content.FileName);
+                            msg.Content.FileName,
+                            msg.Id);
                     }
 
                     if (sendResult is { } r)
                     {
-                        if (r.IsSuccess && IsPlausibleMessageId(r.Payload))
+                        if (r.IsSuccess)
                         {
-                            realId = r.Payload;
+                            written = true;
                         }
                         else
                         {
@@ -2611,69 +2793,17 @@ public class WhatsAppProvider : IWhatsAppProvider
                 {
                     // The upload started and then failed. Retrying on a timer would upload the whole
                     // file again each time; the user retries from the failed bubble instead.
-                    _outboxQueue.TryDequeue(out _);
-                    _outboxRetryCounts.TryRemove(msg.Id, out _);
-                    msg.Status = MessageStatus.Failed;
-                    if (_messageRepository != null)
-                    {
-                        try { await _messageRepository.SaveAsync(CloneMessage(msg)); }
-                        catch (Exception ex) { _logger?.LogWarning(ex, "Failed to save failed media message {Id}", msg.Id); }
-                    }
-                    MessageReceived?.Invoke(this, new MessageReceivedEventArgs(CloneMessage(msg)));
+                    RemoveOutboxHead(msg.Id);
+                    await MarkOutgoingFailedAsync(msg);
                     continue;
                 }
 
-                if (realId != null)
+                if (written)
                 {
-                    _outboxQueue.TryDequeue(out _);
-                    _outboxRetryCounts.TryRemove(msg.Id, out _);
-
-                    var oldId = msg.Id;
-                    var canonChatId = CanonicalizeCacheKey(msg.ChatId);
-                    var sentMsg = CloneMessage(msg);
-                    sentMsg.Id = realId;
-                    sentMsg.ChatId = canonChatId;
-                    bool isSelf = WhatsAppNative.wa_is_self_chat(_client, msg.ChatId) == 1;
-                    sentMsg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
-
-                    if (!string.IsNullOrEmpty(canonChatId) && _memoryMessageCache.TryGetValue(canonChatId, out var cachedList))
-                    {
-                        lock (cachedList)
-                        {
-                            cachedList.RemoveAll(m => m.Id == oldId);
-                        }
-                        UpsertMemoryCacheMessages(canonChatId, new[] { sentMsg });
-                    }
-
-                    if (_messageRepository != null)
-                    {
-                        try
-                        {
-                            // Persist real message and re-point Chat.LastMessageId BEFORE deleting pending placeholder (avoids FK violation)
-                            await _messageRepository.SaveAsync(sentMsg);
-
-                            if (_chatRepository != null)
-                            {
-                                var chat = await _chatRepository.GetByIdAsync(canonChatId)
-                                    ?? await _chatRepository.GetByIdAsync(msg.ChatId);
-                                if (chat != null)
-                                {
-                                    chat.LastMessage = CloneMessage(sentMsg);
-                                    chat.LastMessageTime = sentMsg.Timestamp;
-                                    await _chatRepository.SaveAsync(chat);
-                                }
-                            }
-
-                            await _messageRepository.DeleteAsync(oldId);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger?.LogError(ex, "Failed to update database for sent message {Id}", realId);
-                        }
-                    }
-
-                    MessageReceived?.Invoke(this, new MessageReceivedEventArgs(CloneMessage(sentMsg)));
-                    ChatUpdated?.Invoke(this, new ChatUpdatedEventArgs());
+                    // Written to WhatsApp under its own ID. It stays "sending" until the server's
+                    // ack arrives as a message event: Sent with WhatsApp's time, or Failed. The
+                    // bridge fails it when no ack comes, so nothing waits here (plan-02 stage 2c).
+                    RemoveOutboxHead(msg.Id);
                     continue;
                 }
 
@@ -2686,6 +2816,14 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             _outboxLock.Release();
         }
+    }
+
+    /// <summary>Removes the queue's head, which the caller peeked, and its bookkeeping.</summary>
+    private void RemoveOutboxHead(string messageId)
+    {
+        _outboxQueue.TryDequeue(out _);
+        _outboxRetryCounts.TryRemove(messageId, out _);
+        _outboxDropped.TryRemove(messageId, out _);
     }
 
     /// <summary>
@@ -2704,25 +2842,34 @@ public class WhatsAppProvider : IWhatsAppProvider
         _ => 3
     };
 
-    /// <summary>
-    /// SEC-FFI-02: a message ID from the bridge becomes a database key, so accept only a short
-    /// printable token (WhatsApp IDs are 16 to 32 letters and digits).
-    /// </summary>
-    private static bool IsPlausibleMessageId(string? id)
+    public string CreateMessageId()
     {
-        if (string.IsNullOrEmpty(id) || id.Length > 128) return false;
-        foreach (var c in id)
+        if (!IsTestingMode && _bridgeLoadError == null)
         {
-            if (char.IsControl(c) || char.IsWhiteSpace(c)) return false;
+            try
+            {
+                var id = WhatsAppNative.NewMessageId();
+                if (id != null) return id;
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+            {
+                // No usable bridge: the local generator below makes the same kind of ID.
+            }
         }
-        return true;
+        return CreateLocalMessageId();
     }
+
+    /// <summary>WhatsApp Web's ID shape, "3EB0" and 18 hex digits, from 9 random bytes.</summary>
+    private static string CreateLocalMessageId() =>
+        "3EB0" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(9));
 
     public async Task<Message> SendMessageAsync(string chatId, MessageContent content, string? clientMessageId = null, CancellationToken ct = default)
     {
         var msg = new Message
         {
-            Id = clientMessageId ?? ("pending_" + Guid.NewGuid().ToString("N")),
+            // REL-SEND-01: the WhatsApp ID exists before anything else and never changes. An ID
+            // the bridge wouldn't accept is replaced; the caller takes the returned one.
+            Id = WhatsAppNative.IsValidOutgoingMessageId(clientMessageId) ? clientMessageId : CreateMessageId(),
             ChatId = chatId,
             PlatformId = PlatformId,
             Content = content,
@@ -2740,10 +2887,28 @@ public class WhatsAppProvider : IWhatsAppProvider
             return msg;
         }
 
-        bool sentImmediately = false;
+        // Committed before any network call (REL-SEND-01), so quitting or a crash can't lose it:
+        // the outbox finds it again on the next connect (REL-SEND-03).
+        var canonSendChatId = CanonicalizeCacheKey(chatId);
+        if (_messageRepository != null)
+        {
+            try
+            {
+                await _messageRepository.SaveAsync(CloneMessage(msg));
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogError(ex, "Failed to persist outgoing message {Id}", msg.Id);
+            }
+        }
+        UpsertMemoryCacheMessages(canonSendChatId, new[] { msg });
+
+        bool written = false;
+        bool failedForGood = false;
+        bool connected = HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess();
         if (content.Type == MessageContentType.Text)
         {
-            if (HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess())
+            if (connected)
             {
                 try
                 {
@@ -2755,13 +2920,10 @@ public class WhatsAppProvider : IWhatsAppProvider
                     // No cancellation token once started: abandoning a send that the server may
                     // still accept would queue a duplicate. The bridge times the send out itself.
                     ct.ThrowIfCancellationRequested();
-                    var result = await WhatsAppCommands.SendMessageAsync(_client, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender);
-                    if (result.IsSuccess && IsPlausibleMessageId(result.Payload))
+                    var result = await WhatsAppCommands.SendMessageAsync(_client, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender, msg.Id);
+                    if (result.IsSuccess)
                     {
-                        msg.Id = result.Payload!;
-                        bool isSelf = WhatsAppNative.wa_is_self_chat(_client, chatId) == 1;
-                        msg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
-                        sentImmediately = true;
+                        written = true;
                     }
                     else
                     {
@@ -2774,86 +2936,121 @@ public class WhatsAppProvider : IWhatsAppProvider
                 }
             }
         }
-        else
+        else if (connected && !string.IsNullOrEmpty(content.LocalFilePath) && File.Exists(content.LocalFilePath))
         {
-            if (HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess() &&
-                !string.IsNullOrEmpty(content.LocalFilePath) && File.Exists(content.LocalFilePath))
-            {
-                _mediaSendsInFlight.TryAdd(msg.Id, 0);
-                try
-                {
-                    // As for text: no cancellation once the upload has started.
-                    ct.ThrowIfCancellationRequested();
-                    var result = await WhatsAppCommands.SendMediaAsync(
-                        _client,
-                        chatId,
-                        content.LocalFilePath,
-                        ToBridgeMediaType(content.Type),
-                        content.Caption ?? content.Text,
-                        content.FileName);
-
-                    if (result.IsSuccess && IsPlausibleMessageId(result.Payload))
-                    {
-                        msg.Id = result.Payload!;
-                        bool isSelf = WhatsAppNative.wa_is_self_chat(_client, chatId) == 1;
-                        msg.Status = isSelf ? MessageStatus.Read : MessageStatus.Sent;
-                        sentImmediately = true;
-                    }
-                    else
-                    {
-                        _logger?.LogInformation("Direct media send for message {Id} returned {Status}", msg.Id, result.Status);
-                        if (!MayRetryMediaSend(result.Status))
-                        {
-                            // The upload started and failed: show it as failed rather than
-                            // uploading the whole file again from the outbox timer.
-                            msg.Status = MessageStatus.Failed;
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger?.LogWarning(ex, "Direct media send failed for message {Id}", msg.Id);
-                }
-                finally
-                {
-                    _mediaSendsInFlight.TryRemove(msg.Id, out _);
-                }
-            }
-        }
-
-        var canonSendChatId = CanonicalizeCacheKey(chatId);
-        if (_messageRepository != null)
-        {
+            _mediaSendsInFlight.TryAdd(msg.Id, 0);
             try
             {
-                await _messageRepository.SaveAsync(CloneMessage(msg));
-                if (_chatRepository != null)
+                // As for text: no cancellation once the upload has started.
+                ct.ThrowIfCancellationRequested();
+                var result = await WhatsAppCommands.SendMediaAsync(
+                    _client,
+                    chatId,
+                    content.LocalFilePath,
+                    ToBridgeMediaType(content.Type),
+                    content.Caption ?? content.Text,
+                    content.FileName,
+                    msg.Id);
+
+                if (result.IsSuccess)
                 {
-                    var chat = await _chatRepository.GetByIdAsync(canonSendChatId)
-                        ?? await _chatRepository.GetByIdAsync(chatId);
-                    if (chat != null)
-                    {
-                        chat.LastMessage = CloneMessage(msg);
-                        chat.LastMessageTime = msg.Timestamp;
-                        await _chatRepository.SaveAsync(chat);
-                    }
+                    written = true;
+                }
+                else
+                {
+                    _logger?.LogInformation("Direct media send for message {Id} returned {Status}", msg.Id, result.Status);
+                    // The upload started and failed: show it as failed rather than uploading the
+                    // whole file again from the outbox timer.
+                    failedForGood = !MayRetryMediaSend(result.Status);
                 }
             }
             catch (Exception ex)
             {
-                _logger?.LogError(ex, "Failed to persist outgoing message {Id}", msg.Id);
+                _logger?.LogWarning(ex, "Direct media send failed for message {Id}", msg.Id);
+            }
+            finally
+            {
+                _mediaSendsInFlight.TryRemove(msg.Id, out _);
             }
         }
 
-        UpsertMemoryCacheMessages(canonSendChatId, new[] { msg });
-
-        if (!sentImmediately && msg.Status != MessageStatus.Failed)
+        if (failedForGood)
         {
-            _logger?.LogInformation("Message {Id} for chat {ChatId} enqueued in Outbox.", msg.Id, chatId);
+            await MarkOutgoingFailedAsync(msg);
+            msg.Status = MessageStatus.Failed;
+        }
+        else if (!written)
+        {
+            _logger?.LogInformation("Message {Id} enqueued in Outbox.", msg.Id);
             EnqueueOutbox(msg);
+        }
+        // Written: the message stays "sending" until the server's ack arrives as a message event,
+        // Sent with WhatsApp's time or Failed (plan-02 stage 2c, REL-SEND-02).
+
+        // The chat's last message, after the send so it doesn't delay it.
+        if (_chatRepository != null)
+        {
+            try
+            {
+                var chat = await _chatRepository.GetByIdAsync(canonSendChatId)
+                    ?? await _chatRepository.GetByIdAsync(chatId);
+                if (chat != null)
+                {
+                    chat.LastMessage = CloneMessage(msg);
+                    chat.LastMessageTime = msg.Timestamp;
+                    await _chatRepository.SaveAsync(chat);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Failed to update the chat of outgoing message {Id}", msg.Id);
+            }
         }
 
         return CloneMessage(msg);
+    }
+
+    public async Task<bool> RetryMessageAsync(string chatId, string messageId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(messageId) || _messageRepository == null) return false;
+        if (IsTestingMode || chatId.StartsWith("sample_wa_")) return false;
+        ct.ThrowIfCancellationRequested();
+
+        Message? msg;
+        try
+        {
+            // The user's Retry is the only way back to Sending (MessageStatusRules). A message
+            // that is already Sending again (an earlier Retry, or the outbox after a reconnect) is
+            // queued below; confirmed, deleted or unknown ones are left alone.
+            await _messageRepository.MarkForRetryAsync(messageId);
+            msg = await _messageRepository.GetByIdAsync(messageId);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Couldn't mark message {Id} for retry", messageId);
+            return false;
+        }
+        if (msg is not { IsOutgoing: true, Status: MessageStatus.Sending }) return false;
+
+        _outboxRetryCounts.TryRemove(msg.Id, out _);
+        _outboxDropped.TryRemove(msg.Id, out _);
+
+        // The chat's cache follows the store: its merge won't move Failed back to Sending.
+        var canonChatId = CanonicalizeCacheKey(msg.ChatId);
+        if (!string.IsNullOrEmpty(canonChatId) && _memoryMessageCache.TryGetValue(canonChatId, out var cachedList))
+        {
+            lock (cachedList)
+            {
+                foreach (var cached in cachedList)
+                {
+                    if (cached.Id == msg.Id) cached.Status = MessageStatus.Sending;
+                }
+            }
+        }
+
+        _logger?.LogInformation("Retrying message {Id}", msg.Id);
+        EnqueueOutbox(msg);
+        return true;
     }
 
     public (bool IsSyncing, int Progress) GetNativeSyncStatus()
@@ -3174,6 +3371,9 @@ public class WhatsAppProvider : IWhatsAppProvider
             return false;
 
         var cleanId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
+
+        // A message deleted before it was sent must never go out afterwards (plan-02 stage 2c).
+        DropFromOutbox(messageId);
 
         if (IsTestingMode || cleanId.StartsWith("sample_wa_"))
         {
