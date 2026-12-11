@@ -366,6 +366,38 @@ public sealed partial class ConversationPage : Page
         ScrollToTarget();
     }
 
+    /// <summary>
+    /// Tab or Shift+Tab into the messages lands on the newest message, which sits right above the
+    /// composer, instead of the last message that had focus (UX-KBD-09). Its Cancel or Retry is then
+    /// one Tab away. Arrow keys still move between messages, and a click is left alone.
+    /// </summary>
+    private void MessagesListView_GettingFocus(UIElement sender, GettingFocusEventArgs args)
+    {
+        if (args.FocusState != FocusState.Keyboard ||
+            args.Direction is not (FocusNavigationDirection.Next or FocusNavigationDirection.Previous))
+        {
+            return;
+        }
+        if (args.OldFocusedElement is DependencyObject old && IsInsideMessagesList(old)) return;
+
+        int count = MessagesListView.Items.Count;
+        // Not realized when scrolled away from the bottom: the list's own choice stands.
+        if (count == 0 || MessagesListView.ContainerFromIndex(count - 1) is not ListViewItem newest) return;
+        if (!ReferenceEquals(args.NewFocusedElement, newest))
+        {
+            args.TrySetNewFocusedElement(newest);
+        }
+    }
+
+    private bool IsInsideMessagesList(DependencyObject element)
+    {
+        for (var current = element; current != null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (ReferenceEquals(current, MessagesListView)) return true;
+        }
+        return false;
+    }
+
     private void UpdateBubbleMaxWidth(double availableWidth)
     {
         if (availableWidth <= 0) return;

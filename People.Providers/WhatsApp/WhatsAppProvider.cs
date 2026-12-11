@@ -100,8 +100,13 @@ public class WhatsAppProvider : IWhatsAppProvider
     // In-memory testing messages cache so sent messages persist during session
     private readonly List<Message> _testingMessages = new();
 
-    // Outbox queue for offline message persistence and background dispatching
+    // Outbox queue for offline message persistence and background dispatching. Texts only, in
+    // order; media wait in _mediaOutbox.
     private readonly ConcurrentQueue<Message> _outboxQueue = new();
+    // Media messages waiting to be sent again (ADR-P11), by ID. Apart from the text queue so their
+    // uploads run side by side, as direct sends do, and a long upload never holds back a text
+    // (plan-02 stage 2b retest 2, 2026-12-12: the second of two retried videos waited for the first).
+    private readonly ConcurrentDictionary<string, Message> _mediaOutbox = new(StringComparer.Ordinal);
     // Failed attempts to send each message on the current connection; a reconnect clears them.
     private readonly ConcurrentDictionary<string, int> _outboxRetryCounts = new();
     // When the outbox may try a message again after a failed attempt (OutboxRetryDelay), so one
@@ -401,6 +406,9 @@ public class WhatsAppProvider : IWhatsAppProvider
             _openUploadAttempts.Clear();
             _cancelledUploads.Clear();
         }
+        // Waiting messages belong to this account: none may go out from the next one.
+        _outboxQueue.Clear();
+        _mediaOutbox.Clear();
 
         await DisconnectAsync();
 
@@ -640,7 +648,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 instance.OnConnectionStateChanged(ConnectionState.Connecting);
             }
             // Messages queued while the dead connection still looked alive: keep reconnect waits short.
-            if (!instance._outboxQueue.IsEmpty)
+            if (!instance.OutboxIsEmpty)
             {
                 instance.RequestReconnect(ReconnectReason.MessageWaiting);
             }
@@ -1562,7 +1570,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         // Merge pending outbox messages
         var bareUser = cleanChatId.Split('@')[0].Split(':')[0];
-        foreach (var p in _outboxQueue)
+        foreach (var p in PendingOutboxMessages())
         {
             var c = CanonicalizeCacheKey(p.ChatId);
             var cBare = c.Split('@')[0].Split(':')[0];
@@ -1767,7 +1775,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         var bareUser = cleanChatId.Split('@')[0].Split(':')[0];
 
         var pendingMessages = new List<Message>();
-        foreach (var p in _outboxQueue)
+        foreach (var p in PendingOutboxMessages())
         {
             if (_outboxDropped.ContainsKey(p.Id)) continue;
             var c = p.ChatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? p.ChatId[3..] : p.ChatId;
@@ -2535,7 +2543,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 // Rapidly poll up to 30 times (every 250ms = 7.5s) until IsClientReady is true, then drain immediately
                 for (int i = 0; i < 30; i++)
                 {
-                    if (!_outboxQueue.IsEmpty && HasInternetAccess() && HasClient && IsClientReady && ConnectionState == ConnectionState.Connected)
+                    if (!OutboxIsEmpty && HasInternetAccess() && HasClient && IsClientReady && ConnectionState == ConnectionState.Connected)
                     {
                         await ProcessOutboxQueueAsync();
                         break;
@@ -2548,7 +2556,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     private void OnOutboxTimerTick(object? state)
     {
-        if (!_outboxQueue.IsEmpty && HasInternetAccess() && ConnectionState == ConnectionState.Connected)
+        if (!OutboxIsEmpty && HasInternetAccess() && ConnectionState == ConnectionState.Connected)
         {
             _ = ProcessOutboxQueueAsync();
         }
@@ -2638,7 +2646,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     continue;
 
                 // Already queued: the outbox applies the same limit when it reaches it.
-                if (_outboxQueue.Any(m => m.Id == msg.Id))
+                if (_mediaOutbox.ContainsKey(msg.Id) || _outboxQueue.Any(m => m.Id == msg.Id))
                     continue;
 
                 // Not sent for two hours: shows "Not sent" with Retry (UX-CHAT-29) instead of
@@ -2656,7 +2664,14 @@ public class WhatsAppProvider : IWhatsAppProvider
                 // Includes messages written before the connection dropped and never acked: the
                 // bridge sends them again under the same ID, or repeats the confirmation if the ack
                 // came in meanwhile (plan-02 stage 2c, REL-SEND-03).
-                _outboxQueue.Enqueue(msg);
+                if (msg.Content.Type == MessageContentType.Text)
+                {
+                    _outboxQueue.Enqueue(msg);
+                }
+                else
+                {
+                    _mediaOutbox[msg.Id] = msg;
+                }
                 TrackMediaUpload(msg);
                 queuedAny = true;
                 _logger?.LogInformation("Loaded pending outbox message {Id}", msg.Id);
@@ -2683,7 +2698,11 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             return;
         }
-        if (!_outboxQueue.Any(m => m.Id == msg.Id))
+        if (msg.Content.Type != MessageContentType.Text)
+        {
+            _mediaOutbox[msg.Id] = CloneMessage(msg);
+        }
+        else if (!_outboxQueue.Any(m => m.Id == msg.Id))
         {
             _outboxQueue.Enqueue(CloneMessage(msg));
         }
@@ -2694,8 +2713,9 @@ public class WhatsAppProvider : IWhatsAppProvider
     }
 
     /// <summary>
-    /// True when the outbox still holds a message for this chat (canonical ID) that wasn't
-    /// deleted. A new text then queues behind it instead of overtaking it.
+    /// True when the outbox still holds a text for this chat (canonical ID) that wasn't deleted. A
+    /// new text then queues behind it instead of overtaking it. A media message being sent again
+    /// doesn't hold texts back, as a direct media send never did (plan-02 stage 2b retest 2).
     /// </summary>
     private bool HasQueuedMessageForChat(string canonicalChatId)
     {
@@ -2872,8 +2892,167 @@ public class WhatsAppProvider : IWhatsAppProvider
         MessageReceived?.Invoke(this, new MessageReceivedEventArgs(CloneMessage(msg)));
     }
 
+    /// <summary>True when no text or media message is waiting to be sent again.</summary>
+    private bool OutboxIsEmpty => _outboxQueue.IsEmpty && _mediaOutbox.IsEmpty;
+
+    /// <summary>Every waiting message, texts first, for merging into a chat's messages.</summary>
+    private IEnumerable<Message> PendingOutboxMessages() => _outboxQueue.Concat(_mediaOutbox.Values);
+
+    /// <summary>Takes a media message out of the outbox, with its retry bookkeeping.</summary>
+    private bool RemoveFromMediaOutbox(string messageId)
+    {
+        bool removed = _mediaOutbox.TryRemove(messageId, out _);
+        _outboxRetryCounts.TryRemove(messageId, out _);
+        _outboxNotBefore.TryRemove(messageId, out _);
+        return removed;
+    }
+
+    /// <summary>
+    /// Starts every waiting media message that may go now, each in its own task, so retried and
+    /// queued uploads run side by side as direct sends do (the bridge runs up to three large
+    /// uploads at once). The limits are the text queue's: two hours, 15 failed tries in a row on
+    /// one connection, and the growing wait after a failure (ADR-P11).
+    /// </summary>
+    private async Task ProcessMediaOutboxAsync()
+    {
+        if (_mediaOutbox.IsEmpty) return;
+        if (!HasInternetAccess() || !HasClient || !IsClientReady || ConnectionState != ConnectionState.Connected)
+        {
+            return;
+        }
+
+        foreach (var (id, msg) in _mediaOutbox)
+        {
+            // Its upload is running (from here or a direct send): one upload per message.
+            if (_mediaSendsInFlight.ContainsKey(id)) continue;
+
+            // Deleted or cancelled while it waited (Cancel already showed it as not sent), or
+            // already confirmed: nothing to send.
+            if (_outboxDropped.ContainsKey(id) || _cancelledUploads.ContainsKey(id) ||
+                msg.Status == MessageStatus.Sent || msg.Status == MessageStatus.Delivered || msg.Status == MessageStatus.Read)
+            {
+                RemoveFromMediaOutbox(id);
+                continue;
+            }
+
+            if (HasWaitedTooLong(msg))
+            {
+                if (RemoveFromMediaOutbox(id))
+                {
+                    _logger?.LogWarning("Outbox message {Id} couldn't be sent for two hours; it shows as not sent.", id);
+                    await MarkOutgoingFailedAsync(msg);
+                }
+                continue;
+            }
+
+            int retries = _outboxRetryCounts.GetOrAdd(id, 0);
+            if (retries >= OutboxMaxFailuresPerConnection)
+            {
+                if (RemoveFromMediaOutbox(id))
+                {
+                    _logger?.LogWarning("Outbox message {Id} failed {Count} times in a row on one connection; it shows as not sent.", id, retries);
+                    await MarkOutgoingFailedAsync(msg);
+                }
+                continue;
+            }
+
+            // It failed a moment ago: it waits; the others don't.
+            if (_outboxNotBefore.TryGetValue(id, out var notBefore) && DateTimeOffset.UtcNow < notBefore) continue;
+
+            // Claimed before its task starts, so a second pass or a direct send can't start it too.
+            if (!_mediaSendsInFlight.TryAdd(id, 0)) continue;
+            int attempt = retries + 1;
+            _ = Task.Run(() => SendQueuedMediaAsync(msg, attempt));
+        }
+    }
+
+    /// <summary>
+    /// One attempt to send a waiting media message, claimed in <see cref="_mediaSendsInFlight"/> by
+    /// <see cref="ProcessMediaOutboxAsync"/>. Written: it leaves the outbox. Cancelled, refused, or
+    /// its file is gone: "Not sent" with Retry (UX-CHAT-29). Otherwise it waits and goes again.
+    /// </summary>
+    private async Task SendQueuedMediaAsync(Message msg, int attempt)
+    {
+        var claimedId = msg.Id;
+        bool written = false;
+        bool failedForGood = false;
+        try
+        {
+            if (!WhatsAppNative.IsValidOutgoingMessageId(msg.Id))
+            {
+                // A row queued by an older version: it moves to a WhatsApp ID first (REL-SEND-01).
+                _mediaOutbox.TryRemove(claimedId, out _);
+                await AssignWhatsAppIdAsync(msg);
+                _mediaSendsInFlight.TryAdd(msg.Id, 0);
+                _mediaOutbox[msg.Id] = msg;
+            }
+
+            _logger?.LogInformation("Dispatching queued message {Id} (attempt {Attempt})", msg.Id, attempt);
+            TrackMediaUpload(msg);
+            BridgeResult? sendResult = null;
+            bool fileMissing = false;
+            if (_cancelledUploads.ContainsKey(msg.Id))
+            {
+                // Cancelled since it was claimed: not sent (MediaSendFailedForGood).
+            }
+            else if (!string.IsNullOrEmpty(msg.Content.LocalFilePath) && File.Exists(msg.Content.LocalFilePath))
+            {
+                sendResult = await WhatsAppCommands.SendMediaAsync(
+                    _client,
+                    msg.ChatId,
+                    msg.Content.LocalFilePath,
+                    ToBridgeMediaType(msg.Content.Type),
+                    msg.Content.Caption ?? msg.Content.Text,
+                    msg.Content.FileName,
+                    msg.Id);
+                if (sendResult is { IsSuccess: true })
+                {
+                    written = true;
+                }
+                else if (sendResult is { } r)
+                {
+                    _logger?.LogInformation("Outbox send for message {Id} returned {Status}.", msg.Id, r.Status);
+                }
+            }
+            else
+            {
+                fileMissing = true;
+                _logger?.LogWarning("Outbox media message {Id}: its file is gone; it shows as not sent.", msg.Id);
+            }
+            failedForGood = MediaSendFailedForGood(msg.Id, sendResult, fileMissing);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Error executing send in outbox queue for message {Id}", msg.Id);
+            failedForGood = _cancelledUploads.ContainsKey(msg.Id);
+        }
+        finally
+        {
+            // Settled before the claim goes, so the next pass can't start it again in between.
+            if (written || failedForGood)
+            {
+                // Written: it stays "sending" until WhatsApp's ack (plan-02 stage 2c).
+                RemoveFromMediaOutbox(msg.Id);
+            }
+            else
+            {
+                int attempts = NoteFailedSendAttempt(msg.Id);
+                _logger?.LogInformation(
+                    "Outbox send did not succeed for message {Id} on attempt {Attempt}; next try in {Delay} s or after a reconnect.",
+                    msg.Id, attempts, (int)OutboxRetryDelay(attempts).TotalSeconds);
+            }
+            _mediaSendsInFlight.TryRemove(msg.Id, out _);
+            _mediaSendsInFlight.TryRemove(claimedId, out _);
+        }
+
+        // Cancelled, refused, or its file is gone: no later try helps, so it shows "Not sent" with
+        // Retry. A lost connection or a stall keeps the clock instead (ADR-P11).
+        if (failedForGood) await MarkOutgoingFailedAsync(msg);
+    }
+
     public async Task ProcessOutboxQueueAsync()
     {
+        await ProcessMediaOutboxAsync();
         if (_outboxQueue.IsEmpty) return;
         if (!HasInternetAccess() || !HasClient || !IsClientReady || ConnectionState != ConnectionState.Connected)
         {
@@ -2929,11 +3108,13 @@ public class WhatsAppProvider : IWhatsAppProvider
                     break;
                 }
 
-                bool isMediaSend = msg.Content.Type != MessageContentType.Text;
-                if (isMediaSend && _mediaSendsInFlight.ContainsKey(msg.Id))
+                if (msg.Content.Type != MessageContentType.Text)
                 {
-                    // Its upload is still running from an earlier attempt; wait for it to finish.
-                    break;
+                    // Media wait in their own outbox (ProcessMediaOutboxAsync).
+                    var media = msg;
+                    RemoveOutboxHead(media.Id);
+                    _mediaOutbox[media.Id] = media;
+                    continue;
                 }
 
                 if (!WhatsAppNative.IsValidOutgoingMessageId(msg.Id))
@@ -2944,87 +3125,33 @@ public class WhatsAppProvider : IWhatsAppProvider
                 _logger?.LogInformation("Dispatching queued message {Id} (attempt {Attempt})", msg.Id, retries + 1);
 
                 bool written = false;
-                bool mediaFailedForGood = false;
-                bool fileMissing = false;
-                if (isMediaSend)
-                {
-                    _mediaSendsInFlight.TryAdd(msg.Id, 0);
-                    TrackMediaUpload(msg);
-                }
                 try
                 {
-                    BridgeResult? sendResult = null;
-                    if (isMediaSend && _cancelledUploads.ContainsKey(msg.Id))
+                    var quotedId = msg.Content.QuotedMessageId ?? msg.QuotedMessageId;
+                    if (!string.IsNullOrEmpty(quotedId) && quotedId.StartsWith("pending_"))
                     {
-                        // Cancelled between the check above and now: not sent (MediaSendFailedForGood).
+                        quotedId = null;
                     }
-                    else if (msg.Content.Type == MessageContentType.Text)
+                    var sendResult = await WhatsAppCommands.SendMessageAsync(
+                        _client,
+                        msg.ChatId,
+                        msg.Content.Text,
+                        quotedId,
+                        msg.Content.QuotedText ?? msg.QuotedText,
+                        msg.Content.QuotedParticipant ?? msg.QuotedParticipant ?? msg.Content.QuotedSender ?? msg.QuotedSender,
+                        msg.Id);
+                    if (sendResult.IsSuccess)
                     {
-                        var quotedId = msg.Content.QuotedMessageId ?? msg.QuotedMessageId;
-                        if (!string.IsNullOrEmpty(quotedId) && quotedId.StartsWith("pending_"))
-                        {
-                            quotedId = null;
-                        }
-                        sendResult = await WhatsAppCommands.SendMessageAsync(
-                            _client,
-                            msg.ChatId,
-                            msg.Content.Text,
-                            quotedId,
-                            msg.Content.QuotedText ?? msg.QuotedText,
-                            msg.Content.QuotedParticipant ?? msg.QuotedParticipant ?? msg.Content.QuotedSender ?? msg.QuotedSender,
-                            msg.Id);
-                    }
-                    else if (!string.IsNullOrEmpty(msg.Content.LocalFilePath) && File.Exists(msg.Content.LocalFilePath))
-                    {
-                        sendResult = await WhatsAppCommands.SendMediaAsync(
-                            _client,
-                            msg.ChatId,
-                            msg.Content.LocalFilePath,
-                            ToBridgeMediaType(msg.Content.Type),
-                            msg.Content.Caption ?? msg.Content.Text,
-                            msg.Content.FileName,
-                            msg.Id);
+                        written = true;
                     }
                     else
                     {
-                        fileMissing = true;
-                        _logger?.LogWarning("Outbox media message {Id}: its file is gone; it shows as not sent.", msg.Id);
-                    }
-
-                    if (sendResult is { } r)
-                    {
-                        if (r.IsSuccess)
-                        {
-                            written = true;
-                        }
-                        else
-                        {
-                            _logger?.LogInformation("Outbox send for message {Id} returned {Status}.", msg.Id, r.Status);
-                        }
-                    }
-                    if (isMediaSend)
-                    {
-                        mediaFailedForGood = MediaSendFailedForGood(msg.Id, sendResult, fileMissing);
+                        _logger?.LogInformation("Outbox send for message {Id} returned {Status}.", msg.Id, sendResult.Status);
                     }
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogWarning(ex, "Error executing send in outbox queue for message {Id}", msg.Id);
-                    mediaFailedForGood = isMediaSend && _cancelledUploads.ContainsKey(msg.Id);
-                }
-                finally
-                {
-                    if (isMediaSend) _mediaSendsInFlight.TryRemove(msg.Id, out _);
-                }
-
-                if (mediaFailedForGood)
-                {
-                    // Cancelled by the user, refused by the media server, or a file that can't be
-                    // read: no later try helps, so it shows "Not sent" with Retry (UX-CHAT-29).
-                    // A lost connection or a stall keeps the clock instead (ADR-P11).
-                    RemoveOutboxHead(msg.Id);
-                    await MarkOutgoingFailedAsync(msg);
-                    continue;
                 }
 
                 if (written)
@@ -3224,8 +3351,9 @@ public class WhatsAppProvider : IWhatsAppProvider
             return true;
         }
 
-        // Waiting in the outbox: it leaves the queue when the outbox reaches it.
-        Message? msg = _outboxQueue.FirstOrDefault(m => m.Id == messageId);
+        // Waiting in the outbox: it leaves it now (media) or when the queue reaches it.
+        _mediaOutbox.TryRemove(messageId, out var msg);
+        msg ??= _outboxQueue.FirstOrDefault(m => m.Id == messageId);
         if (msg == null && _messageRepository != null)
         {
             try { msg = await _messageRepository.GetByIdAsync(messageId); }

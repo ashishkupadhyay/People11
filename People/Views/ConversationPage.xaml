@@ -91,7 +91,7 @@
                           Width="36" Height="36"
                           Foreground="{ThemeResource AppAccentBrush}"
                           AutomationProperties.Name="Loading conversation" />
-            <ListView x:Name="MessagesListView" ItemsSource="{x:Bind ViewModel.Messages, Mode=OneWay}" SelectionMode="None" ShowsScrollingPlaceholders="False" Padding="16,8,16,16" Loaded="MessagesListView_Loaded" x:Uid="MessagesList" AutomationProperties.AutomationId="MessagesListView">
+            <ListView x:Name="MessagesListView" ItemsSource="{x:Bind ViewModel.Messages, Mode=OneWay}" SelectionMode="None" ShowsScrollingPlaceholders="False" Padding="16,8,16,16" Loaded="MessagesListView_Loaded" GettingFocus="MessagesListView_GettingFocus" x:Uid="MessagesList" AutomationProperties.AutomationId="MessagesListView">
                     <ListView.Resources>
                         <SolidColorBrush x:Key="ListViewItemPlaceholderBackground" Color="Transparent" />
                         <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
