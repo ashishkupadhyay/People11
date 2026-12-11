@@ -101,7 +101,15 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     // Outbox queue for offline message persistence and background dispatching
     private readonly ConcurrentQueue<Message> _outboxQueue = new();
+    // Failed attempts to send each message on the current connection; a reconnect clears them.
     private readonly ConcurrentDictionary<string, int> _outboxRetryCounts = new();
+    // When the outbox may try a message again after a failed attempt (OutboxRetryDelay), so one
+    // that keeps failing while the app looks connected isn't written every 1.5 s. A reconnect
+    // clears it, so a waiting message goes at once.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _outboxNotBefore = new(StringComparer.Ordinal);
+    // When the user last chose Retry on a message in this session: the outbox's two hours count
+    // from then, not from when it was first sent.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _outboxRetriedAt = new(StringComparer.Ordinal);
     // IDs of the user's messages deleted in this session (DropFromOutbox). The queue can't drop an
     // item in the middle, so the outbox skips these when it reaches them, and nothing queues or
     // stores one of them again. Only the user's Retry clears an entry.
@@ -496,6 +504,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         _activeInstance._logger?.LogInformation("WhatsApp authenticated successfully.");
         _activeInstance.ConnectionState = ConnectionState.Connected;
         _activeInstance.OnConnectionStateChanged(ConnectionState.Connected);
+        _activeInstance.ResetOutboxRetries();
         _ = _activeInstance.LoadPendingOutboxMessagesAsync();
         _ = _activeInstance.ProcessOutboxQueueAsync();
         _activeInstance.ChatUpdated?.Invoke(_activeInstance, new ChatUpdatedEventArgs());
@@ -2575,6 +2584,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             {
                 ConnectionState = ConnectionState.Connected;
                 OnConnectionStateChanged(ConnectionState);
+                ResetOutboxRetries();
                 _ = LoadPendingOutboxMessagesAsync();
                 _ = ProcessOutboxQueueAsync();
             }
@@ -2597,9 +2607,13 @@ public class WhatsAppProvider : IWhatsAppProvider
                 if (_mediaSendsInFlight.ContainsKey(msg.Id))
                     continue;
 
-                // If pending message is older than 2 hours, mark as Failed instead of retrying endlessly on boot.
-                // It then shows "Not sent" with Retry (UX-CHAT-29).
-                if (DateTimeOffset.UtcNow - msg.Timestamp > TimeSpan.FromHours(2))
+                // Already queued: the outbox applies the same limit when it reaches it.
+                if (_outboxQueue.Any(m => m.Id == msg.Id))
+                    continue;
+
+                // Not sent for two hours: shows "Not sent" with Retry (UX-CHAT-29) instead of
+                // going out long after it was written.
+                if (HasWaitedTooLong(msg))
                 {
                     await MarkOutgoingFailedAsync(msg);
                     continue;
@@ -2608,12 +2622,9 @@ public class WhatsAppProvider : IWhatsAppProvider
                 // Includes messages written before the connection dropped and never acked: the
                 // bridge sends them again under the same ID, or repeats the confirmation if the ack
                 // came in meanwhile (plan-02 stage 2c, REL-SEND-03).
-                if (!_outboxQueue.Any(m => m.Id == msg.Id))
-                {
-                    _outboxQueue.Enqueue(msg);
-                    queuedAny = true;
-                    _logger?.LogInformation("Loaded pending outbox message {Id}", msg.Id);
-                }
+                _outboxQueue.Enqueue(msg);
+                queuedAny = true;
+                _logger?.LogInformation("Loaded pending outbox message {Id}", msg.Id);
             }
 
             if (queuedAny)
@@ -2660,6 +2671,65 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     /// <summary>True when the user deleted this message while it was being sent.</summary>
     private bool WasDeletedWhileSending(string messageId) => _outboxDropped.ContainsKey(messageId);
+
+    /// <summary>
+    /// How long the outbox keeps trying a message before it shows it as not sent with Retry
+    /// (UX-CHAT-29). Until then the message keeps the clock and goes when it can, as in WhatsApp
+    /// (Ashish's choice after the third 2c retest, 2026-12-11).
+    /// </summary>
+    internal static readonly TimeSpan OutboxGiveUpAfter = TimeSpan.FromHours(2);
+
+    /// <summary>
+    /// Failed attempts in a row, on a connection that stays up, after which the outbox shows a
+    /// message as not sent: something other than the network is wrong, and a stuck message would
+    /// hold back everything queued behind it. With <see cref="OutboxRetryDelay"/> that is about
+    /// ten minutes of tries. A reconnect starts the count again.
+    /// </summary>
+    internal const int OutboxMaxFailuresPerConnection = 15;
+
+    /// <summary>
+    /// The wait before the outbox tries a message again after its <paramref name="failedAttempts"/>
+    /// failed attempts on this connection: 2 s, doubling up to a minute.
+    /// </summary>
+    internal static TimeSpan OutboxRetryDelay(int failedAttempts) =>
+        TimeSpan.FromSeconds(Math.Min(60, 2 << (Math.Clamp(failedAttempts, 1, 6) - 1)));
+
+    /// <summary>
+    /// True when a message sent at <paramref name="sentAt"/>, and last retried by the user at
+    /// <paramref name="retriedAt"/> if at all, has waited longer than <see cref="OutboxGiveUpAfter"/>.
+    /// </summary>
+    internal static bool HasWaitedTooLong(DateTimeOffset sentAt, DateTimeOffset? retriedAt, DateTimeOffset now)
+    {
+        var since = retriedAt is { } r && r > sentAt ? r : sentAt;
+        return now - since > OutboxGiveUpAfter;
+    }
+
+    private bool HasWaitedTooLong(Message msg) =>
+        HasWaitedTooLong(
+            msg.Timestamp,
+            _outboxRetriedAt.TryGetValue(msg.Id, out var retriedAt) ? retriedAt : null,
+            DateTimeOffset.UtcNow);
+
+    /// <summary>
+    /// Counts a failed attempt to send <paramref name="messageId"/> on this connection and sets when
+    /// the outbox may try it again. Returns the count.
+    /// </summary>
+    private int NoteFailedSendAttempt(string messageId)
+    {
+        int attempts = _outboxRetryCounts.AddOrUpdate(messageId, 1, (_, count) => count + 1);
+        _outboxNotBefore[messageId] = DateTimeOffset.UtcNow + OutboxRetryDelay(attempts);
+        return attempts;
+    }
+
+    /// <summary>
+    /// The connection is back: every waiting message is tried at once, and failures from before the
+    /// reconnect no longer count, since the dead connection caused them.
+    /// </summary>
+    private void ResetOutboxRetries()
+    {
+        _outboxRetryCounts.Clear();
+        _outboxNotBefore.Clear();
+    }
 
     /// <summary>
     /// True when the chat's preview is one of the user's messages they deleted for themselves in this
@@ -2777,13 +2847,30 @@ public class WhatsAppProvider : IWhatsAppProvider
                     continue;
                 }
 
-                int retries = _outboxRetryCounts.GetOrAdd(msg.Id, 0);
-                if (retries > 15)
+                // A message that can't go keeps the clock and goes later (Ashish, 2026-12-11). It
+                // shows "Not sent" with Retry only after two hours, after failing time after time on
+                // a connection that stays up, or when WhatsApp rejects it (the bridge's nack).
+                if (HasWaitedTooLong(msg))
                 {
-                    _logger?.LogWarning("Outbox message {Id} exceeded maximum retry attempts (15). Marking as Failed.", msg.Id);
+                    _logger?.LogWarning("Outbox message {Id} couldn't be sent for two hours; it shows as not sent.", msg.Id);
                     RemoveOutboxHead(msg.Id);
                     await MarkOutgoingFailedAsync(msg);
                     continue;
+                }
+
+                int retries = _outboxRetryCounts.GetOrAdd(msg.Id, 0);
+                if (retries >= OutboxMaxFailuresPerConnection)
+                {
+                    _logger?.LogWarning("Outbox message {Id} failed {Count} times in a row on one connection; it shows as not sent.", msg.Id, retries);
+                    RemoveOutboxHead(msg.Id);
+                    await MarkOutgoingFailedAsync(msg);
+                    continue;
+                }
+
+                // It failed a moment ago: wait, and keep everything queued behind it in order.
+                if (_outboxNotBefore.TryGetValue(msg.Id, out var notBefore) && DateTimeOffset.UtcNow < notBefore)
+                {
+                    break;
                 }
 
                 bool isMediaSend = msg.Content.Type != MessageContentType.Text;
@@ -2868,14 +2955,17 @@ public class WhatsAppProvider : IWhatsAppProvider
                 if (written)
                 {
                     // Written to WhatsApp under its own ID. It stays "sending" until the server's
-                    // ack arrives as a message event: Sent with WhatsApp's time, or Failed. The
-                    // bridge fails it when no ack comes, so nothing waits here (plan-02 stage 2c).
+                    // ack arrives as a message event: Sent with WhatsApp's time, or Failed on a
+                    // rejection. With no ack it stays "sending", and the reconnect after a dead
+                    // connection loads it again from the store (plan-02 stage 2c).
                     RemoveOutboxHead(msg.Id);
                     continue;
                 }
 
-                int attempts = _outboxRetryCounts.AddOrUpdate(msg.Id, 1, (_, count) => count + 1);
-                _logger?.LogInformation("Outbox send did not succeed for message {Id} on attempt {Attempt}.", msg.Id, attempts);
+                int attempts = NoteFailedSendAttempt(msg.Id);
+                _logger?.LogInformation(
+                    "Outbox send did not succeed for message {Id} on attempt {Attempt}; next try in {Delay} s or after a reconnect.",
+                    msg.Id, attempts, (int)OutboxRetryDelay(attempts).TotalSeconds);
                 break;
             }
         }
@@ -2890,7 +2980,10 @@ public class WhatsAppProvider : IWhatsAppProvider
     {
         _outboxQueue.TryDequeue(out _);
         _outboxRetryCounts.TryRemove(messageId, out _);
+        _outboxNotBefore.TryRemove(messageId, out _);
         // A deleted message stays marked (DropFromOutbox), so a late path can't queue it again.
+        // _outboxRetriedAt stays too: a written message whose ack never comes is queued again
+        // after the reconnect, and its two hours still count from the Retry.
     }
 
     /// <summary>
@@ -2971,6 +3064,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         UpsertMemoryCacheMessages(canonSendChatId, new[] { msg });
 
         bool written = false;
+        bool attempted = false;
         bool failedForGood = false;
         bool connected = HasClient && IsClientReady && ConnectionState == ConnectionState.Connected && HasInternetAccess();
         if (content.Type == MessageContentType.Text)
@@ -2987,6 +3081,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     // No cancellation token once started: abandoning a send that the server may
                     // still accept would queue a duplicate. The bridge times the send out itself.
                     ct.ThrowIfCancellationRequested();
+                    attempted = true;
                     var result = await WhatsAppCommands.SendMessageAsync(_client, chatId, content.Text, quotedId, content.QuotedText, content.QuotedParticipant ?? content.QuotedSender, msg.Id);
                     if (result.IsSuccess)
                     {
@@ -3010,6 +3105,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             {
                 // As for text: no cancellation once the upload has started.
                 ct.ThrowIfCancellationRequested();
+                attempted = true;
                 var result = await WhatsAppCommands.SendMediaAsync(
                     _client,
                     chatId,
@@ -3048,11 +3144,14 @@ public class WhatsAppProvider : IWhatsAppProvider
         }
         else if (!written)
         {
+            // Keeps the clock and goes from the outbox (Ashish, 2026-12-11); a failed direct
+            // attempt counts as its first try, so the next one waits a moment.
+            if (attempted) NoteFailedSendAttempt(msg.Id);
             _logger?.LogInformation("Message {Id} enqueued in Outbox.", msg.Id);
             EnqueueOutbox(msg);
         }
         // Written: the message stays "sending" until the server's ack arrives as a message event,
-        // Sent with WhatsApp's time or Failed (plan-02 stage 2c, REL-SEND-02).
+        // Sent with WhatsApp's time or Failed on a rejection (plan-02 stage 2c, REL-SEND-02).
 
         // The chat's last message, after the send so it doesn't delay it. Not for a message the
         // user deleted during the send: saving the chat would store the message again.
@@ -3101,7 +3200,10 @@ public class WhatsAppProvider : IWhatsAppProvider
         if (msg is not { IsOutgoing: true, Status: MessageStatus.Sending }) return false;
 
         _outboxRetryCounts.TryRemove(msg.Id, out _);
+        _outboxNotBefore.TryRemove(msg.Id, out _);
         _outboxDropped.TryRemove(msg.Id, out _);
+        // The outbox's two hours start again from this Retry.
+        _outboxRetriedAt[msg.Id] = DateTimeOffset.UtcNow;
 
         // The chat's cache follows the store: its merge won't move Failed back to Sending.
         var canonChatId = CanonicalizeCacheKey(msg.ChatId);
