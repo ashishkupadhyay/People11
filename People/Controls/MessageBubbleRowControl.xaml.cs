@@ -9,6 +9,10 @@ public sealed partial class MessageBubbleRowControl : UserControl
 {
     private static WeakReference<MessageBubbleRowControl>? s_activeHoveredRow;
 
+    // The React button has focus. It shows then too, not only on hover: a keyboard user would
+    // otherwise land on a button they can't see (UX-KBD-01, UX-A11Y-11; 2b retest 2, 2026-12-12).
+    private bool _reactionFocused;
+
     public static readonly DependencyProperty IsOutgoingProperty =
         DependencyProperty.Register(
             nameof(IsOutgoing),
@@ -118,8 +122,24 @@ public sealed partial class MessageBubbleRowControl : UserControl
         }
     }
 
+    private void ReactionButton_GotFocus(object sender, RoutedEventArgs e)
+    {
+        _reactionFocused = true;
+        SetReactionHoverVisible(true);
+    }
+
+    private void ReactionButton_LostFocus(object sender, RoutedEventArgs e)
+    {
+        _reactionFocused = false;
+        bool hovered = s_activeHoveredRow != null &&
+                       s_activeHoveredRow.TryGetTarget(out var active) &&
+                       ReferenceEquals(active, this);
+        SetReactionHoverVisible(hovered);
+    }
+
     private void SetReactionHoverVisible(bool visible)
     {
+        visible |= _reactionFocused;
         bool showOutgoing = visible && IsOutgoing;
         bool showIncoming = visible && !IsOutgoing;
 

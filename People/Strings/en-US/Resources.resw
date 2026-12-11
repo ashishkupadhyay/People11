@@ -176,7 +176,7 @@
   <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Not sent</value></data>
   <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.HelpText" xml:space="preserve"><value>Select to send it again</value></data>
   <data name="MessageRetryButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send again</value></data>
-  <data name="MessageRetryMenuItem" xml:space="preserve"><value>Retry</value></data>
+  <data name="MessageRetryMenuItem" xml:space="preserve"><value>Send again</value></data>
 
   <!-- Media uploads (UX-CHAT-32, UX-CHAT-29). In MediaUploading* and MediaUpload{Started,Finished,Failed},
        {0} is one of the MediaKind* words and {1} a whole number. In MediaUploadSize, {0} and {1} are
@@ -185,6 +185,8 @@
   <data name="MediaCancelUploadButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Cancel upload</value></data>
   <data name="MediaRetrySendButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send again</value></data>
   <data name="MediaRetrySendButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send again</value></data>
+  <data name="MessageReactButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>React</value></data>
+  <data name="MessageReactButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>React</value></data>
   <data name="MediaCancelDownloadButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cancel download</value></data>
   <data name="MediaCancelDownloadButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Cancel download</value></data>
   <data name="MediaPlayPauseButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Play or pause</value></data>

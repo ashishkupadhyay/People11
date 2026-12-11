@@ -40,6 +40,8 @@
                     <ScalarTransition Duration="0:0:0.12" />
                 </Border.OpacityTransition>
                 <Button x:Name="OutgoingReactionButton"
+                        GotFocus="ReactionButton_GotFocus"
+                        LostFocus="ReactionButton_LostFocus"
                         Style="{ThemeResource SubtleButtonStyle}"
                         Width="26" Height="26"
                         MinWidth="26" MinHeight="26"
@@ -50,7 +52,7 @@
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
-                        ToolTipService.ToolTip="React"
+                        x:Uid="MessageReactButton"
                         Click="ReactionButton_Click">
                     <FontIcon Glyph="&#xE76E;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Button>
@@ -80,6 +82,8 @@
                     <ScalarTransition Duration="0:0:0.12" />
                 </Border.OpacityTransition>
                 <Button x:Name="IncomingReactionButton"
+                        GotFocus="ReactionButton_GotFocus"
+                        LostFocus="ReactionButton_LostFocus"
                         Style="{ThemeResource SubtleButtonStyle}"
                         Width="26" Height="26"
                         MinWidth="26" MinHeight="26"
@@ -90,7 +94,7 @@
                         VerticalAlignment="Center"
                         HorizontalContentAlignment="Center"
                         VerticalContentAlignment="Center"
-                        ToolTipService.ToolTip="React"
+                        x:Uid="MessageReactButton"
                         Click="ReactionButton_Click">
                     <FontIcon Glyph="&#xE76E;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </Button>
