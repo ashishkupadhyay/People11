@@ -4392,6 +4392,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             File.Exists(recordedPath) && new FileInfo(recordedPath).Length > 0)
         {
             People.Core.Helpers.MarkOfTheWeb.Apply(recordedPath);
+            RememberDownloadedFile(chatId, messageId, recordedPath);
             return MediaDownloadResult.Success(recordedPath);
         }
 
@@ -4401,6 +4402,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)
         {
             People.Core.Helpers.MarkOfTheWeb.Apply(targetPath);
+            RememberDownloadedFile(chatId, messageId, targetPath);
             return MediaDownloadResult.Success(targetPath);
         }
 
@@ -4441,6 +4443,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                 _logger?.LogWarning("Could not mark downloaded media {MessageId} as coming from the Internet zone.", messageId);
             }
 
+            RememberDownloadedFile(chatId, messageId, resultPath);
+
             // Update SQLite repository asynchronously
             if (_messageRepository != null)
             {
@@ -4469,6 +4473,25 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             _logger?.LogError(ex, "DownloadMediaAsync failed for {MessageId}", messageId);
             return MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain);
+        }
+    }
+
+    /// <summary>
+    /// Puts a downloaded file's path on the RAM copy of its message. Reopening the chat reads that
+    /// copy, and without the path the bubble showed the download button again until selected
+    /// (2d retest 1, 2026-12-12; the database already had it).
+    /// </summary>
+    private void RememberDownloadedFile(string chatId, string messageId, string path)
+    {
+        if (!_memoryMessageCache.TryGetValue(CanonicalizeCacheKey(chatId), out var list)) return;
+        lock (list)
+        {
+            var cached = list.FirstOrDefault(m => m.Id == messageId);
+            if (cached?.Content != null && !cached.IsRevoked)
+            {
+                cached.Content.LocalFilePath = path;
+                cached.Content.MediaUrl = path;
+            }
         }
     }
 
