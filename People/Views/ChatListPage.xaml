@@ -1,4 +1,4 @@
-<Page
+﻿<Page
     x:Class="People.Views.ChatListPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -290,13 +290,41 @@
                                         </Viewbox>
                                     </Grid>
 
-                                    <!-- Sender, then the deleted icon for a deleted message, then the text
-                                         ("You: ⊘ You deleted this message", as the official clients show it). -->
+                                    <!-- The preview; a deleted message shows "You: ⊘ You deleted this message" below instead (UX-CHAT-02). -->
                                     <TextBlock Grid.Column="1"
-                                               AutomationProperties.Name="{x:Bind LastMessagePreview, Mode=OneWay}"
+                                               Text="{x:Bind LastMessagePreview, Mode=OneWay}"
+                                               Visibility="{x:Bind IsLastMessagePreviewPlain, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                TextTrimming="CharacterEllipsis"
-                                               MaxLines="1"><Run Text="{x:Bind LastMessagePreviewPrefix, Mode=OneWay}" /><Run Text="{x:Bind LastMessagePreviewGlyph, Mode=OneWay}" FontFamily="{ThemeResource SymbolThemeFontFamily}" /><Run Text="{x:Bind LastMessagePreviewBody, Mode=OneWay}" /></TextBlock>
+                                               MaxLines="1" />
+                                    <!-- An icon run inside the text sat on the baseline and looked too high (retest 6),
+                                         so a deleted message uses separate elements with the icon centred. -->
+                                    <Grid Grid.Column="1"
+                                          Visibility="{x:Bind IsLastMessagePreviewDeleted, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                                          AutomationProperties.Name="{x:Bind LastMessagePreview, Mode=OneWay}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind LastMessagePreviewPrefix, Mode=OneWay}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   MaxLines="1" />
+                                        <FontIcon Grid.Column="1"
+                                                  Glyph="&#xF140;"
+                                                  FontSize="12"
+                                                  Margin="0,0,4,0"
+                                                  Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                  VerticalAlignment="Center"
+                                                  AutomationProperties.AccessibilityView="Raw" />
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{x:Bind LastMessagePreviewBody, Mode=OneWay}"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                                   VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   MaxLines="1" />
+                                    </Grid>
                                 </Grid>
                             </StackPanel>
 

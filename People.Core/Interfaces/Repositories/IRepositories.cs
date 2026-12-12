@@ -27,6 +27,9 @@ public interface IMessageRepository
     /// </summary>
     Task<IReadOnlyList<Message>> GetUnconfirmedOutgoingMessagesAsync(string platformId, string chatId);
 
+    /// <summary>Which of these messages are stored as deleted for everyone (a deletion is final).</summary>
+    Task<IReadOnlySet<string>> GetRevokedIdsAsync(IEnumerable<string> ids);
+
     Task SaveAsync(Message message);
     Task SaveManyAsync(IEnumerable<Message> messages);
 

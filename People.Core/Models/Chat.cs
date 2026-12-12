@@ -40,7 +40,8 @@ public partial class Chat : ObservableObject
         OnPropertyChanged(nameof(LastMessagePreview));
         OnPropertyChanged(nameof(LastMessagePreviewPrefix));
         OnPropertyChanged(nameof(LastMessagePreviewBody));
-        OnPropertyChanged(nameof(LastMessagePreviewGlyph));
+        OnPropertyChanged(nameof(IsLastMessagePreviewDeleted));
+        OnPropertyChanged(nameof(IsLastMessagePreviewPlain));
     }
 
     /// <summary>The whole preview as one string, "You: 🎥 Video" (also its accessible text).</summary>
@@ -54,12 +55,16 @@ public partial class Chat : ObservableObject
     }
 
     /// <summary>
-    /// The deleted-message icon (Segoe Fluent Icons, the bubble's own) and a space, shown between
-    /// the sender and "You deleted this message", as the official clients do (Ashish,
-    /// 2026-12-12); empty for any other message.
+    /// True when the preview is a deleted message: the chat list then shows the sender, the
+    /// bubble's deleted icon and "You deleted this message" as separate elements, so the icon can
+    /// be centred on the text, as the official clients do (Ashish, 2026-12-12). An icon run inside
+    /// the text sat on the baseline and looked too high.
     /// </summary>
-    public string LastMessagePreviewGlyph =>
-        LastMessage is { IsRevoked: true } && !string.IsNullOrEmpty(LastMessagePreviewBody) ? " " : string.Empty;
+    public bool IsLastMessagePreviewDeleted =>
+        LastMessage is { IsRevoked: true } && !string.IsNullOrEmpty(LastMessagePreviewBody);
+
+    /// <summary>The opposite of <see cref="IsLastMessagePreviewDeleted"/>: the plain one-line preview.</summary>
+    public bool IsLastMessagePreviewPlain => !IsLastMessagePreviewDeleted;
 
     /// <summary>"You: ", "Sam: " or "+15550100: " in a group, "You: " for your own message, or empty.</summary>
     public string LastMessagePreviewPrefix

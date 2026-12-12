@@ -119,6 +119,32 @@ public sealed class RepositoryDeleteTests
     }
 
     [TestMethod]
+    public async Task SaveAsync_OlderCopyOfADeletedMessage_StaysDeleted()
+    {
+        var messages = new MessageRepository(_factory);
+        var chats = new ChatRepository(_factory);
+        await chats.SaveAsync(NewChat(lastMessage: null));
+        var video = NewMessage("video", minutesAgo: 5, MessageStatus.Read);
+        video.Content = new MessageContent { Type = MessageContentType.Video, FileName = "clip.mp4" };
+        await messages.SaveAsync(video);
+
+        var deleted = NewMessage("video", minutesAgo: 5, MessageStatus.Read);
+        deleted.Content = new MessageContent { Type = MessageContentType.Text, Text = "You deleted this message", IsRevoked = true };
+        await messages.SaveAsync(deleted);
+
+        // The bridge's cache, from before the deletion, after a restart.
+        var stale = NewMessage("video", minutesAgo: 5, MessageStatus.Read);
+        stale.Content = new MessageContent { Type = MessageContentType.Video, FileName = "clip.mp4" };
+        await messages.SaveManyAsync(new[] { stale });
+
+        var stored = await messages.GetByIdAsync("video");
+        Assert.IsNotNull(stored);
+        Assert.IsTrue(stored.IsRevoked);
+        Assert.AreEqual(MessageContentType.Text, stored.Content.Type);
+        CollectionAssert.AreEquivalent(new[] { "video" }, (await messages.GetRevokedIdsAsync(new[] { "video", "other" })).ToArray());
+    }
+
+    [TestMethod]
     [DataRow(MessageStatus.Sending, true, false, true)]
     [DataRow(MessageStatus.Failed, true, false, true)]
     [DataRow(MessageStatus.Failed, true, true, false)]
