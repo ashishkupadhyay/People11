@@ -122,7 +122,9 @@
                     </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="models:Message">
-                            <Grid Margin="0,4" HorizontalAlignment="Stretch">
+                            <!-- The row's name for Narrator (UX-A11Y-05); without it the name was Message.ToString(). -->
+                            <Grid Margin="0,4" HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="{x:Bind helpers:MessageAccessibleName.For(IsOutgoing, SenderName, Content.Type, Content.Text, Content.Caption, Content.FileName, IsRevoked, FormattedTime, Status), Mode=OneWay}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />

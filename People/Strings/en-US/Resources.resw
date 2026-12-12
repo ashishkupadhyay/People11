@@ -226,6 +226,23 @@
   <data name="DiagnosticsDialogIntro" xml:space="preserve"><value>This is everything that will be copied. Check it before you share it.</value></data>
   <data name="DiagnosticsDialogCopy" xml:space="preserve"><value>Copy</value></data>
   <data name="DiagnosticsDialogClose" xml:space="preserve"><value>Close</value></data>
+  <!-- A message row's accessible name (UX-A11Y-05): body, time, and your own message's status. -->
+  <data name="MessageRowNameOutgoing" xml:space="preserve"><value>You: {0}, {1}, {2}</value><comment>{0} message text or media kind, {1} time, {2} status</comment></data>
+  <data name="MessageRowNameIncomingNamed" xml:space="preserve"><value>{0}: {1}, {2}</value><comment>{0} sender, {1} message text or media kind, {2} time</comment></data>
+  <data name="MessageRowNameIncoming" xml:space="preserve"><value>{0}, {1}</value><comment>{0} message text or media kind, {1} time</comment></data>
+  <data name="MessageRowMediaWithText" xml:space="preserve"><value>{0}, {1}</value><comment>{0} media kind, {1} caption or file name</comment></data>
+  <data name="MessageRowPhoto" xml:space="preserve"><value>Photo</value></data>
+  <data name="MessageRowVideo" xml:space="preserve"><value>Video</value></data>
+  <data name="MessageRowAudio" xml:space="preserve"><value>Audio</value></data>
+  <data name="MessageRowDocument" xml:space="preserve"><value>Document</value></data>
+  <data name="MessageRowLocation" xml:space="preserve"><value>Location</value></data>
+  <data name="MessageRowDeleted" xml:space="preserve"><value>This message was deleted</value></data>
+  <data name="MessageRowYouDeleted" xml:space="preserve"><value>You deleted this message</value></data>
+  <data name="MessageRowStatusSending" xml:space="preserve"><value>sending</value></data>
+  <data name="MessageRowStatusSent" xml:space="preserve"><value>sent</value></data>
+  <data name="MessageRowStatusDelivered" xml:space="preserve"><value>delivered</value></data>
+  <data name="MessageRowStatusRead" xml:space="preserve"><value>read</value></data>
+  <data name="MessageRowStatusNotSent" xml:space="preserve"><value>not sent</value></data>
 </root>
 
 

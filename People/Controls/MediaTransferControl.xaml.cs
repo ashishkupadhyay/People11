@@ -209,13 +209,14 @@ public sealed partial class MediaTransferControl : UserControl
 
     private void AnnounceStart(MessageContent content)
     {
-        if (s_announcedStarts.TryGetValue(content, out _)) return;
+        if (!IsShownInRow() || s_announcedStarts.TryGetValue(content, out _)) return;
         s_announcedStarts.AddOrUpdate(content, s_announced);
         Announce("MediaUploadStarted", AutomationNotificationKind.Other);
     }
 
     private void Announce(string formatKey, AutomationNotificationKind kind)
     {
+        if (!IsShownInRow()) return;
         try
         {
             FindAnnouncer()?.RaiseNotificationEvent(
@@ -246,6 +247,22 @@ public sealed partial class MediaTransferControl : UserControl
             if (node is UIElement element && FrameworkElementAutomationPeer.FromElement(element) is { } peer) return peer;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Whether this control is the one the bubble shows. Every message row holds the photo, video,
+    /// file and audio sections, each with its own control on the same content, and only the one
+    /// for the message's type is visible. Before, the hidden ones spoke too: the photo section,
+    /// which never saw the Cancel, said "Couldn't send video" right after "Upload canceled"
+    /// (2b retest 4, 2026-12-12).
+    /// </summary>
+    private bool IsShownInRow()
+    {
+        for (DependencyObject? node = this; node != null && node is not SelectorItem; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is UIElement { Visibility: Visibility.Collapsed }) return false;
+        }
+        return true;
     }
 
     private T? FindAncestor<T>() where T : DependencyObject
