@@ -290,11 +290,13 @@
                                         </Viewbox>
                                     </Grid>
 
+                                    <!-- Sender, then the deleted icon for a deleted message, then the text
+                                         ("You: ⊘ You deleted this message", as the official clients show it). -->
                                     <TextBlock Grid.Column="1"
-                                               Text="{x:Bind LastMessagePreview, Mode=OneWay}" 
-                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" 
-                                               TextTrimming="CharacterEllipsis" 
-                                               MaxLines="1" />
+                                               AutomationProperties.Name="{x:Bind LastMessagePreview, Mode=OneWay}"
+                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxLines="1"><Run Text="{x:Bind LastMessagePreviewPrefix, Mode=OneWay}" /><Run Text="{x:Bind LastMessagePreviewGlyph, Mode=OneWay}" FontFamily="{ThemeResource SymbolThemeFontFamily}" /><Run Text="{x:Bind LastMessagePreviewBody, Mode=OneWay}" /></TextBlock>
                                 </Grid>
                             </StackPanel>
 

@@ -15,6 +15,7 @@ public partial class Chat : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LastMessagePreview))]
+    [NotifyPropertyChangedFor(nameof(LastMessagePreviewPrefix))]
     [NotifyPropertyChangedFor(nameof(ShowGroupPlaceholder))]
     private bool _isGroup;
 
@@ -37,9 +38,51 @@ public partial class Chat : ObservableObject
     public void RefreshLastMessagePreview()
     {
         OnPropertyChanged(nameof(LastMessagePreview));
+        OnPropertyChanged(nameof(LastMessagePreviewPrefix));
+        OnPropertyChanged(nameof(LastMessagePreviewBody));
+        OnPropertyChanged(nameof(LastMessagePreviewGlyph));
     }
 
+    /// <summary>The whole preview as one string, "You: 🎥 Video" (also its accessible text).</summary>
     public string LastMessagePreview
+    {
+        get
+        {
+            var body = LastMessagePreviewBody;
+            return string.IsNullOrEmpty(body) ? string.Empty : LastMessagePreviewPrefix + body;
+        }
+    }
+
+    /// <summary>
+    /// The deleted-message icon (Segoe Fluent Icons, the bubble's own) and a space, shown between
+    /// the sender and "You deleted this message", as the official clients do (Ashish,
+    /// 2026-12-12); empty for any other message.
+    /// </summary>
+    public string LastMessagePreviewGlyph =>
+        LastMessage is { IsRevoked: true } && !string.IsNullOrEmpty(LastMessagePreviewBody) ? " " : string.Empty;
+
+    /// <summary>"You: ", "Sam: " or "+15550100: " in a group, "You: " for your own message, or empty.</summary>
+    public string LastMessagePreviewPrefix
+    {
+        get
+        {
+            var msg = LastMessage;
+            if (msg == null || string.IsNullOrEmpty(LastMessagePreviewBody)) return string.Empty;
+            if (msg.IsOutgoing) return "You: ";
+            if (!IsGroup) return string.Empty;
+            if (!string.IsNullOrWhiteSpace(msg.SenderName)) return $"{msg.SenderName.Trim()}: ";
+            if (!string.IsNullOrWhiteSpace(msg.SenderId))
+            {
+                var user = msg.SenderId.Contains('@') ? msg.SenderId.Split('@')[0] : msg.SenderId;
+                var phone = user.StartsWith('+') ? user : $"+{user}";
+                return $"{phone}: ";
+            }
+            return string.Empty;
+        }
+    }
+
+    /// <summary>The message part of the preview: its text, "📷 Photo", or "You deleted this message".</summary>
+    public string LastMessagePreviewBody
     {
         get
         {
@@ -50,7 +93,13 @@ public partial class Chat : ObservableObject
             }
 
             string text;
-            if (msg.Content == null)
+            if (msg.IsRevoked)
+            {
+                // Whatever the message was, the preview says it was deleted (2026-12-12: a video
+                // deleted for everyone still showed "You: 🎥 Video").
+                text = msg.RevokedDisplayText;
+            }
+            else if (msg.Content == null)
             {
                 text = string.Empty;
             }
@@ -82,42 +131,13 @@ public partial class Chat : ObservableObject
                 }
             }
 
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return string.Empty;
-            }
-
-            if (IsGroup)
-            {
-                if (msg.IsOutgoing)
-                {
-                    return $"You: {text}";
-                }
-
-                if (!string.IsNullOrWhiteSpace(msg.SenderName))
-                {
-                    return $"{msg.SenderName.Trim()}: {text}";
-                }
-
-                if (!string.IsNullOrWhiteSpace(msg.SenderId))
-                {
-                    var user = msg.SenderId.Contains('@') ? msg.SenderId.Split('@')[0] : msg.SenderId;
-                    var phone = user.StartsWith('+') ? user : $"+{user}";
-                    return $"{phone}: {text}";
-                }
-            }
-            else if (msg.IsOutgoing)
-            {
-                return $"You: {text}";
-            }
-
-            return text;
+            return string.IsNullOrWhiteSpace(text) ? string.Empty : text;
         }
     }
 
     partial void OnLastMessageChanged(Message? value)
     {
-        OnPropertyChanged(nameof(LastMessagePreview));
+        RefreshLastMessagePreview();
     }
 
     public string Initials => IsGroup ? string.Empty : ExtractInitials(Title);
