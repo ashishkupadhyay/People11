@@ -774,8 +774,44 @@ public sealed partial class ConversationPage : Page
         }
         if ((sender as FrameworkElement)?.DataContext is Message msg)
         {
+            if (msg.Content?.DownloadFailure == MediaDownloadFailure.Unavailable)
+            {
+                ShowMediaUnavailableFlyout((FrameworkElement)sender, msg);
+                return;
+            }
             _ = ViewModel.OpenMediaViewerAsync(msg);
         }
+    }
+
+    private void MediaUnavailable_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement fe && fe.DataContext is Message msg)
+        {
+            ShowMediaUnavailableFlyout(fe, msg);
+        }
+    }
+
+    /// <summary>
+    /// "Couldn't download / This photo is no longer available. Ask Sam to send it again." for a
+    /// received file that WhatsApp and the sender's phone no longer have (UX-CHAT-34). A flyout,
+    /// not a dialog: it concerns one bubble and can be ignored. Light dismiss returns focus to
+    /// the element that opened it.
+    /// </summary>
+    private static void ShowMediaUnavailableFlyout(FrameworkElement anchor, Message msg)
+    {
+        var panel = new StackPanel { Spacing = 8, MaxWidth = 320 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = Helpers.MediaDownloadText.UnavailableTitle,
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
+        });
+        panel.Children.Add(new TextBlock
+        {
+            Text = Helpers.MediaDownloadText.UnavailableText(msg),
+            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
+            TextWrapping = TextWrapping.Wrap,
+        });
+        new Flyout { Content = panel }.ShowAt(anchor);
     }
 
     private void OpenMediaInApp_Click(object sender, RoutedEventArgs e)
@@ -804,6 +840,11 @@ public sealed partial class ConversationPage : Page
         }
         if (GetMessageFromSender(sender) is Message msg)
         {
+            if (msg.Content?.DownloadFailure == MediaDownloadFailure.Unavailable)
+            {
+                ShowMediaUnavailableFlyout((FrameworkElement)sender, msg);
+                return;
+            }
             NoteOpenRequest();
             _ = ViewModel.DownloadAndOpenDocumentAsync(msg);
         }

@@ -1224,7 +1224,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                     {
                         try
                         {
-                            var downloadedPath = await _activeInstance.DownloadMediaAsync(dlChatId, dlMsgId, dlFileName);
+                            var downloadedPath = (await _activeInstance.DownloadMediaAsync(dlChatId, dlMsgId, dlFileName)).Path;
                             if (!string.IsNullOrEmpty(downloadedPath) && File.Exists(downloadedPath))
                             {
                                 dlSnapshot.Content.LocalFilePath = downloadedPath;
@@ -4334,9 +4334,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         return ".bin";
     }
 
-    public async Task<string?> DownloadMediaAsync(string chatId, string messageId, string? fileName = null, CancellationToken ct = default)
+    public async Task<MediaDownloadResult> DownloadMediaAsync(string chatId, string messageId, string? fileName = null, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(messageId)) return null;
+        if (string.IsNullOrWhiteSpace(messageId)) return MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain);
 
         if (IsTestingMode || chatId.StartsWith("sample_wa_"))
         {
@@ -4347,7 +4347,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 testMsg.Content.LocalFilePath = path;
                 testMsg.Content.IsDownloading = false;
             }
-            return path;
+            return MediaDownloadResult.Success(path);
         }
 
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -4392,7 +4392,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             File.Exists(recordedPath) && new FileInfo(recordedPath).Length > 0)
         {
             People.Core.Helpers.MarkOfTheWeb.Apply(recordedPath);
-            return recordedPath;
+            return MediaDownloadResult.Success(recordedPath);
         }
 
         var messageDir = Path.Combine(mediaDir, idSegment);
@@ -4401,13 +4401,13 @@ public class WhatsAppProvider : IWhatsAppProvider
         if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)
         {
             People.Core.Helpers.MarkOfTheWeb.Apply(targetPath);
-            return targetPath;
+            return MediaDownloadResult.Success(targetPath);
         }
 
         if (!HasClient || !IsClientReady)
         {
             _logger?.LogWarning("Cannot download media: WhatsApp client not ready.");
-            return null;
+            return MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain);
         }
 
         // Not cancellable once started: the bridge finishes the file, and the steps below (MOTW and
@@ -4420,7 +4420,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             if (!result.IsSuccess)
             {
                 _logger?.LogWarning("Media download for {MessageId} returned {Status}", messageId, result.Status);
-                return null;
+                return MediaDownloadResult.Failed(DownloadFailureFor(result.Status));
             }
 
             // SEC-FFI-02: the bridge must have written exactly the path it was given.
@@ -4428,11 +4428,11 @@ public class WhatsAppProvider : IWhatsAppProvider
             if (!string.Equals(resultPath, targetPath, StringComparison.OrdinalIgnoreCase))
             {
                 _logger?.LogWarning("Media download for {MessageId} reported an unexpected path; ignoring it.", messageId);
-                return null;
+                return MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain);
             }
             if (!File.Exists(resultPath))
             {
-                return null;
+                return MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain);
             }
 
             // Every received file carries Mark-of-the-Web (plan-01 §1, SEC-FILE-01).
@@ -4463,14 +4463,22 @@ public class WhatsAppProvider : IWhatsAppProvider
                 });
             }
 
-            return resultPath;
+            return MediaDownloadResult.Success(resultPath);
         }
         catch (Exception ex)
         {
             _logger?.LogError(ex, "DownloadMediaAsync failed for {MessageId}", messageId);
-            return null;
+            return MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain);
         }
     }
+
+    /// <summary>
+    /// What the bubble offers after a failed download (UX-CHAT-34): only "not found" (WhatsApp
+    /// and the sender's phone no longer have the file, or the bridge has no download details for
+    /// it) means another try can't work. Everything else is worth another try.
+    /// </summary>
+    internal static MediaDownloadFailure DownloadFailureFor(BridgeStatus status) =>
+        status == BridgeStatus.NotFound ? MediaDownloadFailure.Unavailable : MediaDownloadFailure.TryAgain;
 
     private static void OnNativePictureUpdatedCore(string rawChatId, string? url)
     {

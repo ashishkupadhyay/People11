@@ -243,6 +243,50 @@
   <data name="MessageRowStatusDelivered" xml:space="preserve"><value>delivered</value></data>
   <data name="MessageRowStatusRead" xml:space="preserve"><value>read</value></data>
   <data name="MessageRowStatusNotSent" xml:space="preserve"><value>not sent</value></data>
+  <data name="MediaDownloadFailedTryAgain" xml:space="preserve">
+    <value>Couldn&apos;t download. Select to try again.</value>
+    <comment>UX-CHAT-34: caption under a received photo, video, voice message or file whose download timed out or lost the network.</comment>
+  </data>
+  <data name="MediaDownloadFailed" xml:space="preserve">
+    <value>Couldn&apos;t download</value>
+    <comment>UX-CHAT-34: caption under a received file that WhatsApp and the sender&apos;s phone no longer have.</comment>
+  </data>
+  <data name="MediaDownloadRetryName" xml:space="preserve">
+    <value>Try downloading again</value>
+    <comment>UX-CHAT-34: accessible name and tooltip of the retry glyph on a failed download.</comment>
+  </data>
+  <data name="MediaDownloadUnavailableName" xml:space="preserve">
+    <value>Couldn&apos;t download. Show details</value>
+    <comment>UX-CHAT-34: accessible name and tooltip of the warning glyph on a file that is gone; it opens a flyout.</comment>
+  </data>
+  <data name="MediaDownloadUnavailableTitle" xml:space="preserve">
+    <value>Couldn&apos;t download</value>
+    <comment>UX-CHAT-34: flyout heading.</comment>
+  </data>
+  <data name="MediaDownloadUnavailableNamed" xml:space="preserve">
+    <value>This {0} is no longer available. Ask {1} to send it again.</value>
+    <comment>UX-CHAT-34: flyout text, direct chat. {0} is photo, video, audio or file; {1} is the sender&apos;s name.</comment>
+  </data>
+  <data name="MediaDownloadUnavailable" xml:space="preserve">
+    <value>This {0} is no longer available. Ask the sender to send it again.</value>
+    <comment>UX-CHAT-34: flyout text, direct chat, no name known. {0} is photo, video, audio or file.</comment>
+  </data>
+  <data name="MediaDownloadUnavailableGroupNamed" xml:space="preserve">
+    <value>This {0} is no longer available. Ask {1} to send it to the group again.</value>
+    <comment>UX-CHAT-34: flyout text, group. {0} is photo, video, audio or file; {1} is the sender&apos;s name.</comment>
+  </data>
+  <data name="MediaDownloadUnavailableGroup" xml:space="preserve">
+    <value>This {0} is no longer available. Ask the sender to send it to the group again.</value>
+    <comment>UX-CHAT-34: flyout text, group, no name known. {0} is photo, video, audio or file.</comment>
+  </data>
+  <data name="MediaDownloadUnavailableOwn" xml:space="preserve">
+    <value>This {0} is no longer available. Send it again if you still have it.</value>
+    <comment>UX-CHAT-34: flyout text for the user&apos;s own message sent from the phone. {0} is photo, video, audio or file.</comment>
+  </data>
+  <data name="MessageRowWithDownloadFailure" xml:space="preserve">
+    <value>{0}, {1}</value>
+    <comment>UX-A11Y-05: a message row&apos;s name followed by the download caption, &quot;Photo, 10:42, Couldn&apos;t download&quot;.</comment>
+  </data>
 </root>
 
 

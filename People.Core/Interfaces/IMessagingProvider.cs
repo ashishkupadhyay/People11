@@ -41,7 +41,11 @@ public interface IMessagingProvider : IDisposable
     /// </summary>
     Task<bool> RetryMessageAsync(string chatId, string messageId, CancellationToken ct = default);
     Task MarkAsReadAsync(string chatId, string messageId, CancellationToken ct = default);
-    Task<string?> DownloadMediaAsync(string chatId, string messageId, string? fileName = null, CancellationToken ct = default);
+    /// <summary>
+    /// Downloads a received file. On failure the result says whether another try can work, or the
+    /// file is gone for good (UX-CHAT-34, plan-02 stage 2d).
+    /// </summary>
+    Task<MediaDownloadResult> DownloadMediaAsync(string chatId, string messageId, string? fileName = null, CancellationToken ct = default);
     Task<bool> SendReactionAsync(string chatId, string messageId, string emoji, CancellationToken ct = default);
     Task<bool> DeleteMessageAsync(string chatId, string messageId, bool forEveryone = false, CancellationToken ct = default);
 

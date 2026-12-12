@@ -19,12 +19,17 @@ public static class MessageAccessibleName
 
     public static string For(
         bool isOutgoing, string? senderName, MessageContentType type, string? text, string? caption,
-        string? fileName, bool isRevoked, string? time, MessageStatus status)
+        string? fileName, bool isRevoked, string? time, MessageStatus status, MediaDownloadFailure downloadFailure)
     {
         var strings = s_strings.Value;
         var body = isRevoked
             ? strings.GetString(isOutgoing ? "MessageRowYouDeleted" : "MessageRowDeleted")
             : Body(type, text, caption, fileName);
+        // The bubble's "Couldn't download" caption is part of its name (UX-CHAT-34, UX-A11Y-05).
+        if (!isRevoked && People.Core.Helpers.MediaDownloadStrings.CaptionKey(downloadFailure) is { } failureKey)
+        {
+            body = string.Format(strings.GetString("MessageRowWithDownloadFailure"), body, strings.GetString(failureKey));
+        }
         time ??= string.Empty;
 
         if (isOutgoing)
