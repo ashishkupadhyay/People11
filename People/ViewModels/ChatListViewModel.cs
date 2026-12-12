@@ -874,14 +874,15 @@ public partial class ChatListViewModel : ViewModelBase
                     chat.LastMessage.Status = People.Core.Helpers.MessageStatusRules.Merge(chat.LastMessage.Status, msg.Status);
                     if (msg.IsRevoked)
                     {
-                        chat.LastMessage.IsRevoked = true;
                         chat.LastMessage.IsEdited = false;
-                        if (chat.LastMessage.Content != null)
+                        // Replaced, not changed in place: this can be the open chat's own bubble,
+                        // whose photo or video section only goes when Content is set (2026-12-12).
+                        chat.LastMessage.Content = new MessageContent
                         {
-                            chat.LastMessage.Content.IsRevoked = true;
-                            chat.LastMessage.Content.Type = MessageContentType.Text;
-                            chat.LastMessage.Content.Text = msg.Content?.Text ?? (chat.LastMessage.IsOutgoing ? "You deleted this message" : "This message was deleted");
-                        }
+                            Type = MessageContentType.Text,
+                            Text = !string.IsNullOrWhiteSpace(msg.Content?.Text) ? msg.Content!.Text : chat.LastMessage.RevokedDisplayText,
+                            IsRevoked = true,
+                        };
                     }
                     else if (msg.IsEdited && chat.LastMessage.Content != null && msg.Content != null)
                     {
@@ -1308,7 +1309,16 @@ public partial class ChatListViewModel : ViewModelBase
                                 }
                                 if (incoming.LastMessage.IsRevoked && !existing.LastMessage.IsRevoked)
                                 {
-                                    existing.LastMessage.IsRevoked = true;
+                                    // Replaced, not flagged: this can be the open chat's own bubble,
+                                    // which would keep its photo or video section (2026-12-12).
+                                    existing.LastMessage.Content = new MessageContent
+                                    {
+                                        Type = MessageContentType.Text,
+                                        Text = !string.IsNullOrWhiteSpace(incoming.LastMessage.Content?.Text)
+                                            ? incoming.LastMessage.Content!.Text
+                                            : existing.LastMessage.RevokedDisplayText,
+                                        IsRevoked = true,
+                                    };
                                     refreshed = true;
                                 }
                                 if (incoming.LastMessage.IsEdited && !existing.LastMessage.IsEdited)
