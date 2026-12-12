@@ -2776,6 +2776,16 @@ public partial class ConversationViewModel : ViewModelBase
             if (CurrentChat != null && CurrentChat.LastMessage?.Id == msg.Id)
             {
                 CurrentChat.LastMessage = msg;
+                // Usually the same message object, so setting it raises nothing: the chat list's
+                // preview must be told, or it keeps "You: 🎥 Video" (Ashish, 2026-12-12).
+                CurrentChat.RefreshLastMessagePreview();
+                var listedChat = App.Current.Services.GetService<ChatListViewModel>()?.Chats
+                    .FirstOrDefault(c => c.Id == CurrentChat.Id);
+                if (listedChat != null && !ReferenceEquals(listedChat, CurrentChat) && listedChat.LastMessage?.Id == msg.Id)
+                {
+                    listedChat.LastMessage = msg;
+                    listedChat.RefreshLastMessagePreview();
+                }
                 var chatRepo = App.Current.Services.GetService<IChatRepository>();
                 if (chatRepo != null)
                 {

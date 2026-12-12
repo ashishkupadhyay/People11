@@ -378,7 +378,8 @@ public sealed partial class ConversationPage : Page
     /// The first version did neither, and every Shift+Tab into the list crashed the app (retest 3,
     /// 2026-12-12): the list moved focus back to the message it remembered, this handler moved it
     /// to the newest again, and so on. A target anywhere inside the newest message is now accepted,
-    /// and each focus move is redirected at most once.
+    /// and each focus move is redirected at most once. Since retest 5 the move is cancelled and
+    /// the newest focused after it, because the list overrides a changed target (see below).
     /// </summary>
     private void MessagesListView_GettingFocus(UIElement sender, GettingFocusEventArgs args)
     {
@@ -396,11 +397,26 @@ public sealed partial class ConversationPage : Page
         // Shift+Tab may land on the newest message's own Cancel or React button: that is fine.
         if (args.NewFocusedElement is DependencyObject target && IsInside(target, newest)) return;
 
-        if (args.TrySetNewFocusedElement(newest))
+        // The list sends focus that enters it to the message it remembers and overrides a changed
+        // target (the retest 3 loop), so a redirect here only worked while it remembered the newest
+        // anyway: after a new video, Shift+Tab still landed on the one before (retest 5). The move
+        // is cancelled instead, and the newest message is focused straight after the event, which
+        // Microsoft Learn allows once the focus events have finished bubbling. That move has no
+        // Tab direction, so this handler leaves it alone, and the list then remembers the newest.
+        var from = args.OldFocusedElement;
+        if (!args.TryCancel()) return;
+        args.Handled = true;
+        _redirectedFocusMove = args.CorrelationId;
+        DispatcherQueue.TryEnqueue(() =>
         {
-            _redirectedFocusMove = args.CorrelationId;
-            args.Handled = true;
-        }
+            // Only if nothing else moved focus meanwhile and the message is still the newest shown.
+            if (newest.XamlRoot != null
+                && ReferenceEquals(FocusManager.GetFocusedElement(newest.XamlRoot), from)
+                && ReferenceEquals(newest, MessagesListView.ContainerFromIndex(MessagesListView.Items.Count - 1)))
+            {
+                newest.Focus(FocusState.Keyboard);
+            }
+        });
     }
 
     private static bool IsInside(DependencyObject element, DependencyObject ancestor)
