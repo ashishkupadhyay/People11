@@ -2822,6 +2822,9 @@ public class WhatsAppProvider : IWhatsAppProvider
     {
         // A media message's ring gives way to Retry (UX-CHAT-29, UX-CHAT-32).
         EndMediaUpload(msg.Id, forget: true);
+        // Deleted while its send was still running: saving it now would store it again, and it
+        // would come back as "Not sent" on the next start (2b retest 3, 2026-12-12).
+        if (WasDeletedWhileSending(msg.Id)) return;
         var failed = CloneMessage(msg);
         failed.Status = MessageStatus.Failed;
         if (_messageRepository != null)

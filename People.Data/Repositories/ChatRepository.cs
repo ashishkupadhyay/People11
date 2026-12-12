@@ -201,7 +201,8 @@ public class ChatRepository : IChatRepository
                     existing.PictureUrl = chat.PictureUrl;
                 }
 
-                if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id))
+                if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id) &&
+                    !IsDeletedUnsentOwnMessage(incomingLm, existingMsgsById.ContainsKey(incomingLm.Id)))
                 {
                     var dbMsg = existingMsgsById.ContainsKey(incomingLm.Id)
                         ? null
@@ -227,7 +228,8 @@ public class ChatRepository : IChatRepository
                 existingDict.TryAdd(clean, copy);
                 existingDict.TryAdd("wa_" + clean, copy);
 
-                if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id))
+                if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id) &&
+                    !IsDeletedUnsentOwnMessage(incomingLm, existingMsgsById.ContainsKey(incomingLm.Id)))
                 {
                     var dbMsg = existingMsgsById.ContainsKey(incomingLm.Id)
                         ? null
@@ -253,6 +255,17 @@ public class ChatRepository : IChatRepository
             await context.SaveChangesAsync();
         }
     }
+
+    /// <summary>
+    /// True for a preview that is the user's own unsent message (sending or not sent) and isn't
+    /// stored. The send stores such a message before anything else (REL-SEND-01), so a missing
+    /// one was deleted, or its send hasn't stored it yet and will. A chat save stores neither and
+    /// keeps the chat's current link: storing a deleted one brought it back as "Not sent" after a
+    /// restart, or had the outbox send it (2b retest 3, 2026-12-12).
+    /// </summary>
+    internal static bool IsDeletedUnsentOwnMessage(Message lastMessage, bool stored) =>
+        !stored && lastMessage.IsOutgoing &&
+        lastMessage.Status is MessageStatus.Sending or MessageStatus.Failed;
 
     private static Message CloneMessageForDb(Message src, string targetChatId)
     {

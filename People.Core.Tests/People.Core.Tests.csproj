@@ -15,6 +15,8 @@
     <ProjectReference Include="..\People.Core\People.Core.csproj" />
     <!-- Decoder tests for the bridge event stream (plan-02 stage 2a). They don't load the native DLL. -->
     <ProjectReference Include="..\People.Providers\People.Providers.csproj" />
+    <!-- Repository tests on a real SQLite file with the app's pragmas (2b retest 3). -->
+    <ProjectReference Include="..\People.Data\People.Data.csproj" />
   </ItemGroup>
 
   <ItemGroup>
