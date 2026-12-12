@@ -1296,7 +1296,9 @@ public class WhatsAppProvider : IWhatsAppProvider
             if (live != null && live.Count > 0)
             {
                 PrewarmTopMemoryCaches(live);
-                return CopyChats(live);
+                var copies = CopyChats(live);
+                await KeepStoredPreviewDeletionsAsync(copies).ConfigureAwait(false);
+                return copies;
             }
 
             IReadOnlyList<Chat> remoteChats;
@@ -1314,6 +1316,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             if (remoteChats.Count > 0)
             {
                 PrewarmTopMemoryCaches(remoteChats);
+                await KeepStoredPreviewDeletionsAsync(remoteChats).ConfigureAwait(false);
                 return remoteChats;
             }
         }
@@ -1683,6 +1686,27 @@ public class WhatsAppProvider : IWhatsAppProvider
     /// written), and a video then came back playable on the next start until the chat was opened
     /// again (Ashish, 2026-12-12). A copy the store has as deleted is shown as deleted.
     /// </summary>
+    /// <summary>
+    /// The same for chat previews: the bridge kept its own copy of a chat's last message, and a
+    /// message deleted for everyone came back as "You: 🎥 Video" in the chat list after a restart
+    /// (Ashish, 2026-12-12). The bridge now updates that copy too; this covers a cache written
+    /// before that fix, or one the app closed before saving.
+    /// </summary>
+    private async Task KeepStoredPreviewDeletionsAsync(IReadOnlyList<Chat> chats)
+    {
+        var previews = new List<Message>();
+        foreach (var c in chats)
+        {
+            if (c.LastMessage is { IsRevoked: false } lm && !string.IsNullOrEmpty(lm.Id)) previews.Add(lm);
+        }
+        if (previews.Count == 0) return;
+        await KeepStoredDeletionsAsync(previews).ConfigureAwait(false);
+        foreach (var c in chats)
+        {
+            if (c.LastMessage is { IsRevoked: true }) c.RefreshLastMessagePreview();
+        }
+    }
+
     private async Task KeepStoredDeletionsAsync(List<Message> fromBridge)
     {
         if (_messageRepository == null) return;
