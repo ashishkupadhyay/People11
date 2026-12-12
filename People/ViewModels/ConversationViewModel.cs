@@ -1143,16 +1143,8 @@ public partial class ConversationViewModel : ViewModelBase
                     MergeStatusAndTime(existing, e.Message);
                     if (e.Message.IsRevoked)
                     {
-                        existing.IsRevoked = true;
-                        existing.Content.IsRevoked = true;
-                        existing.Content.Type = MessageContentType.Text;
-                        existing.Content.Text = e.Message.Content?.Text ?? (existing.IsOutgoing ? "You deleted this message" : "This message was deleted");
-                        existing.Content.Caption = null;
-                        existing.Content.LocalFilePath = null;
-                        existing.Content.ThumbnailUrl = null;
-                        existing.Content.FileName = null;
-                        existing.Content.FileSize = null;
-                        existing.Content.MediaUrl = null;
+                        existing.Content = RevokedContent(
+                            e.Message.Content?.Text ?? (existing.IsOutgoing ? "You deleted this message" : "This message was deleted"));
                         existing.QuotedText = null;
                         existing.QuotedSender = null;
                         existing.QuotedMessageId = null;
@@ -2751,6 +2743,20 @@ public partial class ConversationViewModel : ViewModelBase
         await DeleteMessageAsync(msg, false);
     }
 
+    /// <summary>
+    /// The content of a message deleted for everyone. It replaces the old content rather than
+    /// changing it in place: the bubble picks its photo, video, file or text section from
+    /// <see cref="Message.IsVideoContent"/> and the like, which only update when
+    /// <see cref="Message.Content"/> is set. A video deleted for everyone kept its video section
+    /// under "You deleted this message" until the chat was reopened (Ashish, 2026-12-12).
+    /// </summary>
+    private static MessageContent RevokedContent(string text) => new()
+    {
+        Type = MessageContentType.Text,
+        Text = text,
+        IsRevoked = true,
+    };
+
     public async Task DeleteMessageAsync(Message? msg, bool forEveryone)
     {
         if (msg == null) return;
@@ -2758,16 +2764,7 @@ public partial class ConversationViewModel : ViewModelBase
         if (forEveryone)
         {
             // "Delete for everyone": retain the bubble in-place as a revoked message
-            msg.IsRevoked = true;
-            msg.Content.IsRevoked = true;
-            msg.Content.Type = MessageContentType.Text;
-            msg.Content.Text = msg.IsOutgoing ? "You deleted this message" : "This message was deleted";
-            msg.Content.Caption = null;
-            msg.Content.MediaUrl = null;
-            msg.Content.LocalFilePath = null;
-            msg.Content.ThumbnailUrl = null;
-            msg.Content.FileName = null;
-            msg.Content.FileSize = null;
+            msg.Content = RevokedContent(msg.IsOutgoing ? "You deleted this message" : "This message was deleted");
             msg.QuotedText = null;
             msg.QuotedSender = null;
             msg.QuotedMessageId = null;
