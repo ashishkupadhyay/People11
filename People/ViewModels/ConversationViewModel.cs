@@ -1957,7 +1957,9 @@ public partial class ConversationViewModel : ViewModelBase
             IsMediaDownloading = true;
             try
             {
-                var localPath = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
+                var result = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
+                msg.Content.DownloadFailure = result.Failure;
+                var localPath = result.Path;
                 if (!string.IsNullOrEmpty(localPath))
                 {
                     msg.Content.LocalFilePath = localPath;
@@ -2022,7 +2024,9 @@ public partial class ConversationViewModel : ViewModelBase
             string? localPath = msg.Content.LocalFilePath;
             if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath))
             {
-                localPath = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
+                var result = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
+                msg.Content.DownloadFailure = result.Failure;
+                localPath = result.Path;
                 if (!string.IsNullOrEmpty(localPath))
                 {
                     msg.Content.LocalFilePath = localPath;
@@ -2094,7 +2098,9 @@ public partial class ConversationViewModel : ViewModelBase
         string? filePath = msg.Content.LocalFilePath;
         if (string.IsNullOrEmpty(filePath) || !System.IO.File.Exists(filePath))
         {
-            filePath = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
+            var result = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
+            msg.Content.DownloadFailure = result.Failure;
+            filePath = result.Path;
             if (!string.IsNullOrEmpty(filePath))
             {
                 msg.Content.LocalFilePath = filePath;
@@ -2131,10 +2137,12 @@ public partial class ConversationViewModel : ViewModelBase
 
         msg.Content.IsDownloading = true;
         msg.Content.DownloadProgress = 0.0;
+        msg.Content.DownloadFailure = MediaDownloadFailure.None;
 
         try
         {
-            var downloadedPath = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName, ct);
+            var result = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName, ct);
+            var downloadedPath = result.Path;
             if (!ct.IsCancellationRequested && !string.IsNullOrEmpty(downloadedPath) && File.Exists(downloadedPath))
             {
                 _dispatcherService.Enqueue(async () =>
@@ -2147,11 +2155,7 @@ public partial class ConversationViewModel : ViewModelBase
             }
             else
             {
-                _dispatcherService.Enqueue(() =>
-                {
-                    msg.Content.IsDownloading = false;
-                    msg.Content.DownloadProgress = 0.0;
-                });
+                _dispatcherService.Enqueue(() => EndFailedDownload(msg.Content, result, ct));
             }
         }
         catch (OperationCanceledException)
@@ -2165,11 +2169,7 @@ public partial class ConversationViewModel : ViewModelBase
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"DownloadAndOpenDocumentAsync failed for {msg.Id}: {ex}");
-            _dispatcherService.Enqueue(() =>
-            {
-                msg.Content.IsDownloading = false;
-                msg.Content.DownloadProgress = 0.0;
-            });
+            _dispatcherService.Enqueue(() => EndFailedDownload(msg.Content, MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain), ct));
         }
     }
 
@@ -2186,10 +2186,12 @@ public partial class ConversationViewModel : ViewModelBase
 
         msg.Content.IsDownloading = true;
         msg.Content.DownloadProgress = 0.0;
+        msg.Content.DownloadFailure = MediaDownloadFailure.None;
 
         try
         {
-            var downloadedPath = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName, ct);
+            var result = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName, ct);
+            var downloadedPath = result.Path;
             if (!ct.IsCancellationRequested && !string.IsNullOrEmpty(downloadedPath) && File.Exists(downloadedPath))
             {
                 _dispatcherService.Enqueue(async () =>
@@ -2216,11 +2218,7 @@ public partial class ConversationViewModel : ViewModelBase
             }
             else
             {
-                _dispatcherService.Enqueue(() =>
-                {
-                    msg.Content.IsDownloading = false;
-                    msg.Content.DownloadProgress = 0.0;
-                });
+                _dispatcherService.Enqueue(() => EndFailedDownload(msg.Content, result, ct));
             }
         }
         catch (OperationCanceledException)
@@ -2234,11 +2232,26 @@ public partial class ConversationViewModel : ViewModelBase
         catch (Exception ex)
         {
             System.Diagnostics.Debug.WriteLine($"DownloadMediaAsync failed for {msg.Id}: {ex}");
-            _dispatcherService.Enqueue(() =>
-            {
-                msg.Content.IsDownloading = false;
-                msg.Content.DownloadProgress = 0.0;
-            });
+            _dispatcherService.Enqueue(() => EndFailedDownload(msg.Content, MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain), ct));
+        }
+    }
+
+    /// <summary>
+    /// Ends a download that brought no file: the bubble says why, unless the user canceled it
+    /// (UX-CHAT-34). A cancel shows the plain download button again.
+    /// </summary>
+    private static void EndFailedDownload(MessageContent content, MediaDownloadResult result, CancellationToken ct)
+    {
+        content.IsDownloading = false;
+        content.DownloadProgress = 0.0;
+        if (ct.IsCancellationRequested)
+        {
+            content.DownloadFailure = MediaDownloadFailure.None;
+        }
+        else
+        {
+            // No path and no reason (the file vanished after the download) is still worth a retry.
+            content.DownloadFailure = result.Failure == MediaDownloadFailure.None ? MediaDownloadFailure.TryAgain : result.Failure;
         }
     }
 

@@ -206,6 +206,30 @@ public class MessageContent : INotifyPropertyChanged
     [JsonIgnore]
     public bool ShowDownloadIcon => !IsDownloading && !IsDownloaded;
 
+    // Why the last download failed (transient, not serialized; plan-02 stage 2d, UX-CHAT-34).
+    // Cleared when a new download starts. After a restart the bubble offers a plain download
+    // again, which is right for TryAgain and harmless for Unavailable: the bridge asks the
+    // sender's phone again and the answer comes back as Unavailable.
+    private MediaDownloadFailure _downloadFailure;
+    [JsonIgnore]
+    public MediaDownloadFailure DownloadFailure
+    {
+        get => _downloadFailure;
+        set
+        {
+            if (_downloadFailure != value)
+            {
+                _downloadFailure = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(HasDownloadFailure));
+            }
+        }
+    }
+
+    /// <summary>The bubble shows "Couldn't download" (UX-CHAT-34).</summary>
+    [JsonIgnore]
+    public bool HasDownloadFailure => _downloadFailure != MediaDownloadFailure.None;
+
     // Upload state of the user's own media message (transient, not serialized; plan-02 stage 2b,
     // UX-CHAT-32). The provider owns it and the conversation view model copies it here.
     private MediaUploadState _uploadState;

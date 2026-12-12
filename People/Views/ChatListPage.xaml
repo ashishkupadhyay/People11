@@ -298,10 +298,11 @@
                                                TextTrimming="CharacterEllipsis"
                                                MaxLines="1" />
                                     <!-- A deleted message, laid out as Android shows it (retests 6 and 7): the sender,
-                                         a space, the bubble's deleted icon at the bubble's size, centred on the
-                                         lowercase letters rather than the line box (centred on the box it sat high),
-                                         a space, and the italic text, as in the bubble. The prefix's trailing space
-                                         isn't measured, so the icon's margins make both spaces. -->
+                                         a space, the bubble's deleted icon at the bubble's size, a space, and the
+                                         italic text, as in the bubble. The icon's margins were set by eye in the
+                                         running app (Ashish, retest 8): centred on the line box it sat high, and the
+                                         measured 2 epx drop was too much. The prefix's trailing space isn't
+                                         measured, so the margins make both spaces. -->
                                     <Grid Grid.Column="1"
                                           Visibility="{x:Bind IsLastMessagePreviewDeleted, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                           AutomationProperties.Name="{x:Bind LastMessagePreview, Mode=OneWay}">

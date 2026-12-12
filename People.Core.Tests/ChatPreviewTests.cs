@@ -1,4 +1,4 @@
-﻿using People.Core.Models;
+using People.Core.Models;
 
 namespace People.Core.Tests;
 

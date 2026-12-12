@@ -34,6 +34,8 @@ public sealed partial class MediaTransferControl : UserControl
     public event RoutedEventHandler? CancelUploadRequested;
     public event RoutedEventHandler? RetryRequested;
     public event RoutedEventHandler? PlayPauseRequested;
+    /// <summary>The warning glyph of a file that is gone was selected: the page shows why (UX-CHAT-34).</summary>
+    public event RoutedEventHandler? UnavailableRequested;
 
     public MessageContent? MediaContent
     {
@@ -117,6 +119,21 @@ public sealed partial class MediaTransferControl : UserControl
 
     private Visibility ShowRetryButton(bool showRetry, bool isUploading) =>
         (showRetry && !isUploading) ? Visibility.Visible : Visibility.Collapsed;
+
+    // UX-CHAT-34: download, retry (Refresh) after a failure worth retrying, warning when the file is gone.
+    private string DownloadGlyph(MediaDownloadFailure failure) => failure switch
+    {
+        MediaDownloadFailure.TryAgain => "",
+        MediaDownloadFailure.Unavailable => "",
+        _ => "",
+    };
+
+    private string DownloadButtonName(MediaDownloadFailure failure) => failure switch
+    {
+        MediaDownloadFailure.TryAgain => s_strings.Value.GetString("MediaDownloadRetryName"),
+        MediaDownloadFailure.Unavailable => s_strings.Value.GetString("MediaDownloadUnavailableName"),
+        _ => DownloadToolTip,
+    };
 
     /// <summary>The ring's accessible name, "Uploading video, 42 percent" (UX-CHAT-32).</summary>
     private string UploadRingName(double percent, bool indeterminate)
@@ -304,7 +321,13 @@ public sealed partial class MediaTransferControl : UserControl
 
     private void DownloadButton_Click(object sender, RoutedEventArgs e)
     {
-        if (AllowDirectDownloadClick)
+        if (!AllowDirectDownloadClick) return;
+        if (MediaContent?.DownloadFailure == MediaDownloadFailure.Unavailable)
+        {
+            // Retrying can't work; say why instead (UX-CHAT-34).
+            UnavailableRequested?.Invoke(this, e);
+        }
+        else
         {
             DownloadRequested?.Invoke(this, e);
         }

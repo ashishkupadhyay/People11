@@ -19,7 +19,9 @@
           Width="{x:Bind ContainerSize}"
           Height="{x:Bind ContainerSize}">
 
-        <!-- 1. Undownloaded Interactive Button (Photo / Video / Audio) -->
+        <!-- 1. Undownloaded Interactive Button (Photo / Video / Audio). After a failed download it
+             shows a retry glyph, or a warning glyph that opens the "no longer available" flyout
+             when the file is gone (UX-CHAT-34). -->
         <Button Click="DownloadButton_Click"
                 Width="{x:Bind ContainerSize}"
                 Height="{x:Bind ContainerSize}"
@@ -27,17 +29,17 @@
                 Background="{x:Bind DownloadBackdropBrush}"
                 BorderThickness="0"
                 CornerRadius="{x:Bind ContainerCornerRadius}"
-                ToolTipService.ToolTip="{x:Bind DownloadToolTip}"
-                AutomationProperties.Name="{x:Bind DownloadToolTip}"
+                ToolTipService.ToolTip="{x:Bind DownloadButtonName(MediaContent.DownloadFailure), Mode=OneWay}"
+                AutomationProperties.Name="{x:Bind DownloadButtonName(MediaContent.DownloadFailure), Mode=OneWay}"
                 Visibility="{x:Bind ShowInteractiveDownloadButton(MediaContent.ShowDownloadIcon), Mode=OneWay}">
             <Grid>
-                <FontIcon Glyph="&#xE896;"
+                <FontIcon Glyph="{x:Bind DownloadGlyph(MediaContent.DownloadFailure), Mode=OneWay}"
                           FontSize="{x:Bind ActionIconSize}"
                           Foreground="White"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center"
                           Visibility="{x:Bind DarkBackdropVisibility}" />
-                <FontIcon Glyph="&#xE896;"
+                <FontIcon Glyph="{x:Bind DownloadGlyph(MediaContent.DownloadFailure), Mode=OneWay}"
                           FontSize="{x:Bind ActionIconSize}"
                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                           HorizontalAlignment="Center"
@@ -47,7 +49,7 @@
         </Button>
 
         <!-- 1b. Non-interactive Download Icon (Document card handles tap on parent) -->
-        <FontIcon Glyph="&#xE896;"
+        <FontIcon Glyph="{x:Bind DownloadGlyph(MediaContent.DownloadFailure), Mode=OneWay}"
                   FontSize="16"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                   HorizontalAlignment="Center"
