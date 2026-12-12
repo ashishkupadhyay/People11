@@ -174,13 +174,24 @@ public sealed partial class ConversationPage : Page
                     if (MediaViewerPlayer == null) FindName(nameof(MediaViewerOverlay));
                     if (MediaViewerPlayer != null)
                     {
+                        var previous = MediaViewerPlayer.Source;
                         MediaViewerPlayer.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path));
+                        (previous as IDisposable)?.Dispose();
                     }
                 }
                 else if (MediaViewerPlayer != null)
                 {
-                    MediaViewerPlayer.MediaPlayer?.Pause();
+                    // Pause, detach, then dispose the source, as Microsoft Learn's MediaPlayerElement
+                    // page describes. Pause and Source = null alone let the sound run on after the
+                    // viewer closed, longer the longer the video had played (2d retest 1).
+                    var player = MediaViewerPlayer.MediaPlayer;
+                    var source = MediaViewerPlayer.Source;
+                    if (player?.PlaybackSession?.CanPause == true)
+                    {
+                        player.Pause();
+                    }
                     MediaViewerPlayer.Source = null;
+                    (source as IDisposable)?.Dispose();
                 }
             });
         };
