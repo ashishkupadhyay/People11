@@ -472,14 +472,58 @@ public class MessageRepository : IMessageRepository
         }
     }
 
+    /// <summary>
+    /// Deletes a message. A chat whose preview is this message (<c>Chats.LastMessageId</c>, a
+    /// foreign key with no delete action) first moves to the chat's newest other message, or to
+    /// none, in the same save. Before, SQLite refused the delete while a chat still pointed at the
+    /// message, the callers swallowed the error, and the message came back on the next start: the
+    /// "Not sent" videos of the 2b retest 3 (2026-12-12). Two messages of one chat deleted at the
+    /// same moment can each pick the other as the new preview, so a refusal is tried again.
+    /// </summary>
     public async Task DeleteAsync(string id)
+    {
+        for (var pass = 0; ; pass++)
+        {
+            try
+            {
+                await DeleteOnceAsync(id);
+                return;
+            }
+            catch (DbUpdateException ex) when (pass < 2 && (ex is DbUpdateConcurrencyException || IsForeignKeyFailure(ex)))
+            {
+                // The chosen preview went meanwhile, or another delete of the same message (the
+                // conversation's and the provider's) got there first: look again.
+            }
+        }
+    }
+
+    /// <summary>SQLite's foreign key failure (SQLITE_CONSTRAINT_FOREIGNKEY).</summary>
+    private static bool IsForeignKeyFailure(DbUpdateException ex) =>
+        ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 } sqlite
+        && sqlite.SqliteExtendedErrorCode == 787;
+
+    private async Task DeleteOnceAsync(string id)
     {
         using var context = await _contextFactory.CreateDbContextAsync();
         var message = await context.Messages.FindAsync(id);
-        if (message != null)
+        if (message == null) return;
+
+        var previewing = await context.Chats
+            .Where(c => EF.Property<string?>(c, "LastMessageId") == id)
+            .ToListAsync();
+        foreach (var chat in previewing)
         {
-            context.Messages.Remove(message);
-            await context.SaveChangesAsync();
+            var candidates = GetCandidateChatIds(chat.Id);
+            // SQLite can't ORDER BY a DateTimeOffset, so the newest is picked here.
+            var others = await context.Messages
+                .Where(m => candidates.Contains(m.ChatId!) && m.Id != id)
+                .Select(m => new { m.Id, m.Timestamp })
+                .ToListAsync();
+            var replacement = others.Count == 0 ? null : others.MaxBy(m => m.Timestamp)!.Id;
+            context.Entry(chat).Property<string?>("LastMessageId").CurrentValue = replacement;
         }
+
+        context.Messages.Remove(message);
+        await context.SaveChangesAsync();
     }
 }

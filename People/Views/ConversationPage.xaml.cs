@@ -366,10 +366,19 @@ public sealed partial class ConversationPage : Page
         ScrollToTarget();
     }
 
+    /// <summary>The focus move this page last redirected, so it never redirects one move twice.</summary>
+    private Guid _redirectedFocusMove;
+
     /// <summary>
     /// Tab or Shift+Tab into the messages lands on the newest message, which sits right above the
     /// composer, instead of the last message that had focus (UX-KBD-09). Its Cancel or Retry is then
     /// one Tab away. Arrow keys still move between messages, and a click is left alone.
+    /// Follows the GettingFocus sample in "Programmatic focus navigation" on Microsoft Learn: redirect
+    /// only when focus comes from outside the list, and mark the event handled once redirected.
+    /// The first version did neither, and every Shift+Tab into the list crashed the app (retest 3,
+    /// 2026-12-12): the list moved focus back to the message it remembered, this handler moved it
+    /// to the newest again, and so on. A target anywhere inside the newest message is now accepted,
+    /// and each focus move is redirected at most once.
     /// </summary>
     private void MessagesListView_GettingFocus(UIElement sender, GettingFocusEventArgs args)
     {
@@ -378,22 +387,27 @@ public sealed partial class ConversationPage : Page
         {
             return;
         }
-        if (args.OldFocusedElement is DependencyObject old && IsInsideMessagesList(old)) return;
+        if (args.OldFocusedElement is DependencyObject old && IsInside(old, MessagesListView)) return;
+        if (args.CorrelationId != Guid.Empty && args.CorrelationId == _redirectedFocusMove) return;
 
         int count = MessagesListView.Items.Count;
         // Not realized when scrolled away from the bottom: the list's own choice stands.
         if (count == 0 || MessagesListView.ContainerFromIndex(count - 1) is not ListViewItem newest) return;
-        if (!ReferenceEquals(args.NewFocusedElement, newest))
+        // Shift+Tab may land on the newest message's own Cancel or React button: that is fine.
+        if (args.NewFocusedElement is DependencyObject target && IsInside(target, newest)) return;
+
+        if (args.TrySetNewFocusedElement(newest))
         {
-            args.TrySetNewFocusedElement(newest);
+            _redirectedFocusMove = args.CorrelationId;
+            args.Handled = true;
         }
     }
 
-    private bool IsInsideMessagesList(DependencyObject element)
+    private static bool IsInside(DependencyObject element, DependencyObject ancestor)
     {
         for (var current = element; current != null; current = VisualTreeHelper.GetParent(current))
         {
-            if (ReferenceEquals(current, MessagesListView)) return true;
+            if (ReferenceEquals(current, ancestor)) return true;
         }
         return false;
     }
