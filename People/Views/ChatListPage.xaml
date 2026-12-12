@@ -297,8 +297,11 @@
                                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                TextTrimming="CharacterEllipsis"
                                                MaxLines="1" />
-                                    <!-- An icon run inside the text sat on the baseline and looked too high (retest 6),
-                                         so a deleted message uses separate elements with the icon centred. -->
+                                    <!-- A deleted message, laid out as Android shows it (retests 6 and 7): the sender,
+                                         a space, the bubble's deleted icon at the bubble's size, centred on the
+                                         lowercase letters rather than the line box (centred on the box it sat high),
+                                         a space, and the italic text, as in the bubble. The prefix's trailing space
+                                         isn't measured, so the icon's margins make both spaces. -->
                                     <Grid Grid.Column="1"
                                           Visibility="{x:Bind IsLastMessagePreviewDeleted, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                                           AutomationProperties.Name="{x:Bind LastMessagePreview, Mode=OneWay}">
@@ -308,18 +311,21 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{x:Bind LastMessagePreviewPrefix, Mode=OneWay}"
+                                                   Visibility="{x:Bind LastMessagePreviewPrefix, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"
+                                                   Margin="0,0,4,0"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                    VerticalAlignment="Center"
                                                    MaxLines="1" />
                                         <FontIcon Grid.Column="1"
                                                   Glyph="&#xF140;"
-                                                  FontSize="12"
-                                                  Margin="0,0,4,0"
+                                                  FontSize="14"
+                                                  Margin="0,4,4,0"
                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                   VerticalAlignment="Center"
                                                   AutomationProperties.AccessibilityView="Raw" />
                                         <TextBlock Grid.Column="2"
                                                    Text="{x:Bind LastMessagePreviewBody, Mode=OneWay}"
+                                                   FontStyle="Italic"
                                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                                    VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis"
