@@ -1,4 +1,4 @@
-using People.Core.Models;
+﻿using People.Core.Models;
 
 namespace People.Core.Tests;
 
@@ -12,7 +12,7 @@ public sealed class ChatPreviewTests
         var chat = new Chat { LastMessage = Video(outgoing: true) };
 
         Assert.AreEqual("You: ", chat.LastMessagePreviewPrefix);
-        Assert.AreEqual(string.Empty, chat.LastMessagePreviewGlyph);
+        Assert.IsFalse(chat.IsLastMessagePreviewDeleted);
         Assert.AreEqual("🎥 Video", chat.LastMessagePreviewBody);
         Assert.AreEqual("You: 🎥 Video", chat.LastMessagePreview);
     }
@@ -25,7 +25,7 @@ public sealed class ChatPreviewTests
         var chat = new Chat { LastMessage = msg };
 
         Assert.AreEqual("You: ", chat.LastMessagePreviewPrefix);
-        Assert.AreEqual(" ", chat.LastMessagePreviewGlyph);
+        Assert.IsTrue(chat.IsLastMessagePreviewDeleted);
         Assert.AreEqual("You deleted this message", chat.LastMessagePreviewBody);
         Assert.AreEqual("You: You deleted this message", chat.LastMessagePreview);
     }
@@ -40,7 +40,7 @@ public sealed class ChatPreviewTests
 
         Assert.AreEqual("Sam: ", chat.LastMessagePreviewPrefix);
         Assert.AreEqual("This message was deleted", chat.LastMessagePreviewBody);
-        Assert.AreEqual(" ", chat.LastMessagePreviewGlyph);
+        Assert.IsTrue(chat.IsLastMessagePreviewDeleted);
     }
 
     [TestMethod]
@@ -58,7 +58,7 @@ public sealed class ChatPreviewTests
         var chat = new Chat();
 
         Assert.AreEqual(string.Empty, chat.LastMessagePreview);
-        Assert.AreEqual(string.Empty, chat.LastMessagePreviewGlyph);
+        Assert.IsFalse(chat.IsLastMessagePreviewDeleted);
     }
 
     private static Message Video(bool outgoing) => new()

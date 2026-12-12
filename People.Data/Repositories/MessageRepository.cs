@@ -234,6 +234,33 @@ public class MessageRepository : IMessageRepository
         return pending.OrderBy(m => m.Timestamp).ToList();
     }
 
+    /// <summary>
+    /// Which of <paramref name="ids"/> are stored as deleted for everyone. A deletion is final, so a
+    /// copy from the bridge's cache that predates it must not be shown (2026-12-12).
+    /// </summary>
+    public async Task<IReadOnlySet<string>> GetRevokedIdsAsync(IEnumerable<string> ids)
+    {
+        var idList = ids.Where(id => !string.IsNullOrEmpty(id)).Distinct(StringComparer.Ordinal).ToList();
+        var revoked = new HashSet<string>(StringComparer.Ordinal);
+        if (idList.Count == 0) return revoked;
+        using var context = await _contextFactory.CreateDbContextAsync();
+        for (int i = 0; i < idList.Count; i += 400)
+        {
+            var batch = idList.Skip(i).Take(400).ToList();
+            // IsRevoked lives in the Content JSON, so it is read here, not in SQL.
+            var rows = await context.Messages
+                .Where(m => batch.Contains(m.Id))
+                .Select(m => new { m.Id, m.Content })
+                .AsNoTracking()
+                .ToListAsync();
+            foreach (var row in rows)
+            {
+                if (row.Content?.IsRevoked == true) revoked.Add(row.Id);
+            }
+        }
+        return revoked;
+    }
+
     public async Task<IReadOnlyList<Message>> GetUnconfirmedOutgoingMessagesAsync(string platformId, string chatId)
     {
         using var context = await _contextFactory.CreateDbContextAsync();
@@ -360,6 +387,13 @@ public class MessageRepository : IMessageRepository
         var mergedStatus = People.Core.Helpers.MessageStatusRules.Merge(existing.Status, incoming.Status);
         incoming.Status = mergedStatus;
         if (existing.Status != mergedStatus) existing.Status = mergedStatus;
+        if (existing.IsRevoked && !incoming.IsRevoked)
+        {
+            // A deletion is final: a stale copy from before it (the bridge's
+            // cache after a restart) must not bring back the video it replaced (2026-12-12).
+            if (takeTimestamp && incoming.Timestamp != default && existing.Timestamp != incoming.Timestamp) existing.Timestamp = incoming.Timestamp;
+            return;
+        }
         if (existing.SenderName != incoming.SenderName &&
             People.Core.Helpers.ContactNameHelper.ShouldUpgradeName(existing.SenderName, incoming.SenderName))
         {

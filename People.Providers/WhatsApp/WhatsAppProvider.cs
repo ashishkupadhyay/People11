@@ -1677,6 +1677,46 @@ public class WhatsAppProvider : IWhatsAppProvider
         return WhatsAppTestData.GetTestingChats();
     }
 
+    /// <summary>
+    /// A deletion is final. The bridge's cache can still hold a message as it was before the user
+    /// deleted it for everyone (its update can miss, or the app can close before the cache is
+    /// written), and a video then came back playable on the next start until the chat was opened
+    /// again (Ashish, 2026-12-12). A copy the store has as deleted is shown as deleted.
+    /// </summary>
+    private async Task KeepStoredDeletionsAsync(List<Message> fromBridge)
+    {
+        if (_messageRepository == null) return;
+        IReadOnlySet<string> revoked;
+        try
+        {
+            revoked = await _messageRepository.GetRevokedIdsAsync(
+                fromBridge.Where(m => !m.IsRevoked).Select(m => m.Id));
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Reading deleted messages failed");
+            return;
+        }
+        if (revoked.Count == 0) return;
+        foreach (var m in fromBridge)
+        {
+            if (m.IsRevoked || !revoked.Contains(m.Id)) continue;
+            m.Content = new MessageContent
+            {
+                Type = MessageContentType.Text,
+                Text = m.IsOutgoing ? "You deleted this message" : "This message was deleted",
+                IsRevoked = true,
+            };
+            m.QuotedText = null;
+            m.QuotedSender = null;
+            m.QuotedMessageId = null;
+            m.QuotedParticipant = null;
+            m.Reactions = new List<MessageReaction>();
+            m.IsEdited = false;
+        }
+        _logger?.LogInformation("Kept {Count} deleted message(s) deleted over the bridge's older copy.", revoked.Count);
+    }
+
     public async Task<IReadOnlyList<Message>> GetMessagesAsync(string chatId, int offset = 0, int limit = 100, CancellationToken ct = default)
     {
         if (IsTestingMode || chatId.StartsWith("sample_wa_"))
@@ -1709,6 +1749,7 @@ public class WhatsAppProvider : IWhatsAppProvider
                 .ToList();
             if (bridgeMsgs.Count > 0)
             {
+                await KeepStoredDeletionsAsync(bridgeMsgs);
                 resultList.AddRange(bridgeMsgs);
                 if (_messageRepository != null)
                 {
@@ -1931,7 +1972,10 @@ public class WhatsAppProvider : IWhatsAppProvider
                     {
                         existing.QuotedParticipant = m.QuotedParticipant;
                     }
-                    if (m.Content != null && (existing.Content == null ||
+                    // A deletion is final: a stale copy from before it (the bridge's cache after a
+                    // restart) never brings back what it replaced (2026-12-12: a video deleted for
+                    // everyone came back playable on the next start).
+                    if (m.Content != null && !(existing.IsRevoked && !m.IsRevoked) && (existing.Content == null ||
                         existing.Content.IsRevoked != m.Content.IsRevoked ||
                         existing.Content.Text != m.Content.Text ||
                         (existing.Content.Type == MessageContentType.Text && m.Content.Type != MessageContentType.Text) ||
@@ -3982,12 +4026,27 @@ public class WhatsAppProvider : IWhatsAppProvider
             EndMediaUpload(messageId, forget: true);
             _ = Task.Run(() => CancelBridgeUpload(messageId));
         }
-        if (!forEveryone && _memoryMessageCache.TryGetValue(CanonicalizeCacheKey(chatId), out var cachedList))
+        if (_memoryMessageCache.TryGetValue(CanonicalizeCacheKey(chatId), out var cachedList))
         {
-            // Reopening the chat in this session must not bring it back from RAM.
+            // Reopening the chat in this session must not bring it back from RAM: gone for me,
+            // deleted for everyone (2026-12-12).
             lock (cachedList)
             {
-                cachedList.RemoveAll(m => string.Equals(m.Id, messageId, StringComparison.Ordinal));
+                if (!forEveryone)
+                {
+                    cachedList.RemoveAll(m => string.Equals(m.Id, messageId, StringComparison.Ordinal));
+                }
+                else if (cachedList.FirstOrDefault(m => string.Equals(m.Id, messageId, StringComparison.Ordinal)) is { } cached)
+                {
+                    cached.Content = new MessageContent
+                    {
+                        Type = MessageContentType.Text,
+                        Text = cached.IsOutgoing ? "You deleted this message" : "This message was deleted",
+                        IsRevoked = true,
+                    };
+                    cached.Reactions = new List<MessageReaction>();
+                    cached.IsEdited = false;
+                }
             }
         }
 

@@ -1274,7 +1274,9 @@ public partial class ConversationViewModel : ViewModelBase
         {
             existing.QuotedParticipant = incoming.QuotedParticipant;
         }
-        if (incoming.Content != null &&
+        // A deletion is final: a bubble deleted for everyone never takes back an older copy's
+        // photo or video (2026-12-12).
+        if (incoming.Content != null && !(existing.IsRevoked && !incoming.IsRevoked) &&
             (existing.Content == null ||
              (existing.Content.Type == MessageContentType.Text && incoming.Content.Type != MessageContentType.Text) ||
              (string.IsNullOrEmpty(existing.Content.ThumbnailUrl) && !string.IsNullOrEmpty(incoming.Content.ThumbnailUrl))))
