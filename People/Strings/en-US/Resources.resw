@@ -267,6 +267,10 @@
     <value>This {0} is no longer available. Send it again if you still have it.</value>
     <comment>UX-CHAT-34: flyout text for the user&apos;s own message sent from the phone. {0} is photo, video, audio or file.</comment>
   </data>
+  <data name="MediaDownloadPhoneDidNotAnswer" xml:space="preserve">
+    <value>Your phone didn&apos;t respond. Make sure it&apos;s on and connected to the internet, then try again.</value>
+    <comment>UX-CHAT-34: flyout text when the server no longer has the file and the user&apos;s phone, asked to send it again, didn&apos;t answer in 35 s. Shown under MediaDownloadUnavailableTitle.</comment>
+  </data>
 </root>
 
 

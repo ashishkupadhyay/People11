@@ -5,8 +5,9 @@ using People.Core.Models;
 namespace People.Helpers;
 
 /// <summary>
-/// Text for a received file that WhatsApp and the sender's phone no longer have, for the page's
-/// flyout (UX-CHAT-34). The choice of string is in <see cref="MediaDownloadStrings"/>.
+/// Text for the page's flyout after a download that needs telling (UX-CHAT-34): a file
+/// WhatsApp and the phone no longer have, or a phone that didn't answer. The choice of string
+/// is in <see cref="MediaDownloadStrings"/>.
 /// </summary>
 public static class MediaDownloadText
 {
@@ -14,6 +15,17 @@ public static class MediaDownloadText
         new(() => new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader());
 
     public static string UnavailableTitle => s_strings.Value.GetString("MediaDownloadUnavailableTitle");
+
+    /// <summary>"Your phone didn't respond. Make sure it's on and connected to the internet, then try again."</summary>
+    public static string PhoneDidNotAnswerText => s_strings.Value.GetString("MediaDownloadPhoneDidNotAnswer");
+
+    /// <summary>The flyout's text for a failure that gets one; null when the button coming back says enough.</summary>
+    public static string? TextFor(Message message, MediaDownloadFailure failure) => failure switch
+    {
+        MediaDownloadFailure.Unavailable => UnavailableText(message),
+        MediaDownloadFailure.PhoneDidNotAnswer => PhoneDidNotAnswerText,
+        _ => null,
+    };
 
     /// <summary>"This photo is no longer available. Ask Sam to send it again." and its variants.</summary>
     public static string UnavailableText(Message message)

@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -54,15 +55,15 @@ public sealed partial class ConversationPage : Page
         Unloaded += (s, e) =>
         {
             ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
-            ViewModel.MediaUnavailable -= OnMediaUnavailable;
+            ViewModel.MediaDownloadFailed -= OnMediaDownloadFailed;
         };
 
         Loaded += (s, e) =>
         {
             ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
             ViewModel.DangerousFileBlocked += OnDangerousFileBlocked;
-            ViewModel.MediaUnavailable -= OnMediaUnavailable;
-            ViewModel.MediaUnavailable += OnMediaUnavailable;
+            ViewModel.MediaDownloadFailed -= OnMediaDownloadFailed;
+            ViewModel.MediaDownloadFailed += OnMediaDownloadFailed;
             UpdateBubbleMaxWidth(ActualWidth);
             if (this.XamlRoot != null && FlyoutWindow.CurrentFlyoutWindow != null && this.XamlRoot == FlyoutWindow.CurrentFlyoutWindow.Content?.XamlRoot)
             {
@@ -214,10 +215,17 @@ public sealed partial class ConversationPage : Page
             {
                 WhiteBoardOverlay.Visibility = Visibility.Collapsed;
                 e.Handled = true;
-                return;
             }
+        };
 
-            if (ViewModel.IsMediaViewerOpen && e.Key == Windows.System.VirtualKey.Escape)
+        // Esc closes the viewer wherever focus is in it. On KeyDown it never arrived once the
+        // video or its controls had focus: the transport controls handle the key first (2d
+        // retest 3). PreviewKeyDown reaches the page before them. In full window, Esc is the
+        // player's: it leaves full window.
+        PreviewKeyDown += (s, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape && ViewModel.IsMediaViewerOpen
+                && MediaViewerPlayer?.IsFullWindow != true)
             {
                 ViewModel.CloseMediaViewer();
                 e.Handled = true;
@@ -803,52 +811,73 @@ public sealed partial class ConversationPage : Page
         }
     }
 
-    private void OnMediaUnavailable(object? sender, Message msg)
+    private void OnMediaDownloadFailed(object? sender, MediaDownloadFailedEventArgs e)
     {
         // Only for the chat on screen; the bubble already shows its download button again.
-        if (msg.ChatId == _loadedChatId && XamlRoot != null)
+        if (e.Message.ChatId == _loadedChatId && XamlRoot != null
+            && Helpers.MediaDownloadText.TextFor(e.Message, e.Failure) is { } text)
         {
-            ShowMediaUnavailableFlyout(msg);
+            ShowMessageFlyout(Helpers.MediaDownloadText.UnavailableTitle, text);
         }
     }
 
     /// <summary>
-    /// "Couldn't download / This photo is no longer available. Ask Sam to send it again." for a
-    /// received file that WhatsApp and the sender's phone no longer have (UX-CHAT-34). It opens
-    /// on its own when the download fails, centred on the conversation, as Android's alert does;
-    /// a flyout, not a dialog, so a click outside or Esc closes it (Ashish, 2026-12-13).
+    /// A short message over the chat, such as "Couldn't download / This photo is no longer
+    /// available. Ask Sam to send it again." (UX-CHAT-34). It opens on its own, centred on the
+    /// conversation, as Android's alert does, and it is a flyout, not a dialog, so a click
+    /// outside or Esc closes it (Ashish, 2026-12-13). While it is open only this page is dimmed,
+    /// with ContentDialog's smoke colour; the flyout has in-app acrylic and rounded corners and
+    /// stays inside the window, where that acrylic can blur the chat (retest 3, 2026-12-13).
+    /// Narrator reads the title and the text when the flyout takes focus.
     /// </summary>
-    private void ShowMediaUnavailableFlyout(Message msg)
+    private void ShowMessageFlyout(string title, string text)
     {
         var panel = new StackPanel { Spacing = 8, MaxWidth = 320 };
         panel.Children.Add(new TextBlock
         {
-            Text = Helpers.MediaDownloadText.UnavailableTitle,
+            Text = title,
             Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
         });
         panel.Children.Add(new TextBlock
         {
-            Text = Helpers.MediaDownloadText.UnavailableText(msg),
+            Text = text,
             Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
         // Centred: measure the content, then open the flyout with its middle on the page's.
         panel.Measure(new Windows.Foundation.Size(320, double.PositiveInfinity));
-        const double presenterChrome = 2 * (12 + 1); // FlyoutPresenter padding and border
+        const double presenterChrome = 2 * (16 + 1); // MessageFlyoutPresenterStyle's padding and border
         var width = panel.DesiredSize.Width + presenterChrome;
         var height = panel.DesiredSize.Height + presenterChrome;
+
+        // The presenter takes focus (the style), and its name and help text are what Narrator reads.
+        var presenterStyle = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Resources["MessageFlyoutPresenterStyle"] };
+        presenterStyle.Setters.Add(new Setter(AutomationProperties.NameProperty, title));
+        presenterStyle.Setters.Add(new Setter(AutomationProperties.HelpTextProperty, text));
         var flyout = new Flyout
         {
             Content = panel,
-            // Text only: let the presenter take focus so Narrator reads it (Flyout class, Microsoft Learn).
-            FlyoutPresenterStyle = (Style)Resources["FocusableFlyoutPresenterStyle"],
+            FlyoutPresenterStyle = presenterStyle,
+            // In the window, not a separate popup window: in-app acrylic blurs what is behind it there.
+            ShouldConstrainToRootBounds = true,
+            // The page's own smoke layer dims the chat; the flyout's overlay would dim the whole window.
+            LightDismissOverlayMode = LightDismissOverlayMode.Off,
         };
+        flyout.Opening += (_, _) => ShowPageSmoke(true);
+        flyout.Closed += (_, _) => ShowPageSmoke(false);
         flyout.ShowAt(this, new FlyoutShowOptions
         {
             Position = new Windows.Foundation.Point(Math.Max(0, (ActualWidth - width) / 2), Math.Max(0, (ActualHeight - height) / 2)),
             Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
             ShowMode = FlyoutShowMode.Standard,
         });
+    }
+
+    /// <summary>Fades the page's smoke layer in or out (its OpacityTransition animates the change).</summary>
+    private void ShowPageSmoke(bool show)
+    {
+        if (show) PageSmokeLayer.Visibility = Visibility.Visible;
+        PageSmokeLayer.Opacity = show ? 1 : 0;
     }
 
     private void OpenMediaInApp_Click(object sender, RoutedEventArgs e)
