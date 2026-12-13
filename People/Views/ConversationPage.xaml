@@ -12,10 +12,17 @@
     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
 
     <Page.Resources>
-        <!-- A flyout with only text: the presenter takes focus so Narrator reads it (Flyout class, Microsoft Learn). -->
-        <Style x:Key="FocusableFlyoutPresenterStyle" TargetType="FlyoutPresenter">
+        <!-- A message flyout (UX-CHAT-34): only text, so the presenter takes focus and Narrator
+             reads it (Flyouts, Microsoft Learn). In-app acrylic blurs the dimmed chat behind it;
+             the corner radius and stroke are the ones Microsoft Learn's Popup page names. -->
+        <Style x:Key="MessageFlyoutPresenterStyle" TargetType="FlyoutPresenter">
             <Setter Property="IsTabStop" Value="True" />
             <Setter Property="TabNavigation" Value="Cycle" />
+            <Setter Property="Background" Value="{ThemeResource AcrylicInAppFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}" />
+            <Setter Property="CornerRadius" Value="{ThemeResource OverlayCornerRadius}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="16" />
         </Style>
         <converters:OutgoingAlignmentConverter x:Key="OutgoingAlignmentConverter" />
         <converters:OutgoingBackgroundConverter x:Key="OutgoingBackgroundConverter" />
@@ -1050,5 +1057,20 @@
                                         CancelClicked="WhiteBoard_CancelClicked"
                                         SendImageClicked="WhiteBoard_SendImageClicked" />
         </Grid>
+
+        <!-- Dims this page, and only this page, while a message flyout is open (UX-CHAT-34):
+             ContentDialog's smoke colour, faded like the dialog's. A flyout's own
+             LightDismissOverlayMode would dim the whole window. -->
+        <Rectangle x:Name="PageSmokeLayer"
+                   Grid.RowSpan="3"
+                   Canvas.ZIndex="1050"
+                   Fill="{ThemeResource SmokeFillColorDefaultBrush}"
+                   Opacity="0"
+                   IsHitTestVisible="False"
+                   Visibility="Collapsed">
+            <Rectangle.OpacityTransition>
+                <ScalarTransition Duration="0:0:0.167" />
+            </Rectangle.OpacityTransition>
+        </Rectangle>
     </Grid>
 </Page>

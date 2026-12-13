@@ -19,7 +19,14 @@ public sealed class MediaDownloadTests
     }
 
     [TestMethod]
-    [DataRow(BridgeStatus.Timeout)]
+    public void Timeout_MeansThePhoneDidNotAnswer()
+    {
+        // The bridge returns it only when the phone, asked to send the file again, stays silent for 35 s.
+        Assert.AreEqual(MediaDownloadFailure.PhoneDidNotAnswer, WhatsAppProvider.DownloadFailureFor(BridgeStatus.Timeout));
+    }
+
+    [TestMethod]
+    [DataRow(BridgeStatus.Busy)]
     [DataRow(BridgeStatus.Network)]
     [DataRow(BridgeStatus.Cancelled)]
     [DataRow(BridgeStatus.Remote)]

@@ -4412,9 +4412,40 @@ public class WhatsAppProvider : IWhatsAppProvider
             return MediaDownloadResult.Failed(MediaDownloadFailure.TryAgain);
         }
 
-        // Not cancellable once started: the bridge finishes the file, and the steps below (MOTW and
-        // the database path) must not be skipped for a file that ends up on disk.
+        // The bridge download isn't cancellable once started: it finishes the file, and the steps
+        // after it (MOTW and the database path) must not be skipped for a file that ends up on
+        // disk. Cancel only stops this caller waiting. Selecting Download again while it still
+        // runs waits for the same download: before, a second one started beside it and wrote the
+        // same file (2d retest 3, 2026-12-13).
         ct.ThrowIfCancellationRequested();
+        Task<MediaDownloadResult> running;
+        lock (_downloadsInFlight)
+        {
+            if (!_downloadsInFlight.TryGetValue(messageId, out running!))
+            {
+                var started = Task.Run(() => RunBridgeDownloadAsync(chatId, messageId, targetPath));
+                running = started;
+                _downloadsInFlight[messageId] = started;
+                _ = started.ContinueWith(_ =>
+                {
+                    lock (_downloadsInFlight)
+                    {
+                        if (_downloadsInFlight.TryGetValue(messageId, out var current) && current == started)
+                        {
+                            _downloadsInFlight.Remove(messageId);
+                        }
+                    }
+                }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+        }
+        return await running.WaitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>Downloads that are running, by message ID; see <see cref="DownloadMediaAsync"/>.</summary>
+    private readonly Dictionary<string, Task<MediaDownloadResult>> _downloadsInFlight = new(StringComparer.Ordinal);
+
+    private async Task<MediaDownloadResult> RunBridgeDownloadAsync(string chatId, string messageId, string targetPath)
+    {
         try
         {
             var cleanChatId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
@@ -4496,12 +4527,17 @@ public class WhatsAppProvider : IWhatsAppProvider
     }
 
     /// <summary>
-    /// What the bubble offers after a failed download (UX-CHAT-34): only "not found" (WhatsApp
-    /// and the sender's phone no longer have the file, or the bridge has no download details for
-    /// it) means another try can't work. Everything else is worth another try.
+    /// What the app says after a failed download (UX-CHAT-34): "not found" (WhatsApp and the
+    /// phone no longer have the file, or the bridge has no download details for it) means
+    /// another try can't work; a timeout means the phone didn't answer the request to send the
+    /// file again. Everything else just brings the download button back.
     /// </summary>
-    internal static MediaDownloadFailure DownloadFailureFor(BridgeStatus status) =>
-        status == BridgeStatus.NotFound ? MediaDownloadFailure.Unavailable : MediaDownloadFailure.TryAgain;
+    internal static MediaDownloadFailure DownloadFailureFor(BridgeStatus status) => status switch
+    {
+        BridgeStatus.NotFound => MediaDownloadFailure.Unavailable,
+        BridgeStatus.Timeout => MediaDownloadFailure.PhoneDidNotAnswer,
+        _ => MediaDownloadFailure.TryAgain,
+    };
 
     private static void OnNativePictureUpdatedCore(string rawChatId, string? url)
     {
