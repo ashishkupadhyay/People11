@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
@@ -51,12 +51,18 @@ public sealed partial class ConversationPage : Page
         InitializeComponent();
 
         // Only pages in the visual tree answer a blocked-file request; the VM is shared with the flyout.
-        Unloaded += (s, e) => ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
+        Unloaded += (s, e) =>
+        {
+            ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
+            ViewModel.MediaUnavailable -= OnMediaUnavailable;
+        };
 
         Loaded += (s, e) =>
         {
             ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
             ViewModel.DangerousFileBlocked += OnDangerousFileBlocked;
+            ViewModel.MediaUnavailable -= OnMediaUnavailable;
+            ViewModel.MediaUnavailable += OnMediaUnavailable;
             UpdateBubbleMaxWidth(ActualWidth);
             if (this.XamlRoot != null && FlyoutWindow.CurrentFlyoutWindow != null && this.XamlRoot == FlyoutWindow.CurrentFlyoutWindow.Content?.XamlRoot)
             {
@@ -167,7 +173,14 @@ public sealed partial class ConversationPage : Page
 
         ViewModel.ActiveVideoSourceChanged += (s, path) =>
         {
-            DispatcherQueue.TryEnqueue(() =>
+            // On the UI thread (closing the viewer) this runs at once, before x:Load unloads the
+            // player; queued, it found the player already gone and never stopped it (2d retest 2).
+            if (DispatcherQueue.HasThreadAccess) SetViewerVideo(path);
+            else DispatcherQueue.TryEnqueue(() => SetViewerVideo(path));
+        };
+
+        void SetViewerVideo(string? path)
+        {
             {
                 if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
                 {
@@ -182,8 +195,7 @@ public sealed partial class ConversationPage : Page
                 else if (MediaViewerPlayer != null)
                 {
                     // Pause, detach, then dispose the source, as Microsoft Learn's MediaPlayerElement
-                    // page describes. Pause and Source = null alone let the sound run on after the
-                    // viewer closed, longer the longer the video had played (2d retest 1).
+                    // page describes.
                     var player = MediaViewerPlayer.MediaPlayer;
                     var source = MediaViewerPlayer.Source;
                     if (player?.PlaybackSession?.CanPause == true)
@@ -193,8 +205,8 @@ public sealed partial class ConversationPage : Page
                     MediaViewerPlayer.Source = null;
                     (source as IDisposable)?.Dispose();
                 }
-            });
-        };
+            }
+        }
 
         KeyDown += (s, e) =>
         {
@@ -730,6 +742,8 @@ public sealed partial class ConversationPage : Page
     {
         var loadedId = _loadedChatId;
         _loadedChatId = null;
+        // Leaving the chat with the viewer open stops its video too.
+        if (ViewModel.IsMediaViewerOpen) ViewModel.CloseMediaViewer();
         ViewModel.CancelLoading();
         ViewModel.ClearUnreadSeparators();
 
@@ -785,30 +799,26 @@ public sealed partial class ConversationPage : Page
         }
         if ((sender as FrameworkElement)?.DataContext is Message msg)
         {
-            if (msg.Content?.DownloadFailure == MediaDownloadFailure.Unavailable)
-            {
-                ShowMediaUnavailableFlyout((FrameworkElement)sender, msg);
-                return;
-            }
             _ = ViewModel.OpenMediaViewerAsync(msg);
         }
     }
 
-    private void MediaUnavailable_Click(object sender, RoutedEventArgs e)
+    private void OnMediaUnavailable(object? sender, Message msg)
     {
-        if (sender is FrameworkElement fe && fe.DataContext is Message msg)
+        // Only for the chat on screen; the bubble already shows its download button again.
+        if (msg.ChatId == _loadedChatId && XamlRoot != null)
         {
-            ShowMediaUnavailableFlyout(fe, msg);
+            ShowMediaUnavailableFlyout(msg);
         }
     }
 
     /// <summary>
     /// "Couldn't download / This photo is no longer available. Ask Sam to send it again." for a
-    /// received file that WhatsApp and the sender's phone no longer have (UX-CHAT-34). A flyout,
-    /// not a dialog: it concerns one bubble and can be ignored. Light dismiss returns focus to
-    /// the element that opened it.
+    /// received file that WhatsApp and the sender's phone no longer have (UX-CHAT-34). It opens
+    /// on its own when the download fails, centred on the conversation, as Android's alert does;
+    /// a flyout, not a dialog, so a click outside or Esc closes it (Ashish, 2026-12-13).
     /// </summary>
-    private static void ShowMediaUnavailableFlyout(FrameworkElement anchor, Message msg)
+    private void ShowMediaUnavailableFlyout(Message msg)
     {
         var panel = new StackPanel { Spacing = 8, MaxWidth = 320 };
         panel.Children.Add(new TextBlock
@@ -822,7 +832,23 @@ public sealed partial class ConversationPage : Page
             Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
             TextWrapping = TextWrapping.Wrap,
         });
-        new Flyout { Content = panel }.ShowAt(anchor);
+        // Centred: measure the content, then open the flyout with its middle on the page's.
+        panel.Measure(new Windows.Foundation.Size(320, double.PositiveInfinity));
+        const double presenterChrome = 2 * (12 + 1); // FlyoutPresenter padding and border
+        var width = panel.DesiredSize.Width + presenterChrome;
+        var height = panel.DesiredSize.Height + presenterChrome;
+        var flyout = new Flyout
+        {
+            Content = panel,
+            // Text only: let the presenter take focus so Narrator reads it (Flyout class, Microsoft Learn).
+            FlyoutPresenterStyle = (Style)Resources["FocusableFlyoutPresenterStyle"],
+        };
+        flyout.ShowAt(this, new FlyoutShowOptions
+        {
+            Position = new Windows.Foundation.Point(Math.Max(0, (ActualWidth - width) / 2), Math.Max(0, (ActualHeight - height) / 2)),
+            Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            ShowMode = FlyoutShowMode.Standard,
+        });
     }
 
     private void OpenMediaInApp_Click(object sender, RoutedEventArgs e)
@@ -851,11 +877,6 @@ public sealed partial class ConversationPage : Page
         }
         if (GetMessageFromSender(sender) is Message msg)
         {
-            if (msg.Content?.DownloadFailure == MediaDownloadFailure.Unavailable)
-            {
-                ShowMediaUnavailableFlyout((FrameworkElement)sender, msg);
-                return;
-            }
             NoteOpenRequest();
             _ = ViewModel.DownloadAndOpenDocumentAsync(msg);
         }

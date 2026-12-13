@@ -12,6 +12,11 @@
     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
 
     <Page.Resources>
+        <!-- A flyout with only text: the presenter takes focus so Narrator reads it (Flyout class, Microsoft Learn). -->
+        <Style x:Key="FocusableFlyoutPresenterStyle" TargetType="FlyoutPresenter">
+            <Setter Property="IsTabStop" Value="True" />
+            <Setter Property="TabNavigation" Value="Cycle" />
+        </Style>
         <converters:OutgoingAlignmentConverter x:Key="OutgoingAlignmentConverter" />
         <converters:OutgoingBackgroundConverter x:Key="OutgoingBackgroundConverter" />
         <converters:OutgoingTextColorConverter x:Key="OutgoingTextColorConverter" />
@@ -124,7 +129,7 @@
                         <DataTemplate x:DataType="models:Message">
                             <!-- The row's name for Narrator (UX-A11Y-05); without it the name was Message.ToString(). -->
                             <Grid Margin="0,4" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="{x:Bind helpers:MessageAccessibleName.For(IsOutgoing, SenderName, Content.Type, Content.Text, Content.Caption, Content.FileName, IsRevoked, FormattedTime, Status, Content.DownloadFailure), Mode=OneWay}">
+                                  AutomationProperties.Name="{x:Bind helpers:MessageAccessibleName.For(IsOutgoing, SenderName, Content.Type, Content.Text, Content.Caption, Content.FileName, IsRevoked, FormattedTime, Status), Mode=OneWay}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
@@ -332,7 +337,6 @@
                                                                                            ShowRetry="{x:Bind IsNotSent, Mode=OneWay}"
                                                                                            DownloadRequested="DownloadMedia_Click"
                                                                                            CancelRequested="CancelDownload_Click"
-                                                                                           UnavailableRequested="MediaUnavailable_Click"
                                                                                            CancelUploadRequested="CancelUpload_Click"
                                                                                            RetryRequested="MessageRetry_Click" />
                                                         </Grid>
@@ -381,7 +385,6 @@
                                                                                        ShowRetry="{x:Bind IsNotSent, Mode=OneWay}"
                                                                                        DownloadRequested="DownloadMedia_Click"
                                                                                        CancelRequested="CancelDownload_Click"
-                                                                                       UnavailableRequested="MediaUnavailable_Click"
                                                                                        CancelUploadRequested="CancelUpload_Click"
                                                                                        RetryRequested="MessageRetry_Click" />
 
@@ -454,7 +457,6 @@
                                                                                                ReadyGlyph="&#xE8E5;"
                                                                                                ShowRetry="{x:Bind IsNotSent, Mode=OneWay}"
                                                                                                CancelRequested="CancelDownload_Click"
-                                                                                               UnavailableRequested="MediaUnavailable_Click"
                                                                                                CancelUploadRequested="CancelUpload_Click"
                                                                                                RetryRequested="MessageRetry_Click" />
                                                             </Grid>
@@ -565,7 +567,6 @@
                                                                                            ShowRetry="{x:Bind IsNotSent, Mode=OneWay}"
                                                                                            DownloadRequested="DownloadMedia_Click"
                                                                                            CancelRequested="CancelDownload_Click"
-                                                                                           UnavailableRequested="MediaUnavailable_Click"
                                                                                            CancelUploadRequested="CancelUpload_Click"
                                                                                            RetryRequested="MessageRetry_Click"
                                                                                            PlayPauseRequested="PlayAudio_Click" />
@@ -604,14 +605,6 @@
                                                                    FontStyle="Italic"
                                                                    Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingSubtextColorConverter}}"
                                                                    Visibility="{x:Bind IsEdited, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                                   VerticalAlignment="Center" />
-                                                        <!-- A received file that couldn't be downloaded (UX-CHAT-34): "Couldn't download. Select
-                                                             to try again." or "Couldn't download". Raw for Narrator: the row's name has it. -->
-                                                        <TextBlock Text="{x:Bind helpers:MediaDownloadText.Caption(Content.DownloadFailure), Mode=OneWay}"
-                                                                   Visibility="{x:Bind helpers:MediaDownloadText.CaptionVisibility(Content.DownloadFailure), Mode=OneWay}"
-                                                                   Style="{StaticResource CaptionTextBlockStyle}"
-                                                                   Foreground="{x:Bind IsOutgoing, Mode=OneTime, Converter={StaticResource OutgoingSubtextColorConverter}}"
-                                                                   AutomationProperties.AccessibilityView="Raw"
                                                                    VerticalAlignment="Center" />
                                                         <!-- Upload size while the ring is determinate (UX-CHAT-32): "12.4 MB of 300 MB". -->
                                                         <TextBlock Text="{x:Bind helpers:MediaUploadText.Size(Content.UploadSentBytes, Content.UploadTotalBytes), Mode=OneWay}"

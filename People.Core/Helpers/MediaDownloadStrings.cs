@@ -8,14 +8,6 @@ namespace People.Core.Helpers;
 /// </summary>
 public static class MediaDownloadStrings
 {
-    /// <summary>The bubble's caption, or <see langword="null"/> when nothing failed.</summary>
-    public static string? CaptionKey(MediaDownloadFailure failure) => failure switch
-    {
-        MediaDownloadFailure.TryAgain => "MediaDownloadFailedTryAgain",
-        MediaDownloadFailure.Unavailable => "MediaDownloadFailed",
-        _ => null,
-    };
-
     /// <summary>
     /// The flyout's text for a file that is gone. Each key's string has one placeholder, the kind
     /// ("photo", "video", "file"), and the "Named" ones a second, the sender's name:

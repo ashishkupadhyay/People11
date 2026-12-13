@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using People.Core.Helpers;
 using People.Core.Models;
 using People.Interop;
@@ -40,14 +39,6 @@ public sealed class MediaDownloadTests
     }
 
     [TestMethod]
-    public void Caption_SaysSelectToTryAgainOnlyWhenARetryCanWork()
-    {
-        Assert.AreEqual("MediaDownloadFailedTryAgain", MediaDownloadStrings.CaptionKey(MediaDownloadFailure.TryAgain));
-        Assert.AreEqual("MediaDownloadFailed", MediaDownloadStrings.CaptionKey(MediaDownloadFailure.Unavailable));
-        Assert.IsNull(MediaDownloadStrings.CaptionKey(MediaDownloadFailure.None));
-    }
-
-    [TestMethod]
     [DataRow(true, true, true, "MediaDownloadUnavailableOwn")]
     [DataRow(true, false, false, "MediaDownloadUnavailableOwn")]
     [DataRow(false, true, true, "MediaDownloadUnavailableGroupNamed")]
@@ -67,23 +58,5 @@ public sealed class MediaDownloadTests
     public void FlyoutText_NamesTheKindOfFile(MessageContentType type, string expectedKey)
     {
         Assert.AreEqual(expectedKey, MediaDownloadStrings.KindKey(type));
-    }
-
-    [TestMethod]
-    public void DownloadFailure_RaisesTheCaptionsChange()
-    {
-        var content = new MessageContent { Type = MessageContentType.Image };
-        var changed = new List<string?>();
-        ((INotifyPropertyChanged)content).PropertyChanged += (_, e) => changed.Add(e.PropertyName);
-
-        content.DownloadFailure = MediaDownloadFailure.TryAgain;
-
-        Assert.IsTrue(content.HasDownloadFailure);
-        CollectionAssert.Contains(changed, nameof(MessageContent.DownloadFailure));
-        CollectionAssert.Contains(changed, nameof(MessageContent.HasDownloadFailure));
-
-        changed.Clear();
-        content.DownloadFailure = MediaDownloadFailure.TryAgain;
-        Assert.IsEmpty(changed, "the same value raises nothing");
     }
 }

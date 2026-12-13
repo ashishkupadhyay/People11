@@ -1,26 +1,17 @@
 using System;
-using Microsoft.UI.Xaml;
 using People.Core.Helpers;
 using People.Core.Models;
 
 namespace People.Helpers;
 
 /// <summary>
-/// Text for a received file that couldn't be downloaded, for x:Bind in the chat's message
-/// template and the page's flyout (UX-CHAT-34). The choice of string is in
-/// <see cref="MediaDownloadStrings"/>.
+/// Text for a received file that WhatsApp and the sender's phone no longer have, for the page's
+/// flyout (UX-CHAT-34). The choice of string is in <see cref="MediaDownloadStrings"/>.
 /// </summary>
 public static class MediaDownloadText
 {
     private static readonly Lazy<Microsoft.Windows.ApplicationModel.Resources.ResourceLoader> s_strings =
         new(() => new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader());
-
-    /// <summary>"Couldn't download. Select to try again.", "Couldn't download", or empty.</summary>
-    public static string Caption(MediaDownloadFailure failure) =>
-        MediaDownloadStrings.CaptionKey(failure) is { } key ? s_strings.Value.GetString(key) : string.Empty;
-
-    public static Visibility CaptionVisibility(MediaDownloadFailure failure) =>
-        failure == MediaDownloadFailure.None ? Visibility.Collapsed : Visibility.Visible;
 
     public static string UnavailableTitle => s_strings.Value.GetString("MediaDownloadUnavailableTitle");
 

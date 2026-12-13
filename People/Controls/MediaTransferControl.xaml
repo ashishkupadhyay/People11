@@ -29,17 +29,17 @@
                 Background="{x:Bind DownloadBackdropBrush}"
                 BorderThickness="0"
                 CornerRadius="{x:Bind ContainerCornerRadius}"
-                ToolTipService.ToolTip="{x:Bind DownloadButtonName(MediaContent.DownloadFailure), Mode=OneWay}"
-                AutomationProperties.Name="{x:Bind DownloadButtonName(MediaContent.DownloadFailure), Mode=OneWay}"
+                ToolTipService.ToolTip="{x:Bind DownloadToolTip}"
+                AutomationProperties.Name="{x:Bind DownloadToolTip}"
                 Visibility="{x:Bind ShowInteractiveDownloadButton(MediaContent.ShowDownloadIcon), Mode=OneWay}">
             <Grid>
-                <FontIcon Glyph="{x:Bind DownloadGlyph(MediaContent.DownloadFailure), Mode=OneWay}"
+                <FontIcon Glyph="&#xE896;"
                           FontSize="{x:Bind ActionIconSize}"
                           Foreground="White"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center"
                           Visibility="{x:Bind DarkBackdropVisibility}" />
-                <FontIcon Glyph="{x:Bind DownloadGlyph(MediaContent.DownloadFailure), Mode=OneWay}"
+                <FontIcon Glyph="&#xE896;"
                           FontSize="{x:Bind ActionIconSize}"
                           Foreground="{ThemeResource TextFillColorPrimaryBrush}"
                           HorizontalAlignment="Center"
@@ -49,7 +49,7 @@
         </Button>
 
         <!-- 1b. Non-interactive Download Icon (Document card handles tap on parent) -->
-        <FontIcon Glyph="{x:Bind DownloadGlyph(MediaContent.DownloadFailure), Mode=OneWay}"
+        <FontIcon Glyph="&#xE896;"
                   FontSize="16"
                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                   HorizontalAlignment="Center"
