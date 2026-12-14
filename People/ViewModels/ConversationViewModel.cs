@@ -1926,6 +1926,8 @@ public partial class ConversationViewModel : ViewModelBase
     {
         if (msg == null || msg.Content == null) return;
         if (!msg.Content.IsImage && !msg.Content.IsVideo) return;
+        // A file this session knows can't be downloaded: say so without opening the viewer.
+        if (!msg.Content.IsDownloaded && !BeginDownload(msg)) return;
 
         ActiveMediaItem = msg;
         IsActiveMediaImage = msg.Content.IsImage;
@@ -1958,10 +1960,12 @@ public partial class ConversationViewModel : ViewModelBase
             try
             {
                 var result = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
-                if (result.NeedsTelling && ActiveMediaItem?.Id == msg.Id)
+                if (result.NeedsTelling && (ActiveMediaItem is null || ActiveMediaItem.Id == msg.Id))
                 {
-                    // Nothing to show: close the viewer and say why, over the chat (UX-CHAT-34).
-                    CloseMediaViewer();
+                    // Nothing to show: close the viewer and say why above the message box
+                    // (UX-CHAT-34). Said too when the viewer was closed during the wait, as the
+                    // chat's other downloads do; not over another photo the viewer now shows.
+                    if (ActiveMediaItem?.Id == msg.Id) CloseMediaViewer();
                     MediaDownloadFailed?.Invoke(this, new MediaDownloadFailedEventArgs(msg, result.Failure));
                 }
                 var localPath = result.Path;
@@ -1989,6 +1993,14 @@ public partial class ConversationViewModel : ViewModelBase
             }
         }
     }
+
+    /// <summary>
+    /// Logs where keyboard focus was when the viewer's Esc didn't pass through the chat page
+    /// (2d retest 4): the page passes a fixed phrase and an element type name, never content
+    /// (SEC-LOG-01). Kept until a retest confirms the cause.
+    /// </summary>
+    public void LogMediaViewerFocus(string situation, string focusedKind) =>
+        _logger.LogInformation("Media viewer: {Situation}; focus is on {FocusedKind}", situation, focusedKind);
 
     [RelayCommand]
     public void CloseMediaViewer()
@@ -2031,6 +2043,7 @@ public partial class ConversationViewModel : ViewModelBase
             string? localPath = msg.Content.LocalFilePath;
             if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath))
             {
+                if (!BeginDownload(msg)) return;
                 var result = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
                 if (result.NeedsTelling) MediaDownloadFailed?.Invoke(this, new MediaDownloadFailedEventArgs(msg, result.Failure));
                 localPath = result.Path;
@@ -2105,6 +2118,7 @@ public partial class ConversationViewModel : ViewModelBase
         string? filePath = msg.Content.LocalFilePath;
         if (string.IsNullOrEmpty(filePath) || !System.IO.File.Exists(filePath))
         {
+            if (!BeginDownload(msg)) return;
             var result = await _provider.DownloadMediaAsync(msg.ChatId, msg.Id, msg.Content.FileName);
             if (result.NeedsTelling) MediaDownloadFailed?.Invoke(this, new MediaDownloadFailedEventArgs(msg, result.Failure));
             filePath = result.Path;
@@ -2136,6 +2150,8 @@ public partial class ConversationViewModel : ViewModelBase
         {
             return;
         }
+
+        if (!BeginDownload(msg)) return;
 
         msg.Content.DownloadCts?.Cancel();
         msg.Content.DownloadCts?.Dispose();
@@ -2184,6 +2200,7 @@ public partial class ConversationViewModel : ViewModelBase
     {
         if (msg?.Content == null || string.IsNullOrEmpty(msg.ChatId) || string.IsNullOrEmpty(msg.Id)) return;
         if (msg.Content.IsDownloaded || msg.Content.IsDownloading) return;
+        if (!BeginDownload(msg)) return;
 
         msg.Content.DownloadCts?.Cancel();
         msg.Content.DownloadCts?.Dispose();
@@ -2243,9 +2260,35 @@ public partial class ConversationViewModel : ViewModelBase
 
     /// <summary>
     /// Raised on the UI thread when a download fails in a way the user is told about: WhatsApp
-    /// and the phone no longer have the file, or the phone didn't answer (UX-CHAT-34).
+    /// and the phone no longer have the file, the phone didn't answer, or the phone's copy
+    /// can't be opened (UX-CHAT-34). The page shows it in its error bar above the message box.
     /// </summary>
     public event EventHandler<MediaDownloadFailedEventArgs>? MediaDownloadFailed;
+
+    /// <summary>
+    /// Raised on the UI thread when a download the user asked for starts, or joins one already
+    /// running, so the page closes an error bar about that file's last try (UX-CHAT-34). A
+    /// download that ends well always started this way, so this covers its success too.
+    /// </summary>
+    public event EventHandler<Message>? MediaDownloadStarted;
+
+    /// <summary>
+    /// The first step of every download the user starts (UX-CHAT-34). A failure this session
+    /// already knows another try would repeat is told at once, with no ring and no new request
+    /// to the phone, and the download doesn't start (false). Otherwise the page hears that it
+    /// starts (true).
+    /// </summary>
+    private bool BeginDownload(Message msg)
+    {
+        var known = _provider.KnownDownloadFailure(msg.Id);
+        if (known != MediaDownloadFailure.None)
+        {
+            MediaDownloadFailed?.Invoke(this, new MediaDownloadFailedEventArgs(msg, known));
+            return false;
+        }
+        MediaDownloadStarted?.Invoke(this, msg);
+        return true;
+    }
 
     /// <summary>
     /// Ends a download that brought no file. As on Android, the bubble goes back to its plain

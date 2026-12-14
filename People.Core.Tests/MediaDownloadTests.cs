@@ -26,14 +26,23 @@ public sealed class MediaDownloadTests
     }
 
     [TestMethod]
+    public void Remote_MeansThePhonesCopyCantBeOpened()
+    {
+        // The bridge returns it only when the copy the phone sent again fails its MAC under the
+        // message's key (2d retest 4); the user is told, since another try gets the same.
+        Assert.AreEqual(MediaDownloadFailure.CopyCantBeOpened, WhatsAppProvider.DownloadFailureFor(BridgeStatus.Remote));
+        Assert.IsTrue(MediaDownloadResult.Failed(MediaDownloadFailure.CopyCantBeOpened).NeedsTelling);
+    }
+
+    [TestMethod]
     [DataRow(BridgeStatus.Busy)]
     [DataRow(BridgeStatus.Network)]
     [DataRow(BridgeStatus.Cancelled)]
-    [DataRow(BridgeStatus.Remote)]
     [DataRow(BridgeStatus.Io)]
     public void OtherFailures_CanBeTriedAgain(BridgeStatus status)
     {
         Assert.AreEqual(MediaDownloadFailure.TryAgain, WhatsAppProvider.DownloadFailureFor(status));
+        Assert.IsFalse(MediaDownloadResult.Failed(WhatsAppProvider.DownloadFailureFor(status)).NeedsTelling);
     }
 
     [TestMethod]

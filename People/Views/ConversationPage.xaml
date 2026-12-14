@@ -902,6 +902,11 @@
               Background="#E6000000"
               HorizontalAlignment="Stretch"
               VerticalAlignment="Stretch">
+            <!-- Esc closes the viewer wherever focus is (UX-CHAT-26): no ScopeOwner, so WinUI
+                 finds it even when the key doesn't pass through the page (2d retest 4). -->
+            <Grid.KeyboardAccelerators>
+                <KeyboardAccelerator Key="Escape" Invoked="MediaViewerEscape_Invoked" />
+            </Grid.KeyboardAccelerators>
             <Grid.Resources>
                 <Storyboard x:Name="LightboxEntranceStoryboard">
                     <DoubleAnimation Storyboard.TargetName="MediaViewerOverlay"
