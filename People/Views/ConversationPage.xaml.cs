@@ -218,14 +218,14 @@ public sealed partial class ConversationPage : Page
             }
         };
 
-        // Esc closes the viewer wherever focus is in it. On KeyDown it never arrived once the
-        // video or its controls had focus: the transport controls handle the key first (2d
-        // retest 3). PreviewKeyDown reaches the page before them. In full window, Esc is the
-        // player's: it leaves full window.
+        // Esc closes the viewer (UX-CHAT-26). PreviewKeyDown reaches the page before anything
+        // inside it, so it works wherever focus is in the page. After a click on the video, the key
+        // stopped passing through the page at all (2d retests 3 and 4), so the viewer also has an
+        // Esc accelerator (MediaViewerEscape_Invoked). WinUI 3's player has no full-window mode
+        // (its template leaves the button out), so Esc is always the viewer's.
         PreviewKeyDown += (s, e) =>
         {
-            if (e.Key == Windows.System.VirtualKey.Escape && ViewModel.IsMediaViewerOpen
-                && MediaViewerPlayer?.IsFullWindow != true)
+            if (e.Key == Windows.System.VirtualKey.Escape && ViewModel.IsMediaViewerOpen)
             {
                 ViewModel.CloseMediaViewer();
                 e.Handled = true;
@@ -241,12 +241,67 @@ public sealed partial class ConversationPage : Page
                     try
                     {
                         if (MediaViewerOverlay == null) FindName(nameof(MediaViewerOverlay));
+                        WatchViewerFocus();
                         LightboxEntranceStoryboard?.Begin();
                     }
                     catch { }
                 });
             }
         };
+    }
+
+    /// <summary>
+    /// The viewer's Esc for when the key doesn't pass through the page (see the PreviewKeyDown
+    /// handler). The accelerator has no ScopeOwner, so WinUI invokes it wherever focus is once
+    /// nothing on the focused element's path handled the key (Microsoft Learn, Keyboard
+    /// accelerators, "Resolving accelerators"). It lives on the viewer, which is loaded only
+    /// while open (x:Load).
+    /// </summary>
+    private void MediaViewerEscape_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!ViewModel.IsMediaViewerOpen) return;
+        ViewModel.LogMediaViewerFocus("Esc reached the viewer only through its shortcut", FocusedKind(out _));
+        ViewModel.CloseMediaViewer();
+        args.Handled = true;
+    }
+
+    private UIElement? _focusWatchedOverlay;
+
+    /// <summary>
+    /// Notes in the log where focus goes after a click or tap in the viewer when it leaves the
+    /// page, as a type name only (SEC-LOG-01), so a retest shows why Esc didn't pass through the
+    /// page (2d retest 4). Taps the player handles itself still count (handledEventsToo).
+    /// </summary>
+    private void WatchViewerFocus()
+    {
+        if (MediaViewerOverlay is not { } overlay || ReferenceEquals(overlay, _focusWatchedOverlay)) return;
+        _focusWatchedOverlay = overlay;
+        overlay.AddHandler(TappedEvent, new TappedEventHandler((s, e) =>
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                var kind = FocusedKind(out var inPage);
+                if (ViewModel.IsMediaViewerOpen && !inPage)
+                {
+                    ViewModel.LogMediaViewerFocus("a click in the viewer left focus outside the chat page", kind);
+                }
+            })), true);
+    }
+
+    /// <summary>The type of the element with keyboard focus, and whether it is in this page.</summary>
+    private string FocusedKind(out bool inPage)
+    {
+        inPage = false;
+        var focused = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
+        if (focused is null) return "nothing";
+        for (var d = focused; d != null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (ReferenceEquals(d, this))
+            {
+                inPage = true;
+                break;
+            }
+        }
+        return focused.GetType().Name;
     }
 
     private ScrollViewer? _messagesScrollViewer;

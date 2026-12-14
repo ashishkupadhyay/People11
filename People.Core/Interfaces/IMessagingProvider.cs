@@ -46,6 +46,14 @@ public interface IMessagingProvider : IDisposable
     /// file is gone for good (UX-CHAT-34, plan-02 stage 2d).
     /// </summary>
     Task<MediaDownloadResult> DownloadMediaAsync(string chatId, string messageId, string? fileName = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// A download failure this session already knows another try would repeat: the file is
+    /// gone, or the copy the phone sent again can't be opened (UX-CHAT-34). The caller says so
+    /// at once instead of starting a download. <see cref="MediaDownloadFailure.None"/> when there
+    /// is none, or the network keeps no such memory.
+    /// </summary>
+    MediaDownloadFailure KnownDownloadFailure(string messageId);
     Task<bool> SendReactionAsync(string chatId, string messageId, string emoji, CancellationToken ct = default);
     Task<bool> DeleteMessageAsync(string chatId, string messageId, bool forEveryone = false, CancellationToken ct = default);
 

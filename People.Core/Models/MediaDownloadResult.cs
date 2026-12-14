@@ -15,6 +15,13 @@ public enum MediaDownloadFailure
     /// (2d retest 3).
     /// </summary>
     PhoneDidNotAnswer,
+    /// <summary>
+    /// The user's phone sent the file again, but the copy can't be opened with the message's
+    /// key: since late September 2026 an Android phone encrypts it with a new key it never
+    /// shares, and WhatsApp Web can't open these copies either. Another try gets the same, so
+    /// the user is told to open it on the phone (2d retest 4).
+    /// </summary>
+    CopyCantBeOpened,
 }
 
 /// <summary>The outcome of a media download: the file's path, or why there is none.</summary>
@@ -27,10 +34,10 @@ public readonly record struct MediaDownloadResult(string? Path, MediaDownloadFai
     public static MediaDownloadResult Failed(MediaDownloadFailure failure) => new(null, failure);
 
     /// <summary>
-    /// Whether the user is told why, in a flyout over the chat (UX-CHAT-34). Any other failure
-    /// only brings the download button back.
+    /// Whether the user is told why, in the conversation's error bar above the message box
+    /// (UX-CHAT-34). Any other failure only brings the download button back.
     /// </summary>
-    public bool NeedsTelling => Failure is MediaDownloadFailure.Unavailable or MediaDownloadFailure.PhoneDidNotAnswer;
+    public bool NeedsTelling => Failure is MediaDownloadFailure.Unavailable or MediaDownloadFailure.PhoneDidNotAnswer or MediaDownloadFailure.CopyCantBeOpened;
 }
 
 /// <summary>A download of <paramref name="Message"/>'s file that failed in a way the user is told about.</summary>

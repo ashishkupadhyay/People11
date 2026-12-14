@@ -271,6 +271,10 @@
     <value>Your phone didn&apos;t respond. Make sure it&apos;s on and connected to the internet, then try again.</value>
     <comment>UX-CHAT-34: flyout text when the server no longer has the file and the user&apos;s phone, asked to send it again, didn&apos;t answer in 35 s. Shown under MediaDownloadUnavailableTitle.</comment>
   </data>
+  <data name="MediaDownloadCopyCantBeOpened" xml:space="preserve">
+    <value>This {0} can&apos;t be downloaded on this PC. You can still open it on your phone.</value>
+    <comment>UX-CHAT-34: flyout text when the user&apos;s phone sent the file again but its copy can&apos;t be opened (since late September 2026 the phone encrypts it with a key it doesn&apos;t share; WhatsApp Web can&apos;t open it either). {0} is photo, video, audio or file. Shown under MediaDownloadUnavailableTitle.</comment>
+  </data>
 </root>
 
 

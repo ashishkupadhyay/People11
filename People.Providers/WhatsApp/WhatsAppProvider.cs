@@ -409,6 +409,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         // Waiting messages belong to this account: none may go out from the next one.
         _outboxQueue.Clear();
         _mediaOutbox.Clear();
+        _knownDownloadFailures.Clear();
 
         await DisconnectAsync();
 
@@ -4406,6 +4407,14 @@ public class WhatsAppProvider : IWhatsAppProvider
             return MediaDownloadResult.Success(targetPath);
         }
 
+        // Another try this session would end the same way: say so without asking the phone again
+        // or fetching its copy again (UX-CHAT-34). A file on disk still wins, above.
+        var known = _knownDownloadFailures.For(messageId);
+        if (known != MediaDownloadFailure.None)
+        {
+            return MediaDownloadResult.Failed(known);
+        }
+
         if (!HasClient || !IsClientReady)
         {
             _logger?.LogWarning("Cannot download media: WhatsApp client not ready.");
@@ -4444,6 +4453,14 @@ public class WhatsAppProvider : IWhatsAppProvider
     /// <summary>Downloads that are running, by message ID; see <see cref="DownloadMediaAsync"/>.</summary>
     private readonly Dictionary<string, Task<MediaDownloadResult>> _downloadsInFlight = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Files this session already knows can't be downloaded, by message ID (UX-CHAT-34): gone, or
+    /// the phone's copy can't be opened. In memory only, so a restart tries again.
+    /// </summary>
+    private readonly People.Core.Helpers.KnownDownloadFailures _knownDownloadFailures = new();
+
+    public MediaDownloadFailure KnownDownloadFailure(string messageId) => _knownDownloadFailures.For(messageId);
+
     private async Task<MediaDownloadResult> RunBridgeDownloadAsync(string chatId, string messageId, string targetPath)
     {
         try
@@ -4453,7 +4470,11 @@ public class WhatsAppProvider : IWhatsAppProvider
             if (!result.IsSuccess)
             {
                 _logger?.LogWarning("Media download for {MessageId} returned {Status}", messageId, result.Status);
-                return MediaDownloadResult.Failed(DownloadFailureFor(result.Status));
+                // Remembered before any caller hears of it, so selecting the file again at once
+                // already gets the answer (UX-CHAT-34).
+                var failed = MediaDownloadResult.Failed(DownloadFailureFor(result.Status));
+                _knownDownloadFailures.Record(messageId, failed);
+                return failed;
             }
 
             // SEC-FFI-02: the bridge must have written exactly the path it was given.
@@ -4530,12 +4551,14 @@ public class WhatsAppProvider : IWhatsAppProvider
     /// What the app says after a failed download (UX-CHAT-34): "not found" (WhatsApp and the
     /// phone no longer have the file, or the bridge has no download details for it) means
     /// another try can't work; a timeout means the phone didn't answer the request to send the
-    /// file again. Everything else just brings the download button back.
+    /// file again; "remote" means the copy the phone sent can't be opened (2d retest 4).
+    /// Everything else just brings the download button back.
     /// </summary>
     internal static MediaDownloadFailure DownloadFailureFor(BridgeStatus status) => status switch
     {
         BridgeStatus.NotFound => MediaDownloadFailure.Unavailable,
         BridgeStatus.Timeout => MediaDownloadFailure.PhoneDidNotAnswer,
+        BridgeStatus.Remote => MediaDownloadFailure.CopyCantBeOpened,
         _ => MediaDownloadFailure.TryAgain,
     };
 
