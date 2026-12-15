@@ -404,7 +404,19 @@ public class MessageRepository : IMessageRepository
         {
             var prevLocal = existing.Content?.LocalFilePath;
             var prevThumb = existing.Content?.ThumbnailUrl;
+            var prev = existing.Content;
             existing.Content = incoming.Content;
+            if (!incoming.IsRevoked && prev != null && prev.Type == incoming.Content.Type)
+            {
+                // Part 2e: an older copy (the bridge's cache, history sync) never takes away "HD",
+                // and the preview and size this PC read for a photo or video it sends stay for a
+                // resend (MediaSendDetails.From).
+                if (prev.IsHd) existing.Content.IsHd = true;
+                existing.Content.ThumbnailData ??= prev.ThumbnailData;
+                existing.Content.MediaWidth ??= prev.MediaWidth;
+                existing.Content.MediaHeight ??= prev.MediaHeight;
+                existing.Content.DurationSeconds ??= prev.DurationSeconds;
+            }
             if (!incoming.IsRevoked)
             {
                 if (string.IsNullOrEmpty(existing.Content.LocalFilePath) && !string.IsNullOrEmpty(prevLocal))

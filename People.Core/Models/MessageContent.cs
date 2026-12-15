@@ -165,7 +165,56 @@ public class MessageContent : INotifyPropertyChanged
         }
     }
 
-    public int? DurationSeconds { get; set; }
+    private int? _durationSeconds;
+    /// <summary>A video's or voice note's length, from the message or (sent media) the file.</summary>
+    public int? DurationSeconds
+    {
+        get => _durationSeconds;
+        set
+        {
+            if (_durationSeconds != value)
+            {
+                _durationSeconds = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(FormattedDuration));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The photo's or video's width and height in pixels, as sent (plan-02 part 2e). For a photo or
+    /// video this PC sends, read from the file; the other side uses them to shape the bubble.
+    /// </summary>
+    public int? MediaWidth { get; set; }
+    public int? MediaHeight { get; set; }
+
+    private bool _isHd;
+    /// <summary>
+    /// The sender sent this photo or video in HD (UX-CHAT-35): its HD copy has arrived, and opening
+    /// it opens the HD file.
+    /// </summary>
+    public bool IsHd
+    {
+        get => _isHd;
+        set
+        {
+            if (_isHd != value)
+            {
+                _isHd = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    /// <summary>Formats a length as m:ss, or h:mm:ss from an hour (UX-CHAT-35).</summary>
+    public static string FormatLength(int totalSeconds)
+    {
+        if (totalSeconds <= 0) return string.Empty;
+        var t = TimeSpan.FromSeconds(totalSeconds);
+        return t.TotalHours >= 1
+            ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}"
+            : $"{t.Minutes}:{t.Seconds:00}";
+    }
 
     // Download state properties (transient, not serialized)
     private bool _isDownloading;
@@ -521,15 +570,7 @@ public class MessageContent : INotifyPropertyChanged
         }
     }
 
-    public string FormattedDuration
-    {
-        get
-        {
-            if (!DurationSeconds.HasValue || DurationSeconds.Value <= 0) return string.Empty;
-            int totalSec = DurationSeconds.Value;
-            int mins = totalSec / 60;
-            int secs = totalSec % 60;
-            return $"{mins}:{secs:D2}";
-        }
-    }
+    /// <summary>The length on a video's badge or a voice note ("0:42", "1:05:10"); empty when unknown.</summary>
+    [JsonIgnore]
+    public string FormattedDuration => DurationSeconds is int s && s > 0 ? FormatLength(s) : string.Empty;
 }

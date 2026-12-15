@@ -1,3 +1,5 @@
+using People.Core.Models;
+
 namespace People.Interop;
 
 /// <summary>
@@ -29,13 +31,25 @@ public static class WhatsAppCommands
     /// Uploads and sends a file: <paramref name="mediaType"/> 0 image, 1 video, 2 audio, anything
     /// else a document. The ID and the result work as for <see cref="SendMessageAsync"/>; sending
     /// an ID again after a dropped connection writes the same message without uploading it again.
+    /// A photo or video can carry <paramref name="details"/> (plan-02 part 2e, ABI 8): its preview,
+    /// size and length, so the other side shows them before downloading. The bridge checks each
+    /// one and sends without any that fail; they never stop the send.
     /// </summary>
     public static Task<BridgeResult> SendMediaAsync(
         WhatsAppClientHandle client, string chatId, string filePath, int mediaType,
         string? caption, string? fileName, string? messageId,
+        MediaSendDetails? details = null,
         CancellationToken ct = default)
-        => BridgeRequests.StartAsync(
-            id => WhatsAppNative.wa_send_media(client, id, chatId, filePath, mediaType, caption, fileName, messageId), ct);
+    {
+        var thumbnail = details?.Thumbnail is { Length: > 0 } t ? t : null;
+        uint width = (uint)Math.Max(0, details?.Width ?? 0);
+        uint height = (uint)Math.Max(0, details?.Height ?? 0);
+        uint seconds = (uint)Math.Max(0, details?.Seconds ?? 0);
+        return BridgeRequests.StartAsync(
+            id => WhatsAppNative.wa_send_media(
+                client, id, chatId, filePath, mediaType, caption, fileName, messageId,
+                thumbnail, (nuint)(thumbnail?.Length ?? 0), width, height, seconds), ct);
+    }
 
     /// <summary>
     /// Reads WhatsApp's size limits per media type (UX-CHAT-33). The payload is JSON

@@ -142,7 +142,7 @@
                         <DataTemplate x:DataType="models:Message">
                             <!-- The row's name for Narrator (UX-A11Y-05); without it the name was Message.ToString(). -->
                             <Grid Margin="0,4" HorizontalAlignment="Stretch"
-                                  AutomationProperties.Name="{x:Bind helpers:MessageAccessibleName.For(IsOutgoing, SenderName, Content.Type, Content.Text, Content.Caption, Content.FileName, IsRevoked, FormattedTime, Status), Mode=OneWay}">
+                                  AutomationProperties.Name="{x:Bind helpers:MessageAccessibleName.For(IsOutgoing, SenderName, Content.Type, Content.Text, Content.Caption, Content.FileName, IsRevoked, FormattedTime, Status, Content.IsHd), Mode=OneWay}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
@@ -352,6 +352,21 @@
                                                                                            CancelRequested="CancelDownload_Click"
                                                                                            CancelUploadRequested="CancelUpload_Click"
                                                                                            RetryRequested="MessageRetry_Click" />
+
+                                                            <!-- "HD" badge (UX-CHAT-35, part 2e): the sender sent it in HD -->
+                                                            <Border Background="#80000000"
+                                                                    CornerRadius="4"
+                                                                    Padding="6,2"
+                                                                    HorizontalAlignment="Left"
+                                                                    VerticalAlignment="Bottom"
+                                                                    Margin="8"
+                                                                    IsHitTestVisible="False"
+                                                                    Visibility="{x:Bind Content.IsHd, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                <TextBlock x:Uid="MediaHdBadge"
+                                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="White" />
+                                                            </Border>
                                                         </Grid>
                                                     </Border>
 
@@ -401,19 +416,31 @@
                                                                                        CancelUploadRequested="CancelUpload_Click"
                                                                                        RetryRequested="MessageRetry_Click" />
 
-                                                        <!-- Duration Badge -->
-                                                        <Border Background="#80000000"
-                                                                CornerRadius="4"
-                                                                Padding="6,2"
-                                                                HorizontalAlignment="Left"
-                                                                VerticalAlignment="Bottom"
-                                                                Margin="8"
-                                                                IsHitTestVisible="False"
-                                                                Visibility="{x:Bind Content.FormattedDuration, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
-                                                            <TextBlock Text="{x:Bind Content.FormattedDuration, Mode=OneWay}"
-                                                                       FontSize="11"
-                                                                       Foreground="White" />
-                                                        </Border>
+                                                        <!-- Length and "HD" badges (UX-CHAT-35, part 2e), as on Android: bottom-left of the picture -->
+                                                        <StackPanel Orientation="Horizontal"
+                                                                    Spacing="4"
+                                                                    HorizontalAlignment="Left"
+                                                                    VerticalAlignment="Bottom"
+                                                                    Margin="8"
+                                                                    IsHitTestVisible="False">
+                                                            <Border Background="#80000000"
+                                                                    CornerRadius="4"
+                                                                    Padding="6,2"
+                                                                    Visibility="{x:Bind Content.FormattedDuration, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}">
+                                                                <TextBlock Text="{x:Bind Content.FormattedDuration, Mode=OneWay}"
+                                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                                           Foreground="White" />
+                                                            </Border>
+                                                            <Border Background="#80000000"
+                                                                    CornerRadius="4"
+                                                                    Padding="6,2"
+                                                                    Visibility="{x:Bind Content.IsHd, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                                <TextBlock x:Uid="MediaHdBadge"
+                                                                           Style="{StaticResource CaptionTextBlockStyle}"
+                                                                           FontWeight="SemiBold"
+                                                                           Foreground="White" />
+                                                            </Border>
+                                                        </StackPanel>
                                                     </Grid>
 
                                                     <!-- Document Card -->
