@@ -5,7 +5,7 @@ using People.Core.Models;
 namespace People.Helpers;
 
 /// <summary>
-/// Text for the page's flyout after a download that needs telling (UX-CHAT-34): a file
+/// Text for the page's error bar after a download that needs telling (UX-CHAT-34): a file
 /// WhatsApp and the phone no longer have, a phone that didn't answer, or a copy from the phone
 /// that can't be opened. The choice of string is in <see cref="MediaDownloadStrings"/>.
 /// </summary>
@@ -19,7 +19,7 @@ public static class MediaDownloadText
     /// <summary>"Your phone didn't respond. Make sure it's on and connected to the internet, then try again."</summary>
     public static string PhoneDidNotAnswerText => s_strings.Value.GetString("MediaDownloadPhoneDidNotAnswer");
 
-    /// <summary>The flyout's text for a failure that gets one; null when the button coming back says enough.</summary>
+    /// <summary>The error bar's text for a failure that gets one; null when the button coming back says enough.</summary>
     public static string? TextFor(Message message, MediaDownloadFailure failure) => failure switch
     {
         MediaDownloadFailure.Unavailable => UnavailableText(message),
