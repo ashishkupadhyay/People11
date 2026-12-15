@@ -67,6 +67,61 @@ public sealed class MediaDownloadTests
     }
 
     [TestMethod]
+    [DataRow(MediaDownloadFailure.Unavailable, true)]
+    [DataRow(MediaDownloadFailure.CopyCantBeOpened, true)]
+    [DataRow(MediaDownloadFailure.PhoneDidNotAnswer, false)]
+    [DataRow(MediaDownloadFailure.TryAgain, false)]
+    [DataRow(MediaDownloadFailure.None, false)]
+    public void OnlyFailuresAnotherTryWouldRepeat_AreRemembered(MediaDownloadFailure failure, bool remembered)
+    {
+        // The phone that didn't answer may answer later, so only "gone" and "can't be opened" stick.
+        var memory = new KnownDownloadFailures();
+        memory.Record("ABC123", MediaDownloadResult.Failed(failure));
+
+        Assert.AreEqual(remembered, KnownDownloadFailures.IsLasting(failure));
+        Assert.AreEqual(remembered ? failure : MediaDownloadFailure.None, memory.For("ABC123"));
+    }
+
+    [TestMethod]
+    public void ARememberedFailure_IsForThatMessageOnly()
+    {
+        var memory = new KnownDownloadFailures();
+        memory.Record("ABC123", MediaDownloadResult.Failed(MediaDownloadFailure.CopyCantBeOpened));
+
+        Assert.AreEqual(MediaDownloadFailure.CopyCantBeOpened, memory.For("ABC123"));
+        Assert.AreEqual(MediaDownloadFailure.None, memory.For("abc123"), "message IDs are compared exactly");
+        Assert.AreEqual(MediaDownloadFailure.None, memory.For("XYZ789"));
+        Assert.AreEqual(MediaDownloadFailure.None, memory.For(null));
+        Assert.AreEqual(MediaDownloadFailure.None, memory.For(""));
+    }
+
+    [TestMethod]
+    public void ALaterOutcome_ReplacesTheRememberedOne()
+    {
+        var memory = new KnownDownloadFailures();
+        memory.Record("ABC123", MediaDownloadResult.Failed(MediaDownloadFailure.Unavailable));
+        memory.Record("ABC123", MediaDownloadResult.Success(@"C:\media\a.jpg"));
+        Assert.AreEqual(MediaDownloadFailure.None, memory.For("ABC123"));
+
+        memory.Record("ABC123", MediaDownloadResult.Failed(MediaDownloadFailure.CopyCantBeOpened));
+        Assert.AreEqual(MediaDownloadFailure.CopyCantBeOpened, memory.For("ABC123"));
+    }
+
+    [TestMethod]
+    public void SignOut_ForgetsEveryMessage()
+    {
+        var memory = new KnownDownloadFailures();
+        memory.Record("ABC123", MediaDownloadResult.Failed(MediaDownloadFailure.Unavailable));
+        memory.Record("XYZ789", MediaDownloadResult.Failed(MediaDownloadFailure.CopyCantBeOpened));
+        memory.Record(null, MediaDownloadResult.Failed(MediaDownloadFailure.Unavailable));
+
+        memory.Clear();
+
+        Assert.AreEqual(MediaDownloadFailure.None, memory.For("ABC123"));
+        Assert.AreEqual(MediaDownloadFailure.None, memory.For("XYZ789"));
+    }
+
+    [TestMethod]
     [DataRow(MessageContentType.Image, "MediaKindPhoto")]
     [DataRow(MessageContentType.Video, "MediaKindVideo")]
     [DataRow(MessageContentType.Audio, "MediaKindAudio")]

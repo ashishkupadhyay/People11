@@ -147,7 +147,11 @@ internal sealed class InfoBarAutoDismiss
     {
         if (_watching) return;
         _watching = true;
-        _uiSettings.MessageDurationChanged += OnMessageDurationChanged;
+        // The event came with Windows 10 2004; before it, the time is read at each open.
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        {
+            _uiSettings.MessageDurationChanged += OnMessageDurationChanged;
+        }
         _window = WindowListener();
         if (_window != null)
         {
@@ -159,7 +163,10 @@ internal sealed class InfoBarAutoDismiss
     {
         if (!_watching) return;
         _watching = false;
-        _uiSettings.MessageDurationChanged -= OnMessageDurationChanged;
+        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 19041))
+        {
+            _uiSettings.MessageDurationChanged -= OnMessageDurationChanged;
+        }
         if (_window != null)
         {
             _window.InputActivationChanged -= OnWindowActivationChanged;

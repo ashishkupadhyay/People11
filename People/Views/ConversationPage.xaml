@@ -12,18 +12,19 @@
     Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
 
     <Page.Resources>
-        <!-- A message flyout (UX-CHAT-34): only text, so the presenter takes focus and Narrator
-             reads it (Flyouts, Microsoft Learn). In-app acrylic blurs the dimmed chat behind it;
-             the corner radius and stroke are the ones Microsoft Learn's Popup page names. -->
-        <Style x:Key="MessageFlyoutPresenterStyle" TargetType="FlyoutPresenter">
-            <Setter Property="IsTabStop" Value="True" />
-            <Setter Property="TabNavigation" Value="Cycle" />
-            <Setter Property="Background" Value="{ThemeResource AcrylicInAppFillColorDefaultBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource SurfaceStrokeColorFlyoutBrush}" />
-            <Setter Property="CornerRadius" Value="{ThemeResource OverlayCornerRadius}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="16" />
-        </Style>
+        <!-- The download error bar's entrance (UX-CHAT-34, UX-MOTION-03): it fades in and rises
+             8 epx over ControlFastAnimationDuration with the decelerate curve. It doesn't run when
+             animation effects are off (InfoBarAutoDismiss), and the bar closes without one. -->
+        <Storyboard x:Name="DownloadErrorBarEntrance">
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="DownloadErrorBar" Storyboard.TargetProperty="Opacity">
+                <DiscreteDoubleKeyFrame KeyTime="0" Value="0" />
+                <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFastAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="1" />
+            </DoubleAnimationUsingKeyFrames>
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="DownloadErrorBarOffset" Storyboard.TargetProperty="Y">
+                <DiscreteDoubleKeyFrame KeyTime="0" Value="8" />
+                <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFastAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="0" />
+            </DoubleAnimationUsingKeyFrames>
+        </Storyboard>
         <converters:OutgoingAlignmentConverter x:Key="OutgoingAlignmentConverter" />
         <converters:OutgoingBackgroundConverter x:Key="OutgoingBackgroundConverter" />
         <converters:OutgoingTextColorConverter x:Key="OutgoingTextColorConverter" />
@@ -55,8 +56,20 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <!-- The download error bar (UX-CHAT-34): no height while it is closed. -->
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+
+        <!-- Wallpaper behind the header, the messages and the error bar, so the bar sits on the chat. -->
+        <Canvas x:Name="DoodleCanvas"
+                Grid.Row="0" Grid.RowSpan="3"
+                Visibility="{x:Bind ViewModel.IsDoodleWallpaperVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
+                Opacity="{ThemeResource WhatsAppDoodleOpacity}"
+                IsHitTestVisible="False"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"
+                SizeChanged="DoodleCanvas_SizeChanged" />
 
         <!-- Header -->
         <Border x:Name="ConversationHeaderBorder"
@@ -89,13 +102,6 @@
 
         <!-- Messages (spans behind Row 0 header so messages blur underneath it) -->
         <Grid Grid.Row="0" Grid.RowSpan="2">
-            <Canvas x:Name="DoodleCanvas"
-                    Visibility="{x:Bind ViewModel.IsDoodleWallpaperVisible, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
-                    Opacity="{ThemeResource WhatsAppDoodleOpacity}"
-                    IsHitTestVisible="False"
-                    HorizontalAlignment="Stretch"
-                    VerticalAlignment="Stretch"
-                    SizeChanged="DoodleCanvas_SizeChanged" />
             <ProgressRing IsActive="{x:Bind ViewModel.IsLoading, Mode=OneWay}"
                           Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}"
                           HorizontalAlignment="Center"
@@ -759,8 +765,27 @@
             </Border>
         </Grid>
 
+        <!-- A download that failed in a way the user is told about (UX-CHAT-34): an Error InfoBar
+             right above the composer and the reply strip, with the composer's side margins. It
+             opens by itself, never takes focus or dims anything, and closes after 7 s or the
+             Windows notification time (InfoBarAutoDismiss). Title and message come from .resw. -->
+        <InfoBar x:Name="DownloadErrorBar"
+                 Grid.Row="2"
+                 Margin="16,0,16,8"
+                 Severity="Error"
+                 IsClosable="True"
+                 IsOpen="False"
+                 Visibility="Collapsed"
+                 Closing="DownloadErrorBar_Closing"
+                 Closed="DownloadErrorBar_Closed"
+                 AutomationProperties.AutomationId="DownloadErrorBar">
+            <InfoBar.RenderTransform>
+                <TranslateTransform x:Name="DownloadErrorBarOffset" />
+            </InfoBar.RenderTransform>
+        </InfoBar>
+
         <!-- Input Area -->
-        <Grid Grid.Row="2" Background="Transparent" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <Grid Grid.Row="3" Background="Transparent" BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -897,7 +922,7 @@
         <!-- In-App Media Viewer Lightbox Modal -->
         <Grid x:Name="MediaViewerOverlay"
               x:Load="{x:Bind ViewModel.IsMediaViewerOpen, Mode=OneWay}"
-              Grid.RowSpan="3"
+              Grid.RowSpan="4"
               Canvas.ZIndex="1000"
               Background="#E6000000"
               HorizontalAlignment="Stretch"
@@ -1049,7 +1074,7 @@
         <!-- In-App White Board Inking Overlay -->
         <Grid x:Name="WhiteBoardOverlay"
               x:Load="False"
-              Grid.RowSpan="3"
+              Grid.RowSpan="4"
               Canvas.ZIndex="1100"
               Background="{StaticResource WhiteBoardBackdropAcrylicBrush}"
               Visibility="Collapsed"
@@ -1062,20 +1087,5 @@
                                         CancelClicked="WhiteBoard_CancelClicked"
                                         SendImageClicked="WhiteBoard_SendImageClicked" />
         </Grid>
-
-        <!-- Dims this page, and only this page, while a message flyout is open (UX-CHAT-34):
-             ContentDialog's smoke colour, faded like the dialog's. A flyout's own
-             LightDismissOverlayMode would dim the whole window. -->
-        <Rectangle x:Name="PageSmokeLayer"
-                   Grid.RowSpan="3"
-                   Canvas.ZIndex="1050"
-                   Fill="{ThemeResource SmokeFillColorDefaultBrush}"
-                   Opacity="0"
-                   IsHitTestVisible="False"
-                   Visibility="Collapsed">
-            <Rectangle.OpacityTransition>
-                <ScalarTransition Duration="0:0:0.167" />
-            </Rectangle.OpacityTransition>
-        </Rectangle>
     </Grid>
 </Page>

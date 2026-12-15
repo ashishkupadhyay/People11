@@ -56,6 +56,8 @@ public sealed partial class ConversationPage : Page
         {
             ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
             ViewModel.MediaDownloadFailed -= OnMediaDownloadFailed;
+            ViewModel.MediaDownloadStarted -= OnMediaDownloadStarted;
+            CloseDownloadError();
         };
 
         Loaded += (s, e) =>
@@ -64,6 +66,11 @@ public sealed partial class ConversationPage : Page
             ViewModel.DangerousFileBlocked += OnDangerousFileBlocked;
             ViewModel.MediaDownloadFailed -= OnMediaDownloadFailed;
             ViewModel.MediaDownloadFailed += OnMediaDownloadFailed;
+            ViewModel.MediaDownloadStarted -= OnMediaDownloadStarted;
+            ViewModel.MediaDownloadStarted += OnMediaDownloadStarted;
+            // WinUI raises the InfoBar's "opened" announcement only through an existing peer, so
+            // the first error would be silent for Narrator without one (UX-CHAT-34).
+            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(DownloadErrorBar);
             UpdateBubbleMaxWidth(ActualWidth);
             if (this.XamlRoot != null && FlyoutWindow.CurrentFlyoutWindow != null && this.XamlRoot == FlyoutWindow.CurrentFlyoutWindow.Content?.XamlRoot)
             {
@@ -767,6 +774,8 @@ public sealed partial class ConversationPage : Page
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {
+        // An error about another chat never shows here (UX-CHAT-34).
+        CloseDownloadError();
         _initialLoadComplete = false;
         _isScrollToBottomVisible = false;
         _isPillVisible = false;
@@ -805,6 +814,7 @@ public sealed partial class ConversationPage : Page
     {
         var loadedId = _loadedChatId;
         _loadedChatId = null;
+        CloseDownloadError();
         // Leaving the chat with the viewer open stops its video too.
         if (ViewModel.IsMediaViewerOpen) ViewModel.CloseMediaViewer();
         ViewModel.CancelLoading();
@@ -866,73 +876,102 @@ public sealed partial class ConversationPage : Page
         }
     }
 
+    /// <summary>Opens and closes the download error bar by itself (UX-CHAT-34).</summary>
+    private Helpers.InfoBarAutoDismiss? _downloadErrorBarTimer;
+
+    /// <summary>The message the download error bar is about, while it is open.</summary>
+    private string? _downloadErrorMessageId;
+
     private void OnMediaDownloadFailed(object? sender, MediaDownloadFailedEventArgs e)
     {
         // Only for the chat on screen; the bubble already shows its download button again.
         if (e.Message.ChatId == _loadedChatId && XamlRoot != null
             && Helpers.MediaDownloadText.TextFor(e.Message, e.Failure) is { } text)
         {
-            ShowMessageFlyout(Helpers.MediaDownloadText.UnavailableTitle, text);
+            ShowDownloadError(e.Message.Id, Helpers.MediaDownloadText.UnavailableTitle, text);
+        }
+    }
+
+    /// <summary>A new try of the file the bar is about closes the bar (UX-CHAT-34).</summary>
+    private void OnMediaDownloadStarted(object? sender, Message msg)
+    {
+        if (DownloadErrorBar.IsOpen && msg.Id == _downloadErrorMessageId)
+        {
+            DownloadErrorBar.IsOpen = false;
         }
     }
 
     /// <summary>
-    /// A short message over the chat, such as "Couldn't download / This photo is no longer
-    /// available. Ask Sam to send it again." (UX-CHAT-34). It opens on its own, centred on the
-    /// conversation, as Android's alert does, and it is a flyout, not a dialog, so a click
-    /// outside or Esc closes it (Ashish, 2026-12-13). While it is open only this page is dimmed,
-    /// with ContentDialog's smoke colour; the flyout has in-app acrylic and rounded corners and
-    /// stays inside the window, where that acrylic can blur the chat (retest 3, 2026-12-13).
-    /// Narrator reads the title and the text when the flyout takes focus.
+    /// "Couldn't download / This photo is no longer available. Ask Sam to send it again." in the
+    /// Error InfoBar above the message box (UX-CHAT-34; Ashish chose it on 2026-12-14 over the
+    /// centred flyout, which looked out of place). It opens without taking focus, and the InfoBar
+    /// tells Narrator what it says.
     /// </summary>
-    private void ShowMessageFlyout(string title, string text)
+    private void ShowDownloadError(string messageId, string title, string text)
     {
-        var panel = new StackPanel { Spacing = 8, MaxWidth = 320 };
-        panel.Children.Add(new TextBlock
-        {
-            Text = title,
-            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"],
-        });
-        panel.Children.Add(new TextBlock
-        {
-            Text = text,
-            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
-            TextWrapping = TextWrapping.Wrap,
-        });
-        // Centred: measure the content, then open the flyout with its middle on the page's.
-        panel.Measure(new Windows.Foundation.Size(320, double.PositiveInfinity));
-        const double presenterChrome = 2 * (16 + 1); // MessageFlyoutPresenterStyle's padding and border
-        var width = panel.DesiredSize.Width + presenterChrome;
-        var height = panel.DesiredSize.Height + presenterChrome;
+        _downloadErrorBarTimer ??= new Helpers.InfoBarAutoDismiss(DownloadErrorBar, DownloadErrorBarEntrance);
 
-        // The presenter takes focus (the style), and its name and help text are what Narrator reads.
-        var presenterStyle = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Resources["MessageFlyoutPresenterStyle"] };
-        presenterStyle.Setters.Add(new Setter(AutomationProperties.NameProperty, title));
-        presenterStyle.Setters.Add(new Setter(AutomationProperties.HelpTextProperty, text));
-        var flyout = new Flyout
+        if (DownloadErrorBar.IsOpen && DownloadErrorBar.Title == title && DownloadErrorBar.Message == text)
         {
-            Content = panel,
-            FlyoutPresenterStyle = presenterStyle,
-            // In the window, not a separate popup window: in-app acrylic blurs what is behind it there.
-            ShouldConstrainToRootBounds = true,
-            // The page's own smoke layer dims the chat; the flyout's overlay would dim the whole window.
-            LightDismissOverlayMode = LightDismissOverlayMode.Off,
-        };
-        flyout.Opening += (_, _) => ShowPageSmoke(true);
-        flyout.Closed += (_, _) => ShowPageSmoke(false);
-        flyout.ShowAt(this, new FlyoutShowOptions
+            // Already saying this: it doesn't open again, so it doesn't flash (InfoBar guidance).
+            // The full time starts again and Narrator hears the answer to the new try.
+            _downloadErrorMessageId = messageId;
+            _downloadErrorBarTimer.RestartCountdown();
+            AnnounceDownloadErrorAgain(title, text);
+            return;
+        }
+
+        // New text while open: close and open again, which is how Microsoft Learn says to make
+        // Narrator read an InfoBar's new text.
+        if (DownloadErrorBar.IsOpen) DownloadErrorBar.IsOpen = false;
+        DownloadErrorBar.Title = title;
+        DownloadErrorBar.Message = text;
+        _downloadErrorMessageId = messageId;
+
+        // The bar takes room from the bottom of the list: at the bottom, the latest message stays in view.
+        bool atBottom = _messagesScrollViewer is { } viewer && viewer.ScrollableHeight - viewer.VerticalOffset < 1;
+        _downloadErrorBarTimer.Open();
+        if (atBottom && _messagesScrollViewer != null)
         {
-            Position = new Windows.Foundation.Point(Math.Max(0, (ActualWidth - width) / 2), Math.Max(0, (ActualHeight - height) / 2)),
-            Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
-            ShowMode = FlyoutShowMode.Standard,
-        });
+            UpdateLayout();
+            _messagesScrollViewer.ChangeView(null, _messagesScrollViewer.ScrollableHeight, null, disableAnimation: true);
+        }
     }
 
-    /// <summary>Fades the page's smoke layer in or out (its OpacityTransition animates the change).</summary>
-    private void ShowPageSmoke(bool show)
+    private void AnnounceDownloadErrorAgain(string title, string text)
     {
-        if (show) PageSmokeLayer.Visibility = Visibility.Visible;
-        PageSmokeLayer.Opacity = show ? 1 : 0;
+        try
+        {
+            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(DownloadErrorBar)?.RaiseNotificationEvent(
+                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationKind.Other,
+                Microsoft.UI.Xaml.Automation.Peers.AutomationNotificationProcessing.ImportantMostRecent,
+                $"{title} {text}",
+                "PeopleDownloadError");
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Download error announcement failed: {ex.Message}");
+        }
+    }
+
+    private void CloseDownloadError()
+    {
+        if (DownloadErrorBar.IsOpen) DownloadErrorBar.IsOpen = false;
+    }
+
+    private void DownloadErrorBar_Closing(InfoBar sender, InfoBarClosingEventArgs args)
+    {
+        // Closed with its button from the keyboard: focus goes to the message box rather than
+        // nowhere when the button disappears.
+        if (args.Reason == InfoBarCloseReason.CloseButton && _downloadErrorBarTimer?.ContainsFocus() == true)
+        {
+            MessageInputBox?.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void DownloadErrorBar_Closed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        _downloadErrorMessageId = null;
     }
 
     private void OpenMediaInApp_Click(object sender, RoutedEventArgs e)
