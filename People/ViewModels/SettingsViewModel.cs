@@ -235,10 +235,32 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private async Task OpenSystemStartupSettingsAsync()
     {
-        if (_startupService != null)
+        if (_startupService != null && !await _startupService.OpenSystemStartupSettingsAsync())
         {
-            await _startupService.OpenSystemStartupSettingsAsync();
+            ActionFailed?.Invoke(this, SettingsActionFailure.OpenWindowsSettings);
         }
+    }
+
+    /// <summary>
+    /// An action the user started from Settings failed; the page tells them in a dialog
+    /// (UX-CTRL-08, notices report S2 and S3). Raised on the UI thread.
+    /// </summary>
+    public event EventHandler<SettingsActionFailure>? ActionFailed;
+
+    /// <summary>
+    /// Windows blocks People's notifications: the page shows a warning bar with "Open settings"
+    /// (UX-NOTIF-16, notices report S1). Refreshed by <see cref="RefreshNotificationState"/>.
+    /// </summary>
+    [ObservableProperty]
+    public partial bool AreNotificationsBlocked { get; set; }
+
+    /// <summary>
+    /// Windows raises no event when the user changes the setting, so the page calls this when it
+    /// opens and whenever the window is activated again (for example back from Windows Settings).
+    /// </summary>
+    public void RefreshNotificationState()
+    {
+        AreNotificationsBlocked = App.Current.Services.GetService<INotificationService>()?.AreNotificationsBlockedBySystem ?? false;
     }
 
     [RelayCommand]
@@ -247,13 +269,19 @@ public partial class SettingsViewModel : ViewModelBase
     [RelayCommand]
     private Task OpenWindowsNotificationSettingsAsync() => LaunchWindowsSettingsUriAsync("ms-settings:notifications");
 
-    private static async Task LaunchWindowsSettingsUriAsync(string uri)
+    private async Task LaunchWindowsSettingsUriAsync(string uri)
     {
+        bool opened;
         try
         {
-            await Windows.System.Launcher.LaunchUriAsync(new Uri(uri));
+            opened = await Windows.System.Launcher.LaunchUriAsync(new Uri(uri));
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Opening a Windows Settings page failed");
+            opened = false;
+        }
+        if (!opened) ActionFailed?.Invoke(this, SettingsActionFailure.OpenWindowsSettings);
     }
 
     [RelayCommand]
@@ -347,7 +375,20 @@ public partial class SettingsViewModel : ViewModelBase
 
     /// <summary>Settings → About → Logs (plan-01 §4).</summary>
     [RelayCommand]
-    private async Task OpenLogsFolderAsync() => await _diagnostics.OpenLogFolderAsync();
+    private async Task OpenLogsFolderAsync()
+    {
+        bool opened;
+        try
+        {
+            opened = await _diagnostics.OpenLogFolderAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Opening the logs folder failed");
+            opened = false;
+        }
+        if (!opened) ActionFailed?.Invoke(this, SettingsActionFailure.OpenLogsFolder);
+    }
 
     /// <summary>
     /// The text "Copy diagnostics" shows before anything is copied (SEC-LOG-08).
@@ -535,8 +576,9 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnSmsBubbleColorOptionChanged(string value) { if (!_isInitializing) _settingsService.SetValue("BrandColor_SMS", value == "Brand"); }
 }
 
-
-
-
-
-
+/// <summary>Which Settings action failed (<see cref="SettingsViewModel.ActionFailed"/>).</summary>
+public enum SettingsActionFailure
+{
+    OpenLogsFolder,
+    OpenWindowsSettings,
+}

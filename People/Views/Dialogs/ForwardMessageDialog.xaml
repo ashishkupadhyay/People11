@@ -9,9 +9,7 @@
     xmlns:helpers="using:People.Helpers"
     xmlns:local="using:People.Views.Dialogs"
     mc:Ignorable="d"
-    Title="Forward message"
-    PrimaryButtonText="Forward"
-    CloseButtonText="Cancel"
+    x:Uid="ForwardDialog"
     DefaultButton="Primary">
 
     <ContentDialog.Resources>
@@ -22,7 +20,7 @@
 
     <StackPanel Spacing="12" Width="{x:Bind DialogWidth}">
         <AutoSuggestBox x:Name="SearchBox"
-                        PlaceholderText="Search contacts..."
+                        x:Uid="ForwardDialogSearch"
                         QueryIcon="Find"
                         HorizontalAlignment="Stretch"
                         TextChanged="SearchBox_TextChanged" />
@@ -33,10 +31,7 @@
                       SelectionMode="Single"
                       MaxHeight="320"
                       MinHeight="180"
-                      IsItemClickEnabled="True"
-                      SelectionChanged="ChatsListView_SelectionChanged"
-                      ItemClick="ChatsListView_ItemClick"
-                      DoubleTapped="ChatsListView_DoubleTapped">
+                      SelectionChanged="ChatsListView_SelectionChanged">
                 <ListView.ItemTemplate>
                     <DataTemplate x:DataType="models:Chat">
                         <Grid Padding="4,6" ColumnSpacing="12">
@@ -65,7 +60,7 @@
             </ListView>
 
             <TextBlock x:Name="EmptyText"
-                       Text="No contacts found"
+                       x:Uid="ForwardDialogEmpty"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center"
                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"

@@ -275,6 +275,26 @@ public sealed class NotificationService : INotificationService
         }
     }
 
+    public bool AreNotificationsBlockedBySystem
+    {
+        get
+        {
+            try
+            {
+                // "Unsupported" (5) is not a user choice the bar could help with.
+                return AppNotificationManager.Default.Setting is AppNotificationSetting.DisabledForApplication
+                    or AppNotificationSetting.DisabledForUser
+                    or AppNotificationSetting.DisabledByGroupPolicy
+                    or AppNotificationSetting.DisabledByManifest;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogDebug(ex, "Reading the Windows notification setting failed.");
+                return false;
+            }
+        }
+    }
+
     public void ClearNotifications()
     {
         try

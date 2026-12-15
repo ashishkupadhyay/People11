@@ -16,4 +16,10 @@ public interface INotificationService
     void ClearChatNotifications(string chatId);
     void ClearNotifications();
     bool IsChatActiveInForeground(string chatId);
+
+    /// <summary>
+    /// True when Windows blocks People's notifications (turned off for the app or for all apps,
+    /// Group Policy). Read fresh each time; Windows raises no event when it changes (UX-NOTIF-16).
+    /// </summary>
+    bool AreNotificationsBlockedBySystem { get; }
 }
