@@ -2609,19 +2609,28 @@ public partial class ConversationViewModel : ViewModelBase
 
     public async Task SendDocumentFileAsync(string filePath)
     {
-        if (CurrentChat == null || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+        // The chat is read once, here: everything after an await uses this one (pitfalls).
+        if (CurrentChat is not { } chat) return;
+        await SendDocumentToAsync(chat, filePath, fileName: null);
+    }
+
+    /// <param name="fileName">The name the other side sees; the file's own name when null.</param>
+    private async Task<bool> SendDocumentToAsync(Chat chat, string filePath, string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return false;
 
         var fi = new FileInfo(filePath);
         var content = new MessageContent
         {
             Type = MessageContentType.Document,
             LocalFilePath = filePath,
-            FileName = fi.Name,
+            FileName = string.IsNullOrWhiteSpace(fileName) ? fi.Name : fileName,
             FileSize = fi.Length,
             Text = string.Empty
         };
 
-        await SendCustomMessageAsync(content);
+        await SendCustomMessageAsync(chat, content);
+        return true;
     }
 
     /// <summary>Whether a file from the photos and videos picker is sent as a video or a photo.</summary>
@@ -2672,7 +2681,13 @@ public partial class ConversationViewModel : ViewModelBase
 
     public async Task SendMediaFileAsync(string filePath, string? caption = null)
     {
-        if (CurrentChat == null || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+        if (CurrentChat is not { } chat) return;
+        await SendMediaToAsync(chat, filePath, caption);
+    }
+
+    private async Task<bool> SendMediaToAsync(Chat chat, string filePath, string? caption)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return false;
 
         var fi = new FileInfo(filePath);
         bool isVideo = MediaTypeForFile(filePath) == MessageContentType.Video;
@@ -2696,12 +2711,19 @@ public partial class ConversationViewModel : ViewModelBase
         // Part 2e (F-MED-13): the preview, size and length the phone shows before downloading.
         // Read while the bubble is already on screen; the send waits for them (at most
         // MediaSendDetailsReader.Deadline) so the stored and sent message carry them.
-        await SendCustomMessageAsync(content, People.Helpers.MediaSendDetailsReader.ReadIntoAsync(content));
+        await SendCustomMessageAsync(chat, content, People.Helpers.MediaSendDetailsReader.ReadIntoAsync(content));
+        return true;
     }
 
     public async Task SendAudioFileAsync(string filePath)
     {
-        if (CurrentChat == null || string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return;
+        if (CurrentChat is not { } chat) return;
+        await SendAudioToAsync(chat, filePath, durationSeconds: null);
+    }
+
+    private async Task<bool> SendAudioToAsync(Chat chat, string filePath, int? durationSeconds)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath)) return false;
 
         var fi = new FileInfo(filePath);
         var content = new MessageContent
@@ -2710,10 +2732,12 @@ public partial class ConversationViewModel : ViewModelBase
             LocalFilePath = filePath,
             FileName = fi.Name,
             FileSize = fi.Length,
+            DurationSeconds = durationSeconds,
             Text = string.Empty
         };
 
-        await SendCustomMessageAsync(content);
+        await SendCustomMessageAsync(chat, content);
+        return true;
     }
 
     public async Task ReactToMessageAsync(Message? message, string emoji)
@@ -2747,21 +2771,23 @@ public partial class ConversationViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Sends <paramref name="content"/> to <paramref name="chat"/>, which need not be the open chat
+    /// (forwarding, UX-CHAT-42). The bubble is added only when it is.
+    /// </summary>
     /// <param name="beforeSend">
     /// Work on <paramref name="content"/> that must finish before the provider commits and sends it
     /// (the media details of part 2e). The bubble shows first; it never throws.
     /// </param>
-    private async Task SendCustomMessageAsync(MessageContent content, Task? beforeSend = null)
+    private async Task SendCustomMessageAsync(Chat chat, MessageContent content, Task? beforeSend = null)
     {
-        if (CurrentChat == null) return;
-        var chat = CurrentChat;
         // REL-SEND-01: the WhatsApp ID first; the provider commits the message under it.
         var pendingId = _provider.CreateMessageId();
         var pendingMsg = new Message
         {
             Id = pendingId,
-            ChatId = CurrentChat.Id,
-            PlatformId = CurrentChat.PlatformId,
+            ChatId = chat.Id,
+            PlatformId = chat.PlatformId,
             Content = content,
             Timestamp = DateTimeOffset.UtcNow,
             Status = MessageStatus.Sending,
@@ -2769,18 +2795,21 @@ public partial class ConversationViewModel : ViewModelBase
             IsOutgoing = true
         };
 
-        Messages.Add(pendingMsg);
-        RecalculateDateSeparators();
-        UpdateChatDateString();
-        CurrentChat.LastMessage = pendingMsg;
-        CurrentChat.LastMessageTime = pendingMsg.Timestamp;
+        if (CurrentChat is { } open && ChatIdsMatch(open.Id, chat.Id))
+        {
+            Messages.Add(pendingMsg);
+            RecalculateDateSeparators();
+            UpdateChatDateString();
+        }
+        chat.LastMessage = pendingMsg;
+        chat.LastMessageTime = pendingMsg.Timestamp;
 
         var chatListVm = App.Current.Services.GetService<ChatListViewModel>();
         if (chatListVm != null)
         {
-            if (!chatListVm.Chats.Any(c => ChatIdsMatch(c.Id, CurrentChat.Id)))
+            if (!chatListVm.Chats.Any(c => ChatIdsMatch(c.Id, chat.Id)))
             {
-                chatListVm.Chats.Insert(0, CurrentChat);
+                chatListVm.Chats.Insert(0, chat);
             }
             else
             {
@@ -2959,83 +2988,41 @@ public partial class ConversationViewModel : ViewModelBase
         }
     }
 
-    public async Task ForwardMessageAsync(Message sourceMsg, Chat targetChat)
+    /// <summary>
+    /// Forwards <paramref name="sourceMsg"/> to <paramref name="targetChat"/> (UX-CHAT-42). It goes
+    /// to that chat whichever chat is open; a bubble shows only if it is the open chat. Returns
+    /// false when nothing was sent: a photo, video, voice message or file that couldn't be
+    /// downloaded first (its bubble shows why, UX-CHAT-34), or an empty message.
+    /// </summary>
+    /// <remarks>
+    /// Before 2026-12-16 a forwarded photo, video, voice message or file went to the open chat
+    /// instead (UI/UX audit 2026-12-15, item 0): it called the composer's send methods, which send
+    /// to <see cref="CurrentChat"/>, and left a second bubble stuck at "Sending" when the chosen
+    /// chat was the open one. Captions now go with the photo or video, as on the phone.
+    /// </remarks>
+    public async Task<bool> ForwardMessageAsync(Message sourceMsg, Chat targetChat)
     {
-        if (sourceMsg == null || targetChat == null) return;
+        if (sourceMsg?.Content is not { } source || targetChat == null) return false;
 
-        if (sourceMsg.Content != null && (sourceMsg.Content.IsImage || sourceMsg.Content.IsVideo || sourceMsg.Content.IsAudio || sourceMsg.Content.IsDocument))
+        if (source.IsImage || source.IsVideo || source.IsAudio || source.IsDocument)
         {
-            var downloadedPath = await EnsureMediaDownloadedAsync(sourceMsg);
-            if (!string.IsNullOrEmpty(downloadedPath))
-            {
-                sourceMsg.Content.LocalFilePath = downloadedPath;
-            }
+            var localPath = await EnsureMediaDownloadedAsync(sourceMsg);
+            if (string.IsNullOrEmpty(localPath) || !File.Exists(localPath)) return false;
+            source.LocalFilePath = localPath;
+
+            if (source.IsImage || source.IsVideo)
+                return await SendMediaToAsync(targetChat, localPath, source.Caption);
+            if (source.IsAudio)
+                return await SendAudioToAsync(targetChat, localPath, source.DurationSeconds);
+            return await SendDocumentToAsync(targetChat, localPath, source.FileName);
         }
 
-        var content = new MessageContent
+        if (string.IsNullOrWhiteSpace(source.Text)) return false;
+        await SendCustomMessageAsync(targetChat, new MessageContent
         {
-            Text = sourceMsg.Content?.Text ?? string.Empty,
-            Caption = sourceMsg.Content?.Caption,
-            Type = sourceMsg.Content?.Type ?? MessageContentType.Text,
-            LocalFilePath = sourceMsg.Content?.LocalFilePath,
-            FileName = sourceMsg.Content?.FileName,
-            FileSize = sourceMsg.Content?.FileSize,
-            MimeType = sourceMsg.Content?.MimeType,
-            DurationSeconds = sourceMsg.Content?.DurationSeconds
-        };
-
-        var pendingId = _provider.CreateMessageId();
-        var fwdMsg = new Message
-        {
-            Id = pendingId,
-            ChatId = targetChat.Id,
-            PlatformId = targetChat.PlatformId,
-            Content = content,
-            Timestamp = DateTimeOffset.UtcNow,
-            Status = MessageStatus.Sending,
-            SenderId = "me",
-            IsOutgoing = true
-        };
-
-        if (CurrentChat?.Id == targetChat.Id)
-        {
-            Messages.Add(fwdMsg);
-            RecalculateDateSeparators();
-            UpdateChatDateString();
-        }
-
-        targetChat.LastMessage = fwdMsg;
-        targetChat.LastMessageTime = fwdMsg.Timestamp;
-
-        var chatRepo = App.Current.Services.GetService<IChatRepository>();
-        if (chatRepo != null)
-        {
-            _ = Task.Run(async () =>
-            {
-                try { await chatRepo.SaveAsync(targetChat); } catch { }
-            });
-        }
-
-        try
-        {
-            string? localPath = content.LocalFilePath ?? sourceMsg.Content?.EffectiveImagePath;
-            if (content.IsMedia && !string.IsNullOrEmpty(localPath) && File.Exists(localPath))
-            {
-                if (content.IsImage || content.IsVideo)
-                    await SendMediaFileAsync(localPath);
-                else if (content.IsDocument)
-                    await SendDocumentFileAsync(localPath);
-                else if (content.IsAudio)
-                    await SendAudioFileAsync(localPath);
-            }
-            else
-            {
-                _ = Task.Run(async () =>
-                {
-                    try { await _provider.SendMessageAsync(targetChat.Id, content, pendingId); } catch { }
-                });
-            }
-        }
-        catch { }
+            Type = MessageContentType.Text,
+            Text = source.Text,
+        });
+        return true;
     }
 }

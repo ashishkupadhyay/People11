@@ -85,7 +85,7 @@
                                     </StackPanel>
                                 </ui:SettingsCard.Header>
                                 <Button Content="Sign out"
-                                        Command="{x:Bind ViewModel.LogoutCommand}"
+                                        Click="SignOut_Click"
                                         IsEnabled="{x:Bind ViewModel.IsWhatsAppSignedIn, Mode=OneWay}"
                                         AutomationProperties.Name="Sign out of WhatsApp"
                                         AutomationProperties.AutomationId="WhatsAppLogoutBtn" />
@@ -218,6 +218,18 @@
                     <!-- Notifications -->
                     <TextBlock x:Uid="NotificationsHeader"
                                Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
+
+                    <!-- UX-NOTIF-16: app state, so an InfoBar that stays until Windows allows notifications again. -->
+                    <InfoBar x:Uid="NotificationsBlockedBar"
+                             IsOpen="{x:Bind ViewModel.AreNotificationsBlocked, Mode=OneWay}"
+                             Severity="Warning"
+                             IsClosable="False">
+                        <InfoBar.ActionButton>
+                            <Button x:Uid="NotificationsBlockedOpenSettings"
+                                    Command="{x:Bind ViewModel.OpenWindowsNotificationSettingsCommand}"
+                                    AutomationProperties.AutomationId="NotificationsBlockedOpenSettingsBtn" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
 
                     <ui:SettingsExpander Header="Message notifications"
                                          Description="Show Windows notifications when new messages arrive">

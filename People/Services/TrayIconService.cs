@@ -170,7 +170,7 @@ public class TrayIconService : ITrayIconService
     {
         var menu = new MenuFlyout();
 
-        var openAppItem = new MenuFlyoutItem { Text = "Open Main App", MinWidth = 190.0 };
+        var openAppItem = new MenuFlyoutItem { Text = People.Helpers.AppStrings.Get("TrayMenuOpen"), MinWidth = 190.0 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(openAppItem, "TrayOpenAppMenuBtn");
         Action openAction = () =>
         {
@@ -185,7 +185,7 @@ public class TrayIconService : ITrayIconService
         openAppItem.Command = new CommunityToolkit.Mvvm.Input.RelayCommand(openAction);
         openAppItem.Click += (s, e) => openAction();
 
-        var settingsItem = new MenuFlyoutItem { Text = "Settings", MinWidth = 190.0 };
+        var settingsItem = new MenuFlyoutItem { Text = People.Helpers.AppStrings.Get("TrayMenuSettings"), MinWidth = 190.0 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(settingsItem, "TraySettingsMenuBtn");
         Action settingsAction = () =>
         {
@@ -202,7 +202,7 @@ public class TrayIconService : ITrayIconService
         settingsItem.Command = new CommunityToolkit.Mvvm.Input.RelayCommand(settingsAction);
         settingsItem.Click += (s, e) => settingsAction();
 
-        var quitItem = new MenuFlyoutItem { Text = "Quit", MinWidth = 190.0 };
+        var quitItem = new MenuFlyoutItem { Text = People.Helpers.AppStrings.Get("TrayMenuQuit"), MinWidth = 190.0 };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(quitItem, "TrayQuitMenuBtn");
         Action quitAction = () =>
         {

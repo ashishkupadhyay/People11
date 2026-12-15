@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
@@ -578,6 +578,14 @@ public sealed partial class ConversationPage : Page
 
     private void MessageInputBox_PreviewKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
+        // D4 (UX-CHAT-23): Esc closes the reply strip; the text and the focus stay in the box.
+        if (e.Key == Windows.System.VirtualKey.Escape && ViewModel.IsReplying)
+        {
+            e.Handled = true;
+            ViewModel.CancelReply();
+            return;
+        }
+
         if (e.Key == Windows.System.VirtualKey.Enter)
         {
             var settingsService = App.Current.Services.GetRequiredService<ISettingsService>();
@@ -1408,8 +1416,10 @@ public sealed partial class ConversationPage : Page
                                     msg.Status != MessageStatus.Failed &&
                                     (DateTimeOffset.UtcNow - msg.Timestamp).TotalHours <= 60.0;
 
+        // B1 (Ashish, 2026-12-15): only the scope is asked, as in WhatsApp Web; no "Are you sure"
+        // line. "Delete for everyone" preselected and Delete as the default button are his choice,
+        // a recorded exception to UX-CTRL-04.
         RadioButtons? scopeRadioButtons = null;
-        object dialogContent;
         if (canDeleteForEveryone)
         {
             scopeRadioButtons = new RadioButtons
@@ -1417,37 +1427,20 @@ public sealed partial class ConversationPage : Page
                 SelectedIndex = 0,
                 Items =
                 {
-                    new RadioButton { Content = "Delete for everyone" },
-                    new RadioButton { Content = "Delete for me" }
+                    new RadioButton { Content = Helpers.AppStrings.Get("DeleteDialogForEveryone") },
+                    new RadioButton { Content = Helpers.AppStrings.Get("DeleteDialogForMe") }
                 }
             };
-            dialogContent = new StackPanel
-            {
-                Spacing = 12,
-                Children =
-                {
-                    new TextBlock
-                    {
-                        Text = "Are you sure you want to delete this message?",
-                        TextWrapping = TextWrapping.Wrap
-                    },
-                    scopeRadioButtons
-                }
-            };
-        }
-        else
-        {
-            dialogContent = "Are you sure you want to delete this message from your chat history?";
         }
 
         var dialog = new ContentDialog
         {
             XamlRoot = this.XamlRoot,
             Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
-            Title = "Delete message?",
-            Content = dialogContent,
-            PrimaryButtonText = canDeleteForEveryone ? "Delete" : "Delete for me",
-            CloseButtonText = "Cancel",
+            Title = Helpers.AppStrings.Get("DeleteDialogTitle"),
+            Content = scopeRadioButtons,
+            PrimaryButtonText = Helpers.AppStrings.Get(canDeleteForEveryone ? "DeleteDialogDelete" : "DeleteDialogForMe"),
+            CloseButtonText = Helpers.AppStrings.Get("DialogCancel"),
             DefaultButton = ContentDialogButton.Primary
         };
         ApplyDialogTheme(dialog);
@@ -1534,7 +1527,7 @@ public sealed partial class ConversationPage : Page
         ApplyDialogTheme(dialog);
 
         var result = await dialog.ShowAsync();
-        if ((result == ContentDialogResult.Primary || dialog.ConfirmedByDoubleTap) && dialog.SelectedChat is Chat targetChat)
+        if (result == ContentDialogResult.Primary && dialog.SelectedChat is Chat targetChat)
         {
             await ViewModel.ForwardMessageAsync(msg, targetChat);
         }
