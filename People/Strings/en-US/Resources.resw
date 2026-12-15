@@ -233,6 +233,9 @@
   <data name="MessageRowMediaWithText" xml:space="preserve"><value>{0}, {1}</value><comment>{0} media kind, {1} caption or file name</comment></data>
   <data name="MessageRowPhoto" xml:space="preserve"><value>Photo</value></data>
   <data name="MessageRowVideo" xml:space="preserve"><value>Video</value></data>
+  <data name="MessageRowPhotoHd" xml:space="preserve"><value>HD photo</value><comment>Narrator name of a photo the sender sent in HD (UX-CHAT-35)</comment></data>
+  <data name="MessageRowVideoHd" xml:space="preserve"><value>HD video</value><comment>Narrator name of a video the sender sent in HD (UX-CHAT-35)</comment></data>
+  <data name="MediaHdBadge.Text" xml:space="preserve"><value>HD</value><comment>Badge on a photo or video the sender sent in HD (UX-CHAT-35). Keep it short.</comment></data>
   <data name="MessageRowAudio" xml:space="preserve"><value>Audio</value></data>
   <data name="MessageRowDocument" xml:space="preserve"><value>Document</value></data>
   <data name="MessageRowLocation" xml:space="preserve"><value>Location</value></data>

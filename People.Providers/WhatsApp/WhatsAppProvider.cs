@@ -136,6 +136,9 @@ public class WhatsAppProvider : IWhatsAppProvider
     // Media messages the user cancelled. Whatever their send returns, they show "Not sent" and
     // the outbox drops them; only the user's Retry clears an entry.
     private readonly ConcurrentDictionary<string, byte> _cancelledUploads = new(StringComparer.Ordinal);
+    // Part 2e: received photos and videos whose HD copy arrived this session. A download picks the
+    // HD file for them even before the database save that marks them HD has landed.
+    private readonly ConcurrentDictionary<string, byte> _hdMessageIds = new(StringComparer.Ordinal);
     // One text send at a time per chat (canonical ID). The composer no longer waits for a send
     // to finish, so without this a text typed while the previous one is still being written could
     // overtake it (REL-SEND-03).
@@ -1150,6 +1153,15 @@ public class WhatsAppProvider : IWhatsAppProvider
 
                 var localDownloaded = !string.IsNullOrEmpty(mediaUrl) && File.Exists(mediaUrl);
 
+                // Part 2e (UX-CHAT-35): the bridge sends the photo or video again, marked HD, when
+                // its HD copy arrives; from then on a download fetches the HD file.
+                bool isHd = !isRevoked && GetOptionalBool(root, "isHd")
+                    && contentType is MessageContentType.Image or MessageContentType.Video;
+                if (isHd && GetOptionalString(root, "id") is { Length: > 0 } hdId)
+                {
+                    _activeInstance._hdMessageIds.TryAdd(hdId, 0);
+                }
+
                 var rawChatId = GetOptionalString(root, "chatId") ?? string.Empty;
                 var canonChatId = rawChatId;
                 try
@@ -1181,7 +1193,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                         MimeType = mimeType,
                         ThumbnailUrl = thumbB64,
                         Caption = caption,
-                        DurationSeconds = duration
+                        DurationSeconds = duration,
+                        IsHd = isHd
                     },
                     Timestamp = GetOptionalInt64(root, "timestamp") is long tsSec ? DateTimeOffset.FromUnixTimeSeconds(tsSec) : DateTimeOffset.UtcNow,
                     // SEC-FFI-02: a status outside the enum would pass every merge check unpredictably.
@@ -2290,7 +2303,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         return await Task.Run(() => ReadMessagesFromNativeBefore(_client, chatId, beforeTs, excludeId, limit), ct);
     }
 
-    private static Message? ConvertDtoToMessage(NativeMessageDto dto, string fallbackChatId)
+    internal static Message? ConvertDtoToMessage(NativeMessageDto dto, string fallbackChatId)
     {
         bool isRevoked = dto.IsRevoked
             || dto.MediaType == "revoked"
@@ -2353,7 +2366,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                 MimeType = isRevoked ? null : dto.MimeType,
                 ThumbnailUrl = isRevoked ? null : dto.ThumbnailBase64,
                 Caption = isRevoked ? null : dto.Caption,
-                DurationSeconds = isRevoked ? null : dto.DurationSeconds
+                DurationSeconds = isRevoked ? null : dto.DurationSeconds,
+                IsHd = !isRevoked && dto.IsHd && contentType is MessageContentType.Image or MessageContentType.Video
             },
             Timestamp = dto.Timestamp > 0
                 ? DateTimeOffset.FromUnixTimeSeconds(dto.Timestamp)
@@ -3076,7 +3090,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                     ToBridgeMediaType(msg.Content.Type),
                     msg.Content.Caption ?? msg.Content.Text,
                     msg.Content.FileName,
-                    msg.Id);
+                    msg.Id,
+                    MediaSendDetails.From(msg.Content));
                 if (sendResult is { IsSuccess: true })
                 {
                     written = true;
@@ -3610,7 +3625,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                         ToBridgeMediaType(content.Type),
                         content.Caption ?? content.Text,
                         content.FileName,
-                        msg.Id);
+                        msg.Id,
+                        MediaSendDetails.From(content));
                     result = sent;
                     if (sent.IsSuccess)
                     {
@@ -4370,6 +4386,11 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         var ext = GetExtensionForMime(mime, msgType, fileName);
 
+        // Part 2e: once the HD copy of a photo or video arrived, the bridge downloads the HD file
+        // for this ID. It gets its own name, so a standard copy downloaded earlier isn't taken for it.
+        bool wantHd = msgType is MessageContentType.Image or MessageContentType.Video
+            && (existingMsg?.Content?.IsHd == true || _hdMessageIds.ContainsKey(messageId));
+
         // Media\<messageId>\<sanitised name>: names chosen by the sender can't collide with or
         // overwrite another message's file (plan-01 §5, SEC-FILE-04, review item S8).
         var idSegment = People.Core.Helpers.ReceivedFilePolicy.SanitizePathSegment(messageId);
@@ -4385,9 +4406,17 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             safeFileName += ext;
         }
+        if (wantHd)
+        {
+            safeFileName = HdFileName(safeFileName);
+        }
 
         // Migration shim: files downloaded before this layout stay where the database says they are.
         var recordedPath = existingMsg?.Content?.LocalFilePath;
+        if (wantHd && !string.IsNullOrEmpty(recordedPath) && !IsHdFileName(recordedPath))
+        {
+            recordedPath = null; // the standard copy: fetch the HD one
+        }
         if (!string.IsNullOrEmpty(recordedPath) &&
             recordedPath.StartsWith(mediaDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) &&
             File.Exists(recordedPath) && new FileInfo(recordedPath).Length > 0)
@@ -4623,6 +4652,15 @@ public class WhatsAppProvider : IWhatsAppProvider
         return clean;
     }
 
+    /// <summary>The name an HD download is saved under: <c>IMG_x.jpg</c> becomes <c>IMG_x_HD.jpg</c>.</summary>
+    internal static string HdFileName(string fileName)
+        => IsHdFileName(fileName)
+            ? fileName
+            : Path.GetFileNameWithoutExtension(fileName) + "_HD" + Path.GetExtension(fileName);
+
+    internal static bool IsHdFileName(string path)
+        => Path.GetFileNameWithoutExtension(path).EndsWith("_HD", StringComparison.OrdinalIgnoreCase);
+
     private static MessageContent CloneContent(MessageContent? src)
     {
         if (src == null) return new MessageContent();
@@ -4643,6 +4681,9 @@ public class WhatsAppProvider : IWhatsAppProvider
             LocalFilePath = src.LocalFilePath,
             Caption = src.Caption,
             DurationSeconds = src.DurationSeconds,
+            MediaWidth = src.MediaWidth,
+            MediaHeight = src.MediaHeight,
+            IsHd = src.IsHd,
             IsRevoked = src.IsRevoked,
             IsDownloading = src.IsDownloading,
             DownloadProgress = src.DownloadProgress

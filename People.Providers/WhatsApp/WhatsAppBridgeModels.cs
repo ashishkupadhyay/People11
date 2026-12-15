@@ -60,6 +60,8 @@ internal sealed class NativeMessageDto
     public int? DurationSeconds { get; set; }
     public bool IsEdited { get; set; }
     public bool IsRevoked { get; set; }
+    /// <summary>The sender sent it in HD and its HD copy arrived (plan-02 part 2e, ABI 8).</summary>
+    public bool IsHd { get; set; }
 }
 
 /// <summary>

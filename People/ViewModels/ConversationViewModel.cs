@@ -1167,6 +1167,7 @@ public partial class ConversationViewModel : ViewModelBase
                                 existing.Content.LocalFilePath = e.Message.Content.LocalFilePath;
                             if (!string.IsNullOrEmpty(e.Message.Content.ThumbnailUrl))
                                 existing.Content.ThumbnailUrl = e.Message.Content.ThumbnailUrl;
+                            ApplyHdAndLength(existing.Content, e.Message.Content);
                         }
                         if (!e.Message.IsOutgoing)
                         {
@@ -1290,8 +1291,30 @@ public partial class ConversationViewModel : ViewModelBase
                     existing.Id, previous.UploadState, previous.UploadSentBytes, previous.UploadTotalBytes));
             }
         }
+        if (existing.Content != null && incoming.Content != null && !ReferenceEquals(existing.Content, incoming.Content))
+        {
+            ApplyHdAndLength(existing.Content, incoming.Content);
+        }
         MergeReactionsIfChanged(existing, incoming);
         return nameChanged;
+    }
+
+    /// <summary>
+    /// Part 2e (UX-CHAT-35): the HD copy of a photo or video arrives after the standard one and
+    /// marks it HD, with the HD file's size. "HD" never goes away once shown, and a length that
+    /// arrives later fills the badge.
+    /// </summary>
+    private static void ApplyHdAndLength(MessageContent existing, MessageContent incoming)
+    {
+        if (incoming.IsHd && !existing.IsHd && existing.Type == incoming.Type)
+        {
+            existing.IsHd = true;
+            if (incoming.FileSize is > 0) existing.FileSize = incoming.FileSize;
+        }
+        if (existing.DurationSeconds is not > 0 && incoming.DurationSeconds is > 0)
+        {
+            existing.DurationSeconds = incoming.DurationSeconds;
+        }
     }
 
     private static void MergeReactionsIfChanged(Message existing, Message incoming)
@@ -2670,7 +2693,10 @@ public partial class ConversationViewModel : ViewModelBase
             await EnsureVideoThumbnailAsync(content);
         }
 
-        await SendCustomMessageAsync(content);
+        // Part 2e (F-MED-13): the preview, size and length the phone shows before downloading.
+        // Read while the bubble is already on screen; the send waits for them (at most
+        // MediaSendDetailsReader.Deadline) so the stored and sent message carry them.
+        await SendCustomMessageAsync(content, People.Helpers.MediaSendDetailsReader.ReadIntoAsync(content));
     }
 
     public async Task SendAudioFileAsync(string filePath)
@@ -2721,7 +2747,11 @@ public partial class ConversationViewModel : ViewModelBase
         }
     }
 
-    private async Task SendCustomMessageAsync(MessageContent content)
+    /// <param name="beforeSend">
+    /// Work on <paramref name="content"/> that must finish before the provider commits and sends it
+    /// (the media details of part 2e). The bubble shows first; it never throws.
+    /// </param>
+    private async Task SendCustomMessageAsync(MessageContent content, Task? beforeSend = null)
     {
         if (CurrentChat == null) return;
         var chat = CurrentChat;
@@ -2765,6 +2795,11 @@ public partial class ConversationViewModel : ViewModelBase
             if (chatRepo != null) await chatRepo.SaveAsync(chat);
         }
         catch { }
+
+        if (beforeSend != null)
+        {
+            await beforeSend;
+        }
 
         try
         {

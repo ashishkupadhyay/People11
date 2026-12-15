@@ -19,12 +19,12 @@ public static class MessageAccessibleName
 
     public static string For(
         bool isOutgoing, string? senderName, MessageContentType type, string? text, string? caption,
-        string? fileName, bool isRevoked, string? time, MessageStatus status)
+        string? fileName, bool isRevoked, string? time, MessageStatus status, bool isHd)
     {
         var strings = s_strings.Value;
         var body = isRevoked
             ? strings.GetString(isOutgoing ? "MessageRowYouDeleted" : "MessageRowDeleted")
-            : Body(type, text, caption, fileName);
+            : Body(type, text, caption, fileName, isHd);
         time ??= string.Empty;
 
         if (isOutgoing)
@@ -36,13 +36,13 @@ public static class MessageAccessibleName
             : string.Format(strings.GetString("MessageRowNameIncomingNamed"), senderName.Trim(), body, time);
     }
 
-    private static string Body(MessageContentType type, string? text, string? caption, string? fileName)
+    private static string Body(MessageContentType type, string? text, string? caption, string? fileName, bool isHd)
     {
         var strings = s_strings.Value;
         string? kind = type switch
         {
-            MessageContentType.Image => strings.GetString("MessageRowPhoto"),
-            MessageContentType.Video => strings.GetString("MessageRowVideo"),
+            MessageContentType.Image => strings.GetString(isHd ? "MessageRowPhotoHd" : "MessageRowPhoto"),
+            MessageContentType.Video => strings.GetString(isHd ? "MessageRowVideoHd" : "MessageRowVideo"),
             MessageContentType.Audio => strings.GetString("MessageRowAudio"),
             MessageContentType.Document => strings.GetString("MessageRowDocument"),
             MessageContentType.Location => strings.GetString("MessageRowLocation"),
