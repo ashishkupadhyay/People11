@@ -20,6 +20,8 @@ public sealed partial class MainShellPage : Page
     {
         Current = this;
         this.NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
+        // Cached pages miss theme changes made while they are off screen (UX-COLOR-15).
+        Helpers.CachedPageTheme.Follow(this);
         ViewModel = App.Current.Services.GetRequiredService<MainWindowViewModel>();
         InitializeComponent();
 

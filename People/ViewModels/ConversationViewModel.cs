@@ -1994,14 +1994,6 @@ public partial class ConversationViewModel : ViewModelBase
         }
     }
 
-    /// <summary>
-    /// Logs where keyboard focus was when the viewer's Esc didn't pass through the chat page
-    /// (2d retest 4): the page passes a fixed phrase and an element type name, never content
-    /// (SEC-LOG-01). Kept until a retest confirms the cause.
-    /// </summary>
-    public void LogMediaViewerFocus(string situation, string focusedKind) =>
-        _logger.LogInformation("Media viewer: {Situation}; focus is on {FocusedKind}", situation, focusedKind);
-
     [RelayCommand]
     public void CloseMediaViewer()
     {
