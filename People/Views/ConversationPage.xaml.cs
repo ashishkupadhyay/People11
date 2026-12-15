@@ -48,6 +48,8 @@ public sealed partial class ConversationPage : Page
     public ConversationPage()
     {
         this.NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
+        // Cached pages miss theme changes made while they are off screen (UX-COLOR-15).
+        Helpers.CachedPageTheme.Follow(this);
         ViewModel = App.Current.Services.GetRequiredService<ConversationViewModel>();
         InitializeComponent();
 
@@ -248,7 +250,6 @@ public sealed partial class ConversationPage : Page
                     try
                     {
                         if (MediaViewerOverlay == null) FindName(nameof(MediaViewerOverlay));
-                        WatchViewerFocus();
                         LightboxEntranceStoryboard?.Begin();
                     }
                     catch { }
@@ -262,53 +263,14 @@ public sealed partial class ConversationPage : Page
     /// handler). The accelerator has no ScopeOwner, so WinUI invokes it wherever focus is once
     /// nothing on the focused element's path handled the key (Microsoft Learn, Keyboard
     /// accelerators, "Resolving accelerators"). It lives on the viewer, which is loaded only
-    /// while open (x:Load).
+    /// while open (x:Load). Needed because a click on the photo or the player leaves focus on a
+    /// ScrollViewer outside the page (2d retest 5 log, 2026-12-15), so the key never reaches it.
     /// </summary>
     private void MediaViewerEscape_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (!ViewModel.IsMediaViewerOpen) return;
-        ViewModel.LogMediaViewerFocus("Esc reached the viewer only through its shortcut", FocusedKind(out _));
         ViewModel.CloseMediaViewer();
         args.Handled = true;
-    }
-
-    private UIElement? _focusWatchedOverlay;
-
-    /// <summary>
-    /// Notes in the log where focus goes after a click or tap in the viewer when it leaves the
-    /// page, as a type name only (SEC-LOG-01), so a retest shows why Esc didn't pass through the
-    /// page (2d retest 4). Taps the player handles itself still count (handledEventsToo).
-    /// </summary>
-    private void WatchViewerFocus()
-    {
-        if (MediaViewerOverlay is not { } overlay || ReferenceEquals(overlay, _focusWatchedOverlay)) return;
-        _focusWatchedOverlay = overlay;
-        overlay.AddHandler(TappedEvent, new TappedEventHandler((s, e) =>
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                var kind = FocusedKind(out var inPage);
-                if (ViewModel.IsMediaViewerOpen && !inPage)
-                {
-                    ViewModel.LogMediaViewerFocus("a click in the viewer left focus outside the chat page", kind);
-                }
-            })), true);
-    }
-
-    /// <summary>The type of the element with keyboard focus, and whether it is in this page.</summary>
-    private string FocusedKind(out bool inPage)
-    {
-        inPage = false;
-        var focused = XamlRoot is { } root ? FocusManager.GetFocusedElement(root) as DependencyObject : null;
-        if (focused is null) return "nothing";
-        for (var d = focused; d != null; d = VisualTreeHelper.GetParent(d))
-        {
-            if (ReferenceEquals(d, this))
-            {
-                inPage = true;
-                break;
-            }
-        }
-        return focused.GetType().Name;
     }
 
     private ScrollViewer? _messagesScrollViewer;

@@ -21,6 +21,8 @@ public sealed partial class ChatListPage : Page
         ViewModel = App.Current.Services.GetRequiredService<ChatListViewModel>();
         InitializeComponent();
         this.NavigationCacheMode = Microsoft.UI.Xaml.Navigation.NavigationCacheMode.Required;
+        // Cached pages miss theme changes made while they are off screen (UX-COLOR-15).
+        Helpers.CachedPageTheme.Follow(this);
         
         DetailFrame.Navigated += DetailFrame_Navigated;
         this.SizeChanged += ChatListPage_SizeChanged;
