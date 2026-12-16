@@ -225,7 +225,7 @@
                              Severity="Warning"
                              IsClosable="False">
                         <InfoBar.ActionButton>
-                            <Button x:Uid="NotificationsBlockedOpenSettings"
+                            <Button x:Uid="NotificationsBlockedOpenSettings" HorizontalAlignment="Right"
                                     Command="{x:Bind ViewModel.OpenWindowsNotificationSettingsCommand}"
                                     AutomationProperties.AutomationId="NotificationsBlockedOpenSettingsBtn" />
                         </InfoBar.ActionButton>
@@ -342,7 +342,7 @@
                              IsClosable="False"
                              Margin="0,2,0,0">
                         <InfoBar.ActionButton>
-                            <Button Content="Open Startup settings"
+                            <Button Content="Open Startup settings" HorizontalAlignment="Right"
                                     Command="{x:Bind ViewModel.OpenSystemStartupSettingsCommand}"
                                     Visibility="{x:Bind ViewModel.OpenStartupSettingsVisibility, Mode=OneWay}"
                                     AutomationProperties.AutomationId="OpenWindowsStartupSettingsBtn" />

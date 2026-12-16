@@ -238,7 +238,7 @@
                      Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
                      IsClosable="False">
                 <InfoBar.ActionButton>
-                    <Button x:Uid="ConnectionErrorTryAgain" Command="{x:Bind ViewModel.RetryConnectCommand}" />
+                    <Button x:Uid="ConnectionErrorTryAgain" HorizontalAlignment="Right" Command="{x:Bind ViewModel.RetryConnectCommand}" />
                 </InfoBar.ActionButton>
             </InfoBar>
 
