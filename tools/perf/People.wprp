@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WPR profile for People (plan-05 Phase 0, plan-09 phase A1). See README.md next to this file.
+
+  Start (elevated terminal), use the app, then stop:
+    wpr -start tools\perf\People.wprp!People -filemode
+    wpr -stop people-cold-start.etl
+
+  Memory mode keeps the trace in a ring buffer until you stop it (for "it was slow just now"):
+    wpr -start tools\perf\People.wprp!People
+    wpr -stop people-recent.etl
+
+  Providers:
+  - People-Perf, the app's own EventSource (People.Core\Diagnostics\PerfEventSource.cs). WPR
+    takes it by GUID; EventSource derives the GUID from the name "People-Perf", and a unit test
+    (PerfLogTests.EventSource_GuidMatchesTheOneInTheWprProfile) checks it.
+  - Microsoft-Windows-DotNETRuntime, GC keyword only: when the GC ran and how long it paused.
+  - Kernel: CPU sampling with stacks, context switches, process and image loads, disk and file
+    I/O, hard faults and virtual allocations (where the start spends time and memory).
+
+  Payloads of People-Perf are numbers and fixed labels only (SEC-LOG-01). A trace still holds
+  file names from the kernel's file I/O events and the user name in paths: keep .etl files on
+  this PC and delete them after reading (like memory dumps, pitfalls-and-invariants.md).
+-->
+<WindowsPerformanceRecorder Version="1.0" Author="People" Comments="People start, chat open and memory">
+  <Profiles>
+    <SystemCollector Id="SystemCollector_People" Name="NT Kernel Logger">
+      <BufferSize Value="1024" />
+      <Buffers Value="256" />
+    </SystemCollector>
+
+    <EventCollector Id="EventCollector_People" Name="People Event Collector">
+      <BufferSize Value="256" />
+      <Buffers Value="64" />
+    </EventCollector>
+
+    <SystemProvider Id="SystemProvider_People">
+      <Keywords>
+        <Keyword Value="ProcessThread" />
+        <Keyword Value="Loader" />
+        <Keyword Value="SampledProfile" />
+        <Keyword Value="CSwitch" />
+        <Keyword Value="ReadyThread" />
+        <Keyword Value="DiskIO" />
+        <Keyword Value="FileIO" />
+        <Keyword Value="HardFaults" />
+        <Keyword Value="VirtualAllocation" />
+      </Keywords>
+      <Stacks>
+        <Stack Value="SampledProfile" />
+        <Stack Value="CSwitch" />
+        <Stack Value="ReadyThread" />
+      </Stacks>
+    </SystemProvider>
+
+    <!-- People-Perf (EventSource name hash of "People-Perf"). -->
+    <EventProvider Id="EventProvider_PeoplePerf" Name="dc306c42-c541-5bda-067c-63be17c5df7e" Level="5" />
+
+    <!-- Microsoft-Windows-DotNETRuntime, keyword 0x1 = GC. -->
+    <EventProvider Id="EventProvider_DotNetRuntime" Name="e13c0d23-ccbc-4e12-931b-d9cc2eee27e4" Level="4">
+      <Keywords>
+        <Keyword Value="0x1" />
+      </Keywords>
+    </EventProvider>
+
+    <Profile Id="People.Verbose.File" Name="People" Description="People: start, chat open, memory (file mode)" LoggingMode="File" DetailLevel="Verbose">
+      <Collectors>
+        <SystemCollectorId Value="SystemCollector_People">
+          <SystemProviderId Value="SystemProvider_People" />
+        </SystemCollectorId>
+        <EventCollectorId Value="EventCollector_People">
+          <EventProviders>
+            <EventProviderId Value="EventProvider_PeoplePerf" />
+            <EventProviderId Value="EventProvider_DotNetRuntime" />
+          </EventProviders>
+        </EventCollectorId>
+      </Collectors>
+    </Profile>
+
+    <Profile Id="People.Verbose.Memory" Name="People" Description="People: start, chat open, memory (ring buffer)" LoggingMode="Memory" DetailLevel="Verbose">
+      <Collectors>
+        <SystemCollectorId Value="SystemCollector_People">
+          <SystemProviderId Value="SystemProvider_People" />
+        </SystemCollectorId>
+        <EventCollectorId Value="EventCollector_People">
+          <EventProviders>
+            <EventProviderId Value="EventProvider_PeoplePerf" />
+            <EventProviderId Value="EventProvider_DotNetRuntime" />
+          </EventProviders>
+        </EventCollectorId>
+      </Collectors>
+    </Profile>
+  </Profiles>
+</WindowsPerformanceRecorder>

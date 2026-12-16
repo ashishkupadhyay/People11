@@ -53,6 +53,16 @@ public sealed class DiagnosticsService : IDiagnosticsService
             sb.AppendLine($"{provider.PlatformId}: {provider.ConnectionState}");
         }
 
+        // Plan-09 A1: this run's measurements, numbers and fixed labels only (SEC-LOG-01).
+        sb.AppendLine();
+        sb.AppendLine("Performance (this run, numbers only):");
+        PerfLog.MemorySnapshot("diagnostics-report");
+        foreach (var line in PerfLog.RecentLines())
+        {
+            ct.ThrowIfCancellationRequested();
+            sb.AppendLine(line);
+        }
+
         sb.AppendLine();
         sb.AppendLine($"Last {ReportLogLines} log lines (identifiers are hashed, text and paths removed):");
         foreach (var line in _logs.ReadRecentLines(ReportLogLines))

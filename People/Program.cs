@@ -11,6 +11,8 @@ public static class Program
     [STAThread]
     static void Main(string[] args)
     {
+        // First start measurement (plan-09 A1). Kept until App attaches the logger.
+        People.Core.Diagnostics.PerfLog.Milestone("main");
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         bool isRedirect = DecideRedirection();

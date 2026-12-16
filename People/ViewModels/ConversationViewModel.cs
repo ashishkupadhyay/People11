@@ -349,6 +349,8 @@ public partial class ConversationViewModel : ViewModelBase
 
     public void LoadChat(Chat chat)
     {
+        // Chat open timing (plan-09 A1): ends when ConversationPage has scrolled to the first messages.
+        People.Core.Diagnostics.PerfLog.BeginChatOpen();
         CancelLoading();
         _loadChatCts = new CancellationTokenSource();
         var token = _loadChatCts.Token;
@@ -398,6 +400,7 @@ public partial class ConversationViewModel : ViewModelBase
             UpdateSenderPushName();
             IsLoading = false;
             initialLoadedFired = true;
+            People.Core.Diagnostics.PerfLog.ChatOpenSource("memory", Messages.Count);
             InitialMessagesLoaded?.Invoke(this, EventArgs.Empty);
         }
         else if (chat.LastMessage != null)
@@ -546,6 +549,7 @@ public partial class ConversationViewModel : ViewModelBase
                                 if (!initialLoadedFired)
                                 {
                                     initialLoadedFired = true;
+                                    People.Core.Diagnostics.PerfLog.ChatOpenSource("database", Messages.Count);
                                     InitialMessagesLoaded?.Invoke(this, EventArgs.Empty);
                                 }
                             });
@@ -623,6 +627,7 @@ public partial class ConversationViewModel : ViewModelBase
                     if (!initialLoadedFired)
                     {
                         initialLoadedFired = true;
+                        People.Core.Diagnostics.PerfLog.ChatOpenSource("bridge", Messages.Count);
                         InitialMessagesLoaded?.Invoke(this, EventArgs.Empty);
                     }
 
@@ -667,15 +672,18 @@ public partial class ConversationViewModel : ViewModelBase
         var targetChatId = CurrentChat.Id;
         IsLoadingOlder = true;
         var anchor = Messages.FirstOrDefault();
+        // Older-page timing (plan-09 A1): the provider call, and until the page is in the list.
+        var olderTimer = System.Diagnostics.Stopwatch.StartNew();
 
         try
         {
             var older = await _provider.GetOlderMessagesAsync(
-                targetChatId, 
-                25, 
-                anchor?.Timestamp, 
-                anchor?.Id, 
+                targetChatId,
+                25,
+                anchor?.Timestamp,
+                anchor?.Id,
                 anchor?.IsOutgoing ?? false);
+            var providerMs = olderTimer.ElapsedMilliseconds;
 
             if (older.Count > 0 && CurrentChat?.IsGroup == true && _provider is IWhatsAppProvider waOlderProvider)
             {
@@ -721,6 +729,7 @@ public partial class ConversationViewModel : ViewModelBase
                 {
                     UpdateSenderPushName();
                 }
+                People.Core.Diagnostics.PerfLog.OlderPage(older.Count, providerMs, olderTimer.ElapsedMilliseconds);
 
                 if (addedAny && anchor != null)
                 {
@@ -973,6 +982,7 @@ public partial class ConversationViewModel : ViewModelBase
 
                 if (hadFewMessages)
                 {
+                    People.Core.Diagnostics.PerfLog.ChatOpenSource("history", Messages.Count);
                     InitialMessagesLoaded?.Invoke(this, EventArgs.Empty);
                 }
                 else if (anchor != null)
