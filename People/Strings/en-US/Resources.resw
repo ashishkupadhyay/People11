@@ -336,7 +336,8 @@
 
   <!-- Offline bar in the chat list (REL-SYNC-04). -->
   <data name="OfflineBar.Title" xml:space="preserve"><value>Connecting…</value></data>
-  <data name="OfflineBar.Message" xml:space="preserve"><value>Messages you send will go when you're back online.</value></data>
+  <data name="OfflineBar.Message" xml:space="preserve"><value>Check your internet connection. Messages you send will go once you're back online.</value></data>
+  <data name="OfflineBarProgress.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Reconnecting</value></data>
 </root>
 
 
