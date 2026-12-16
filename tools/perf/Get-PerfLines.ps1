@@ -12,7 +12,9 @@
     a report as it is.
 
 .PARAMETER Files
-    How many of the newest log files to read (default 1, the current one).
+    How many of the newest log files to read (default 0: all of them). The app keeps at most 5
+    files of 5 MB and starts a new one when the current one is full, so one app start can span
+    several files.
 
 .PARAMETER LastRuns
     Show only the newest N app starts (default: all in the files read).
@@ -29,7 +31,7 @@
 #>
 [CmdletBinding()]
 param(
-    [int]$Files = 1,
+    [int]$Files = 0,
     [int]$LastRuns = 0,
     [ValidateSet('milestone', 'stage', 'chat-open', 'older-page', 'memory', 'startup')]
     [string]$Kind = ''
@@ -47,10 +49,14 @@ if (-not (Test-Path $logDir)) {
     Write-Error "No log folder yet: $logDir"
 }
 
-$logFiles = Get-ChildItem $logDir -Filter 'people-*.log' |
-    Sort-Object LastWriteTimeUtc -Descending |
-    Select-Object -First ([Math]::Max(1, $Files)) |
-    Sort-Object LastWriteTimeUtc
+# Oldest first. Files rolled in the same second tie on LastWriteTime, so the name breaks the tie
+# (people-YYYYMMDD.log, then -1, -2, ...).
+$sortKeys = @(
+    @{ Expression = 'LastWriteTimeUtc' },
+    @{ Expression = { $n = [regex]::Match($_.BaseName, '-(\d+)$'); if ($_.BaseName -match '^people-\d{8}$') { 0 } elseif ($n.Success) { [int]$n.Groups[1].Value } else { 0 } } }
+)
+$logFiles = @(Get-ChildItem $logDir -Filter 'people-*.log' | Sort-Object $sortKeys)
+if ($Files -gt 0) { $logFiles = @($logFiles | Select-Object -Last $Files) }
 
 $pattern = '^(?<time>\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) INF Perf: (?<line>.*)$'
 $run = 0

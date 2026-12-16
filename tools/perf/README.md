@@ -40,11 +40,18 @@ Settings > About > Copy diagnostics also lists this run's last 60 perf lines und
 
 ## Quick numbers: the log
 
+The script finds the app's log folder itself, so it runs from any folder (give its full path, or
+`.\tools\perf\…` from the `People` folder).
+
 ```powershell
-.\tools\perf\Get-PerfLines.ps1                 # today's log file
+.\tools\perf\Get-PerfLines.ps1                 # every log file the app still keeps
 .\tools\perf\Get-PerfLines.ps1 -LastRuns 1     # only the newest start
-.\tools\perf\Get-PerfLines.ps1 -Files 3 -Kind chat-open
+.\tools\perf\Get-PerfLines.ps1 -Files 1 -Kind chat-open   # newest file only
 ```
+
+The app keeps at most 5 log files of 5 MB. A Debug build logs every database command, which
+fills them in a few minutes during a sync, so older starts roll away: read the lines right after
+each run, and measure with a Release build.
 
 ## Cold start and warm start
 
