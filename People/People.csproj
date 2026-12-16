@@ -87,13 +87,19 @@
   <PropertyGroup>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
-    <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
     <!--
-      Plan-09 A1: keep EventSource in trimmed Release builds. A trimmed app turns this feature
-      switch off by default and removes EventSource code, which would silence the People-Perf
-      ETW provider exactly in the build we measure. Microsoft Learn: "Trimming options",
-      "Trim framework library features" (EventSourceSupport).
+      No trimming in any configuration (PERF-START-06): trimming is allowed only once WinRT
+      classes, JSON and EF Core are trim-safe, and they aren't yet. Visual Studio's Release
+      deploy runs the trimmer, and the trimmed app crashed on 2026-12-16: EF Core lost a
+      comparer constructor (MissingMethodException) and CsWinRT lost an interface helper
+      (NullReferenceException setting the chat list's ItemsSource).
+    -->
+    <PublishTrimmed>False</PublishTrimmed>
+    <!--
+      Plan-09 A1: keep EventSource if trimming is turned on again. A trimmed app turns this
+      feature switch off by default and removes EventSource code, which would silence the
+      People-Perf ETW provider. Microsoft Learn: "Trimming options", "Trim framework library
+      features" (EventSourceSupport).
     -->
     <EventSourceSupport>true</EventSourceSupport>
   </PropertyGroup>
