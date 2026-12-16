@@ -127,19 +127,19 @@ public partial class SettingsViewModel : ViewModelBase
 
     public string StartupNoticeTitle => StartupStatus switch
     {
-        StartupState.DisabledByUser => "Turned off in Windows",
-        StartupState.DisabledByPolicy => "Disabled by your organization",
-        StartupState.EnabledByPolicy => "Managed by your organization",
-        StartupState.Unavailable => "Startup setting unavailable",
+        StartupState.DisabledByUser => People.Helpers.AppStrings.Get("StartupNoticeOffTitle"),
+        StartupState.DisabledByPolicy => People.Helpers.AppStrings.Get("StartupNoticePolicyOffTitle"),
+        StartupState.EnabledByPolicy => People.Helpers.AppStrings.Get("StartupNoticePolicyOnTitle"),
+        StartupState.Unavailable => People.Helpers.AppStrings.Get("StartupNoticeUnavailableTitle"),
         _ => string.Empty
     };
 
     public string StartupNoticeMessage => StartupStatus switch
     {
-        StartupState.DisabledByUser => "Startup was turned off in Windows Settings or Task Manager. Re-enable it in Windows Startup apps.",
-        StartupState.DisabledByPolicy => "Your administrator or group policy prevents this app from opening when you sign in.",
-        StartupState.EnabledByPolicy => "Your administrator or group policy requires this app to open when you sign in.",
-        StartupState.Unavailable => "Running at startup is only available when People is installed as a packaged Windows app.",
+        StartupState.DisabledByUser => People.Helpers.AppStrings.Get("StartupNoticeOffText"),
+        StartupState.DisabledByPolicy => People.Helpers.AppStrings.Get("StartupNoticePolicyOffText"),
+        StartupState.EnabledByPolicy => People.Helpers.AppStrings.Get("StartupNoticePolicyOnText"),
+        StartupState.Unavailable => People.Helpers.AppStrings.Get("StartupNoticeUnavailableText"),
         _ => string.Empty
     };
 

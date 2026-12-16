@@ -342,7 +342,7 @@
                              IsClosable="False"
                              Margin="0,2,0,0">
                         <InfoBar.ActionButton>
-                            <Button Content="Open Startup settings" HorizontalAlignment="Right"
+                            <Button x:Uid="StartupNoticeOpenSettings" HorizontalAlignment="Right"
                                     Command="{x:Bind ViewModel.OpenSystemStartupSettingsCommand}"
                                     Visibility="{x:Bind ViewModel.OpenStartupSettingsVisibility, Mode=OneWay}"
                                     AutomationProperties.AutomationId="OpenWindowsStartupSettingsBtn" />

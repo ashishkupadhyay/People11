@@ -323,6 +323,17 @@
   <data name="ConnectionErrorPageTitle.Text" xml:space="preserve"><value>Not connected to WhatsApp</value></data>
   <data name="ConnectionErrorCantReach" xml:space="preserve"><value>Can&apos;t reach WhatsApp. Check your internet connection, then try again.</value></data>
 
+  <!-- Start with Windows notices. Short, so title, text and button fit on one line in a normal window (UX-CTRL-10, Ashish 2026-12-16). -->
+  <data name="StartupNoticeOffTitle" xml:space="preserve"><value>Startup is off in Windows</value></data>
+  <data name="StartupNoticeOffText" xml:space="preserve"><value>Turn People on again in Startup apps.</value></data>
+  <data name="StartupNoticeOpenSettings.Content" xml:space="preserve"><value>Open Startup apps</value></data>
+  <data name="StartupNoticePolicyOffTitle" xml:space="preserve"><value>Turned off by your organization</value></data>
+  <data name="StartupNoticePolicyOffText" xml:space="preserve"><value>Your organization doesn&apos;t let People start when you sign in.</value></data>
+  <data name="StartupNoticePolicyOnTitle" xml:space="preserve"><value>Managed by your organization</value></data>
+  <data name="StartupNoticePolicyOnText" xml:space="preserve"><value>Your organization makes People start when you sign in.</value></data>
+  <data name="StartupNoticeUnavailableTitle" xml:space="preserve"><value>Can&apos;t start with Windows</value></data>
+  <data name="StartupNoticeUnavailableText" xml:space="preserve"><value>This needs the installed version of People.</value></data>
+
 </root>
 
 
