@@ -32,6 +32,8 @@ public partial class App : Application
         _fileLogs = CreateFileLogger();
         Services = ConfigureServices(_fileLogs);
         _logger = Services.GetRequiredService<ILogger<App>>();
+        People.Core.Diagnostics.PerfLog.Attach(Services.GetRequiredService<ILoggerFactory>().CreateLogger("Perf"));
+        People.Core.Diagnostics.PerfLog.Milestone("services-built");
         HookCrashHandlers();
     }
 
@@ -156,6 +158,8 @@ public partial class App : Application
     {
         try
         {
+            People.Core.Diagnostics.PerfLog.Milestone("launched");
+
             // Pre-navigate to ChatListPage so contacts are preloaded and rendered before window activation
             MainWindow = Services.GetRequiredService<MainWindow>();
 
@@ -181,9 +185,17 @@ public partial class App : Application
                 && settingsService.GetValue<bool>("FlyoutEnabled", true)
                 && settingsService.GetValue<bool>("StartMinimizedOnStartup", true);
 
+            People.Core.Diagnostics.PerfLog.Milestone("shell-built");
+
             if (!startMinimized)
             {
                 MainWindow.Activate();
+                People.Core.Diagnostics.PerfLog.Milestone("window-activated");
+                MeasureFirstFrame();
+            }
+            else
+            {
+                People.Core.Diagnostics.PerfLog.Milestone("started-minimized");
             }
 
             // SEC-FILE-06: remove opened-file copies left by a previous session or crash.
@@ -227,6 +239,21 @@ public partial class App : Application
         {
             _logger.LogCritical(ex, "Failed to start application properly.");
         }
+    }
+
+    /// <summary>
+    /// Logs the first frame the compositor renders after the window is activated (plan-09 A1).
+    /// The handler removes itself, so it costs nothing after that frame.
+    /// </summary>
+    private static void MeasureFirstFrame()
+    {
+        EventHandler<object>? onRendering = null;
+        onRendering = (s, e) =>
+        {
+            Microsoft.UI.Xaml.Media.CompositionTarget.Rendering -= onRendering;
+            People.Core.Diagnostics.PerfLog.Milestone("first-frame");
+        };
+        Microsoft.UI.Xaml.Media.CompositionTarget.Rendering += onRendering;
     }
 
     public void BringToForeground()

@@ -9,6 +9,7 @@ public sealed partial class ChatListPage : Page
     public ChatListViewModel ViewModel { get; }
 
     private bool _isFlyout = false;
+    private static int s_firstRenderMeasured;
 
     private static readonly Microsoft.UI.Xaml.Media.Imaging.SvgImageSource _lightDoodleSource = new(new Uri("ms-appx:///Assets/Background/whatsapp_doodle_light.svg"));
     private static readonly Microsoft.UI.Xaml.Media.Imaging.SvgImageSource _darkDoodleSource = new(new Uri("ms-appx:///Assets/Background/whatsapp_doodle_dark.svg"));
@@ -70,6 +71,49 @@ public sealed partial class ChatListPage : Page
             ViewModel.FilterContacts(string.Empty);
             _ = ViewModel.RebuildContactsAsync();
         };
+
+        MeasureFirstChatListRender();
+    }
+
+    /// <summary>
+    /// Logs when the chat list first shows a row with a size, then, once the UI thread has
+    /// nothing more urgent to do, "chatlist-idle" with a startup summary and memory snapshots
+    /// (plan-09 A1). The handler removes itself after the first row.
+    /// </summary>
+    private void MeasureFirstChatListRender()
+    {
+        // Once per process: the taskbar flyout has its own ChatListPage.
+        if (Volatile.Read(ref s_firstRenderMeasured) != 0) return;
+
+        EventHandler<object>? onLayout = null;
+        onLayout = (s, e) =>
+        {
+            if (Volatile.Read(ref s_firstRenderMeasured) != 0)
+            {
+                ChatsListView.LayoutUpdated -= onLayout;
+                return;
+            }
+            if (ChatsListView.ContainerFromIndex(0) is not Microsoft.UI.Xaml.FrameworkElement { ActualHeight: > 0 })
+            {
+                return;
+            }
+            ChatsListView.LayoutUpdated -= onLayout;
+            if (Interlocked.Exchange(ref s_firstRenderMeasured, 1) != 0) return;
+            People.Core.Diagnostics.PerfLog.Milestone("chatlist-first-render", ViewModel.Chats.Count);
+
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                People.Core.Diagnostics.PerfLog.Milestone("chatlist-idle", ViewModel.Chats.Count);
+                People.Core.Diagnostics.PerfLog.StartupSummary();
+                _ = Task.Run(async () =>
+                {
+                    People.Core.Diagnostics.PerfLog.MemorySnapshot("after-chatlist-idle");
+                    await Task.Delay(TimeSpan.FromSeconds(30));
+                    People.Core.Diagnostics.PerfLog.MemorySnapshot("30s-after-chatlist-idle");
+                });
+            });
+        };
+        ChatsListView.LayoutUpdated += onLayout;
     }
 
     private void UpdateOverlayVisibilities()
@@ -540,6 +584,7 @@ public sealed partial class ChatListPage : Page
     public void OpenChatInDetail(People.Core.Models.Chat chat)
     {
         if (chat == null) return;
+        People.Core.Diagnostics.PerfLog.NoteChatClick();
 
         double width = ActualWidth > 0 ? ActualWidth : 340;
         bool isNarrow = width < 640;

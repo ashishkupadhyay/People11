@@ -741,6 +741,13 @@ public partial class ChatListViewModel : ViewModelBase
                     RequestDrillInToMain?.Invoke(this, EventArgs.Empty);
                 });
                 _logger?.LogInformation("Sync screen: done in {Ms} ms.", total.ElapsedMilliseconds);
+                // Sync stage timing (plan-09 A1): from the sync screen showing to the chat list,
+                // and the finishing steps alone.
+                var chatCount = 0;
+                await _dispatcherService.EnqueueAsync(() => { chatCount = Chats.Count; });
+                People.Core.Diagnostics.PerfLog.Stage("first-sync",
+                    (long)(DateTimeOffset.UtcNow - _initialSyncStartTime).TotalMilliseconds, chatCount);
+                People.Core.Diagnostics.PerfLog.Stage("first-sync-finishing", total.ElapsedMilliseconds);
             }
             catch (Exception ex)
             {
@@ -797,6 +804,11 @@ public partial class ChatListViewModel : ViewModelBase
                     "Chat list: sync bar hidden {BarMs} ms after it was shown; the last reload took {ReloadMs} ms.",
                     _syncBarTimer.IsRunning ? _syncBarTimer.ElapsedMilliseconds : -1,
                     reload.ElapsedMilliseconds);
+                if (_syncBarTimer.IsRunning)
+                {
+                    // Launch catch-up timing (plan-09 A1).
+                    People.Core.Diagnostics.PerfLog.Stage("launch-catch-up", _syncBarTimer.ElapsedMilliseconds, Chats.Count);
+                }
                 _syncBarTimer.Reset();
             }
             else if (progress < 0)
@@ -1120,6 +1132,7 @@ public partial class ChatListViewModel : ViewModelBase
     {
         if (e.State == ConnectionState.Connected)
         {
+            People.Core.Diagnostics.PerfLog.Milestone("connected");
             bool wasInSetup = IsQrLinkVisible || IsWelcomeVisible;
             _dispatcherService.Enqueue(() =>
             {

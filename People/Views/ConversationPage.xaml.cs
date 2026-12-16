@@ -142,6 +142,10 @@ public sealed partial class ConversationPage : Page
                 ScrollToTarget();
                 _lastScrollVerticalOffset = _messagesScrollViewer?.VerticalOffset ?? 0;
                 _initialLoadComplete = true;
+
+                // Chat open ends once the scroll's layout has run (plan-09 A1).
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                    People.Core.Diagnostics.PerfLog.EndChatOpen);
             });
 
             if (ViewModel.Messages.Any(m => m.ShowUnreadSeparator))

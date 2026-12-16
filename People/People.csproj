@@ -89,5 +89,12 @@
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
     <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
     <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
+    <!--
+      Plan-09 A1: keep EventSource in trimmed Release builds. A trimmed app turns this feature
+      switch off by default and removes EventSource code, which would silence the People-Perf
+      ETW provider exactly in the build we measure. Microsoft Learn: "Trimming options",
+      "Trim framework library features" (EventSourceSupport).
+    -->
+    <EventSourceSupport>true</EventSourceSupport>
   </PropertyGroup>
 </Project>
