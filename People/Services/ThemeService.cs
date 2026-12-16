@@ -471,6 +471,12 @@ public class ThemeService : IThemeService
 
         SetOrMutateBrush("TextControlSelectionHighlightColor", effectiveAccent);
 
+        // InfoBar's Informational icon reads SystemFillColorAttentionBrush (the system accent,
+        // Light2 in Dark) in WinUI's generic.xaml, so the "Connecting…" bar showed the Windows
+        // accent on a WhatsApp page (Ashish, 2026-12-16). Lightweight styling of the InfoBar's
+        // own key keeps the other Attention users (InfoBadge and friends) untouched.
+        SetOrMutateBrush("InfoBarInformationalSeverityIconBackground", effectiveAccent);
+
         var strokeColor = isDark
             ? ColorHelper.FromArgb(0x12, 0xFF, 0xFF, 0xFF) // ControlStrokeColorDefault (Dark)
             : ColorHelper.FromArgb(0x0F, 0x00, 0x00, 0x00); // ControlStrokeColorDefault (Light)
