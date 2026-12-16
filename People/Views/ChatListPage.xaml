@@ -242,6 +242,16 @@
                 </InfoBar.ActionButton>
             </InfoBar>
 
+            <!-- REL-SYNC-04 (Ashish, 2026-12-16): offline for 5 s or more. Quiet, not closable,
+                 no timeout; it closes when WhatsApp is connected again. Same row as the error bar,
+                 which takes its place when both apply. -->
+            <InfoBar x:Name="OfflineBar"
+                     x:Uid="OfflineBar"
+                     Grid.Row="1"
+                     Margin="16,0,16,8"
+                     IsOpen="{x:Bind ViewModel.ShowOfflineNotice, Mode=OneWay}"
+                     Severity="Informational"
+                     IsClosable="False" />
             <ListView x:Name="ChatsListView" Grid.Row="2" ItemsSource="{x:Bind ViewModel.Chats, Mode=OneWay}" 
                       SelectionMode="Single"
                       IsItemClickEnabled="True"

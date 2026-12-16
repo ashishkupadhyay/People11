@@ -29,6 +29,8 @@ public sealed partial class ChatListPage : Page
         this.Loaded += (s, e) =>
         {
             UpdateEmptyStateAnimation(_platformId);
+            // WinUI announces an InfoBar's opening only through an existing peer (as UX-CHAT-34 found).
+            Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.CreatePeerForElement(OfflineBar);
             if (this.XamlRoot != null && FlyoutWindow.CurrentFlyoutWindow != null && this.XamlRoot == FlyoutWindow.CurrentFlyoutWindow.Content?.XamlRoot)
             {
                 _isFlyout = true;

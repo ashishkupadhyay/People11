@@ -70,6 +70,53 @@ public partial class ChatListViewModel : ViewModelBase
     public bool HasBlockingError => HasError && Chats.Count == 0;
     public bool HasNonBlockingError => HasError && Chats.Count > 0;
 
+    /// <summary>
+    /// The connection has been down for <see cref="OfflineNoticeDelay"/>: the chat list shows a quiet
+    /// "Connecting…" bar until WhatsApp is connected again (REL-SYNC-04, Ashish 2026-12-16). Not
+    /// closable, no timeout. Short drops (the log shows many of about 1 s) never show it.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowOfflineNotice))]
+    public partial bool IsConnectionLost { get; set; }
+
+    /// <summary>The error bar wins when both apply; the first-run screens show neither.</summary>
+    public bool ShowOfflineNotice => IsConnectionLost && !HasError;
+
+    internal static readonly TimeSpan OfflineNoticeDelay = TimeSpan.FromSeconds(5);
+    private CancellationTokenSource? _offlineNoticeCts;
+
+    /// <summary>Starts the delay before the offline bar, once per drop. UI thread only.</summary>
+    private void StartOfflineNoticeDelay()
+    {
+        if (_offlineNoticeCts != null || IsConnectionLost) return;
+        var cts = new CancellationTokenSource();
+        _offlineNoticeCts = cts;
+        _ = Task.Delay(OfflineNoticeDelay, cts.Token).ContinueWith(_ => _dispatcherService.Enqueue(() =>
+        {
+            if (cts.IsCancellationRequested) return;
+            _offlineNoticeCts = null;
+            if (_provider.ConnectionState != ConnectionState.Connected && !IsWelcomeVisible && !IsQrLinkVisible && !IsInitialSyncing)
+            {
+                IsConnectionLost = true;
+                _logger?.LogInformation("Chat list: offline bar shown.");
+            }
+        }), TaskContinuationOptions.OnlyOnRanToCompletion);
+    }
+
+    /// <summary>Connected again, or a state where the bar doesn't belong. UI thread only.</summary>
+    private void ClearOfflineNotice()
+    {
+        _offlineNoticeCts?.Cancel();
+        _offlineNoticeCts = null;
+        if (IsConnectionLost)
+        {
+            IsConnectionLost = false;
+            _logger?.LogInformation("Chat list: offline bar hidden, connected again.");
+        }
+    }
+
+    partial void OnHasErrorChanged(bool value) => OnPropertyChanged(nameof(ShowOfflineNotice));
+
     [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
 
@@ -334,6 +381,7 @@ public partial class ChatListViewModel : ViewModelBase
             IsQrLinkVisible = false;
             IsConnecting = false;
             HasError = false;
+            ClearOfflineNotice();
             ErrorMessage = string.Empty;
             QrCodeBytes = null;
             IsSyncing = false;
@@ -1088,6 +1136,7 @@ public partial class ChatListViewModel : ViewModelBase
                     RequestDrillInToSync?.Invoke(this, EventArgs.Empty);
                 }
                 HasError = false;
+                ClearOfflineNotice();
             });
             if (!wasInSetup && !IsInitialSyncing)
             {
@@ -1114,7 +1163,13 @@ public partial class ChatListViewModel : ViewModelBase
                 IsConnecting = false;
                 IsSyncing = false;
                 IsInitialSyncing = false;
+                StartOfflineNoticeDelay();
             });
+        }
+        else if (e.State == ConnectionState.Connecting)
+        {
+            // A dropped connection reports Connecting while the bridge retries (REL-SYNC-04).
+            _dispatcherService.Enqueue(StartOfflineNoticeDelay);
         }
     }
 

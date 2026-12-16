@@ -314,6 +314,20 @@
                     <TextBlock x:Uid="SystemHeader"
                                Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
 
+                    <!-- UX-CTRL-10: a Settings bar sits directly above the setting it explains, as in Windows Settings (Ashish, 2026-12-16). -->
+                    <InfoBar IsOpen="{x:Bind ViewModel.HasStartupNotice, Mode=OneWay}"
+                             Severity="{x:Bind ViewModel.StartupNoticeSeverity, Mode=OneWay}"
+                             Title="{x:Bind ViewModel.StartupNoticeTitle, Mode=OneWay}"
+                             Message="{x:Bind ViewModel.StartupNoticeMessage, Mode=OneWay}"
+                             IsClosable="False">
+                        <InfoBar.ActionButton>
+                            <Button x:Uid="StartupNoticeOpenSettings" HorizontalAlignment="Right"
+                                    Command="{x:Bind ViewModel.OpenSystemStartupSettingsCommand}"
+                                    Visibility="{x:Bind ViewModel.OpenStartupSettingsVisibility, Mode=OneWay}"
+                                    AutomationProperties.AutomationId="OpenWindowsStartupSettingsBtn" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+
                     <ui:SettingsExpander Header="Run at startup"
                                          Description="Automatically open People when you sign in to Windows">
                         <ui:SettingsExpander.HeaderIcon>
@@ -334,20 +348,6 @@
                             </ui:SettingsCard>
                         </ui:SettingsExpander.Items>
                     </ui:SettingsExpander>
-
-                    <InfoBar IsOpen="{x:Bind ViewModel.HasStartupNotice, Mode=OneWay}"
-                             Severity="{x:Bind ViewModel.StartupNoticeSeverity, Mode=OneWay}"
-                             Title="{x:Bind ViewModel.StartupNoticeTitle, Mode=OneWay}"
-                             Message="{x:Bind ViewModel.StartupNoticeMessage, Mode=OneWay}"
-                             IsClosable="False"
-                             Margin="0,2,0,0">
-                        <InfoBar.ActionButton>
-                            <Button x:Uid="StartupNoticeOpenSettings" HorizontalAlignment="Right"
-                                    Command="{x:Bind ViewModel.OpenSystemStartupSettingsCommand}"
-                                    Visibility="{x:Bind ViewModel.OpenStartupSettingsVisibility, Mode=OneWay}"
-                                    AutomationProperties.AutomationId="OpenWindowsStartupSettingsBtn" />
-                        </InfoBar.ActionButton>
-                    </InfoBar>
 
                     <ui:SettingsExpander x:Uid="TrayExpander">
                         <ui:SettingsExpander.HeaderIcon>

@@ -334,6 +334,9 @@
   <data name="StartupNoticeUnavailableTitle" xml:space="preserve"><value>Can&apos;t start with Windows</value></data>
   <data name="StartupNoticeUnavailableText" xml:space="preserve"><value>This needs the installed version of People.</value></data>
 
+  <!-- Offline bar in the chat list (REL-SYNC-04). -->
+  <data name="OfflineBar.Title" xml:space="preserve"><value>Connecting…</value></data>
+  <data name="OfflineBar.Message" xml:space="preserve"><value>Messages you send will go when you're back online.</value></data>
 </root>
 
 
