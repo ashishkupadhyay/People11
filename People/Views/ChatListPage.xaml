@@ -123,6 +123,7 @@
                 </Grid.RenderTransform>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
@@ -227,20 +228,21 @@
                 </StackPanel>
             </StackPanel>
 
+            <!-- A7, A8 (UI/UX audit 2026-12-15): its own row, so it pushes the chats down instead of
+                 covering them (an InfoBar "will not cover up other content or float on top of it"). -->
             <InfoBar Grid.Row="1"
+                     x:Uid="ConnectionErrorBar"
+                     Margin="16,0,16,8"
                      IsOpen="{x:Bind ViewModel.HasNonBlockingError, Mode=OneWay}"
                      Severity="Warning"
-                     Title="WhatsApp Connection"
                      Message="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                     IsClosable="False"
-                     Canvas.ZIndex="10"
-                     VerticalAlignment="Top">
+                     IsClosable="False">
                 <InfoBar.ActionButton>
-                    <Button Content="Retry" Style="{ThemeResource AccentButtonStyle}" Command="{x:Bind ViewModel.RetryConnectCommand}" />
+                    <Button x:Uid="ConnectionErrorTryAgain" Command="{x:Bind ViewModel.RetryConnectCommand}" />
                 </InfoBar.ActionButton>
             </InfoBar>
 
-            <ListView x:Name="ChatsListView" Grid.Row="1" ItemsSource="{x:Bind ViewModel.Chats, Mode=OneWay}" 
+            <ListView x:Name="ChatsListView" Grid.Row="2" ItemsSource="{x:Bind ViewModel.Chats, Mode=OneWay}" 
                       SelectionMode="Single"
                       IsItemClickEnabled="True"
                       ItemClick="ChatList_ItemClick"
@@ -637,10 +639,10 @@
               Visibility="{x:Bind ViewModel.HasBlockingError, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="16" MaxWidth="360">
                 <FontIcon Glyph="&#xE783;" FontSize="48" Foreground="{ThemeResource SystemFillColorCautionBrush}" HorizontalAlignment="Center" />
-                <TextBlock Text="WhatsApp Connection Failed" Style="{ThemeResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+                <TextBlock x:Uid="ConnectionErrorPageTitle" Style="{ThemeResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
                 <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center" />
                 <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" Margin="0,8,0,0">
-                    <Button Content="Retry" Style="{ThemeResource AccentButtonStyle}" Command="{x:Bind ViewModel.RetryConnectCommand}" />
+                    <Button x:Uid="ConnectionErrorTryAgain" Style="{ThemeResource AccentButtonStyle}" Command="{x:Bind ViewModel.RetryConnectCommand}" />
                     <Button Content="Use Testing Mode" Command="{x:Bind ViewModel.UseTestingModeCommand}"
                             Visibility="{x:Bind ViewModel.IsTestingModeAvailable, Converter={StaticResource BoolToVisibilityConverter}}" />
                 </StackPanel>
