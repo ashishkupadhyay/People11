@@ -12,7 +12,13 @@ public enum ReceivedFileLaunchResult
 {
     Launched,
     Blocked,
+    /// <summary>Something went wrong (the file is gone, the copy failed): the user is told.</summary>
     Failed,
+    /// <summary>
+    /// Windows opened nothing even with "Open with": the user may have closed that picker
+    /// themselves, so nothing more is shown.
+    /// </summary>
+    NotOpened,
 }
 
 /// <summary>
@@ -87,7 +93,7 @@ public static class ReceivedFileLauncher
 
             logger?.LogWarning("The shell did not open a received file ({Extension})",
                 ReceivedFilePolicy.GetEffectiveExtension(filePath));
-            return ReceivedFileLaunchResult.Failed;
+            return ReceivedFileLaunchResult.NotOpened;
         }
         catch (Exception ex)
         {

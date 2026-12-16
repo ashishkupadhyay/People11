@@ -127,6 +127,12 @@ public partial class ConversationViewModel : ViewModelBase
     /// </summary>
     public event EventHandler<string>? DangerousFileBlocked;
 
+    /// <summary>
+    /// Save as or Open failed after the user asked for it (UI/UX audit A3, A4; UX-CHAT-29,
+    /// UX-CTRL-08). The page shows a one-button dialog with the cause.
+    /// </summary>
+    public event EventHandler<FileActionFailedEventArgs>? FileActionFailed;
+
     private readonly ILogger<ConversationViewModel> _logger;
 
     public ConversationViewModel(IMessagingProvider provider, IDispatcherService dispatcherService, ILogger<ConversationViewModel> logger)
@@ -2123,6 +2129,7 @@ public partial class ConversationViewModel : ViewModelBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Saving media failed for message {MessageId}", msg.Id);
+            FileActionFailed?.Invoke(this, new FileActionFailedEventArgs(msg, FileAction.Save, FileFailureCauses.From(ex)));
         }
     }
 
@@ -2380,6 +2387,12 @@ public partial class ConversationViewModel : ViewModelBase
         if (result == Helpers.ReceivedFileLaunchResult.Blocked)
         {
             DangerousFileBlocked?.Invoke(this, filePath);
+        }
+        else if (result == Helpers.ReceivedFileLaunchResult.Failed)
+        {
+            // Not NotOpened: that is "Open with" closed without an app, the user's own choice.
+            var msg = Messages.FirstOrDefault(m => m.Content?.LocalFilePath == filePath);
+            FileActionFailed?.Invoke(this, new FileActionFailedEventArgs(msg, FileAction.Open, FileFailureCause.Other));
         }
     }
 

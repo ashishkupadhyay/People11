@@ -57,6 +57,7 @@ public sealed partial class ConversationPage : Page
         Unloaded += (s, e) =>
         {
             ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
+            ViewModel.FileActionFailed -= OnFileActionFailed;
             ViewModel.MediaDownloadFailed -= OnMediaDownloadFailed;
             ViewModel.MediaDownloadStarted -= OnMediaDownloadStarted;
             CloseDownloadError();
@@ -66,6 +67,8 @@ public sealed partial class ConversationPage : Page
         {
             ViewModel.DangerousFileBlocked -= OnDangerousFileBlocked;
             ViewModel.DangerousFileBlocked += OnDangerousFileBlocked;
+            ViewModel.FileActionFailed -= OnFileActionFailed;
+            ViewModel.FileActionFailed += OnFileActionFailed;
             ViewModel.MediaDownloadFailed -= OnMediaDownloadFailed;
             ViewModel.MediaDownloadFailed += OnMediaDownloadFailed;
             ViewModel.MediaDownloadStarted -= OnMediaDownloadStarted;
@@ -1008,6 +1011,7 @@ public sealed partial class ConversationPage : Page
     {
         if (GetMessageFromSender(sender) is Message msg)
         {
+            NoteOpenRequest();
             _ = ViewModel.SaveMediaAsAsync(msg);
         }
     }
@@ -1339,6 +1343,21 @@ public sealed partial class ConversationPage : Page
     private static readonly Lazy<Microsoft.Windows.ApplicationModel.Resources.ResourceLoader> s_strings =
         new(() => new Microsoft.Windows.ApplicationModel.Resources.ResourceLoader());
 
+    /// <summary>
+    /// The window this page is in: the taskbar flyout or the main window. Pickers, the camera and
+    /// Share take it as their owner, so in the flyout they open over it and the flyout stays open
+    /// (UX-CTRL-09 item 4; notices report 2026-12-15, section 6).
+    /// </summary>
+    private IntPtr OwnerWindowHandle()
+    {
+        if (FlyoutWindow.IsHostedInFlyout(XamlRoot) && FlyoutWindow.CurrentFlyoutWindow is { } flyout)
+        {
+            return WinRT.Interop.WindowNative.GetWindowHandle(flyout);
+        }
+        return App.Current.MainWindow != null
+            ? WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow)
+            : IntPtr.Zero;
+    }
     private void NoteOpenRequest() => s_lastOpenRequester = new WeakReference<ConversationPage>(this);
 
     private bool IsOpenRequester()
@@ -1396,6 +1415,43 @@ public sealed partial class ConversationPage : Page
         catch (COMException)
         {
             // Another ContentDialog is already open on this window; the file stays unopened.
+        }
+        finally
+        {
+            s_blockedDialogOpen = false;
+        }
+    }
+
+    /// <summary>
+    /// A3, A4 (UI/UX audit 2026-12-15): Save as or Open failed right after the user asked, so a
+    /// one-button dialog says what happened and what to do (UX-CTRL-08, UX-LOC-13).
+    /// </summary>
+    private async void OnFileActionFailed(object? sender, People.Core.Helpers.FileActionFailedEventArgs e)
+    {
+        if (this.XamlRoot == null || !IsOpenRequester() || s_blockedDialogOpen) return;
+        s_blockedDialogOpen = true;
+        try
+        {
+            var kind = s_strings.Value.GetString(People.Core.Helpers.MediaDownloadStrings.KindKey(e.Message?.Content?.Type ?? MessageContentType.Document));
+            var dialog = new ContentDialog
+            {
+                XamlRoot = this.XamlRoot,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                Title = string.Format(s_strings.Value.GetString(People.Core.Helpers.FileFailureCauses.TitleKey(e.Action)), kind),
+                Content = new TextBlock
+                {
+                    Text = s_strings.Value.GetString(People.Core.Helpers.FileFailureCauses.TextKey(e.Action, e.Cause)),
+                    TextWrapping = TextWrapping.Wrap,
+                },
+                CloseButtonText = s_strings.Value.GetString("DialogClose"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            ApplyDialogTheme(dialog);
+            await dialog.ShowAsync();
+        }
+        catch (COMException)
+        {
+            // Another ContentDialog is already open on this window.
         }
         finally
         {
@@ -1652,11 +1708,7 @@ public sealed partial class ConversationPage : Page
             }
         }
 
-        IntPtr hWnd = IntPtr.Zero;
-        if (App.Current.MainWindow != null)
-        {
-            hWnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow);
-        }
+        IntPtr hWnd = OwnerWindowHandle();
         if (hWnd == IntPtr.Zero)
         {
             hWnd = GetActiveWindow();
@@ -1822,7 +1874,7 @@ public sealed partial class ConversationPage : Page
             picker.SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.DocumentsLibrary;
             picker.FileTypeFilter.Add("*");
 
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow);
+            var hwnd = OwnerWindowHandle();
             WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
 
             var file = await picker.PickSingleFileAsync();
@@ -1854,7 +1906,7 @@ public sealed partial class ConversationPage : Page
             picker.FileTypeFilter.Add(".mov");
             picker.FileTypeFilter.Add(".mkv");
 
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow);
+            var hwnd = OwnerWindowHandle();
             WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
 
             var file = await picker.PickSingleFileAsync();
@@ -1876,7 +1928,7 @@ public sealed partial class ConversationPage : Page
         {
             var captureUI = new Windows.Media.Capture.CameraCaptureUI();
             captureUI.PhotoSettings.Format = Windows.Media.Capture.CameraCaptureUIPhotoFormat.Jpeg;
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow);
+            var hwnd = OwnerWindowHandle();
             WinRT.Interop.InitializeWithWindow.Initialize(captureUI, hwnd);
 
             var file = await captureUI.CaptureFileAsync(Windows.Media.Capture.CameraCaptureUIMode.PhotoOrVideo);
@@ -1906,7 +1958,7 @@ public sealed partial class ConversationPage : Page
             picker.FileTypeFilter.Add(".opus");
             picker.FileTypeFilter.Add(".flac");
 
-            var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(App.Current.MainWindow);
+            var hwnd = OwnerWindowHandle();
             WinRT.Interop.InitializeWithWindow.Initialize(picker, hwnd);
 
             var file = await picker.PickSingleFileAsync();

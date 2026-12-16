@@ -278,6 +278,51 @@
     <value>This {0} can&apos;t be downloaded on this PC. You can still open it on your phone.</value>
     <comment>UX-CHAT-34: flyout text when the user&apos;s phone sent the file again but its copy can&apos;t be opened (since late September 2026 the phone encrypts it with a key it doesn&apos;t share; WhatsApp Web can&apos;t open it either). {0} is photo, video, audio or file. Shown under MediaDownloadUnavailableTitle.</comment>
   </data>
+  <!-- Quick fixes from the UI/UX and notices audits (2026-12-16). Shared dialog buttons. -->
+  <data name="DialogCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="DialogClose" xml:space="preserve"><value>Close</value></data>
+  <!-- Delete message (B1): only the scope is asked, as in WhatsApp Web. -->
+  <data name="DeleteDialogTitle" xml:space="preserve"><value>Delete message?</value></data>
+  <data name="DeleteDialogForEveryone" xml:space="preserve"><value>Delete for everyone</value></data>
+  <data name="DeleteDialogForMe" xml:space="preserve"><value>Delete for me</value></data>
+  <data name="DeleteDialogDelete" xml:space="preserve"><value>Delete</value></data>
+  <!-- Sign out (B2, UX-CTRL-04). -->
+  <data name="SignOutDialogTitle" xml:space="preserve"><value>Sign out of WhatsApp?</value></data>
+  <data name="SignOutDialogText" xml:space="preserve"><value>Your chats will be removed from this PC. They stay on your phone.</value></data>
+  <data name="SignOutDialogSignOut" xml:space="preserve"><value>Sign out</value></data>
+  <!-- Settings failures (notices report S2, S3) and the notifications-off bar (S1, UX-NOTIF-16). -->
+  <data name="SettingsOpenFolderFailed" xml:space="preserve"><value>Couldn&apos;t open the folder</value></data>
+  <data name="SettingsOpenWindowsSettingsFailed" xml:space="preserve"><value>Couldn&apos;t open Windows Settings</value></data>
+  <data name="DiagnosticsReportFailed" xml:space="preserve"><value>Couldn&apos;t create the report</value></data>
+  <data name="DiagnosticsCopyFailed" xml:space="preserve"><value>Couldn&apos;t copy. Try again.</value></data>
+  <data name="NotificationsBlockedBar.Title" xml:space="preserve"><value>Notifications are off for People</value></data>
+  <data name="NotificationsBlockedBar.Message" xml:space="preserve"><value>Turn them on in Windows Settings to see new messages when People isn&apos;t open.</value></data>
+  <data name="NotificationsBlockedOpenSettings.Content" xml:space="preserve"><value>Open settings</value></data>
+  <!-- Tray menu (H3). -->
+  <data name="TrayMenuOpen" xml:space="preserve"><value>Open People</value></data>
+  <data name="TrayMenuSettings" xml:space="preserve"><value>Settings</value></data>
+  <data name="TrayMenuQuit" xml:space="preserve"><value>Quit People</value></data>
+  <!-- Forward (B3, UX-CHAT-42). -->
+  <data name="ForwardDialog.Title" xml:space="preserve"><value>Forward message</value></data>
+  <data name="ForwardDialog.PrimaryButtonText" xml:space="preserve"><value>Forward</value></data>
+  <data name="ForwardDialog.CloseButtonText" xml:space="preserve"><value>Cancel</value></data>
+  <data name="ForwardDialogSearch.PlaceholderText" xml:space="preserve"><value>Search chats</value></data>
+  <data name="ForwardDialogSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search chats</value></data>
+  <data name="ForwardDialogEmpty.Text" xml:space="preserve"><value>No chats found</value></data>
+  <!-- Save as and Open failures (A3, A4). {0} is the kind: photo, video, audio, file. -->
+  <data name="FileSaveFailedTitle" xml:space="preserve"><value>Couldn&apos;t save the {0}</value></data>
+  <data name="FileOpenFailedTitle" xml:space="preserve"><value>Couldn&apos;t open the {0}</value></data>
+  <data name="FileFailedDiskFull" xml:space="preserve"><value>There isn&apos;t enough space on the drive. Free up some space, then try again.</value></data>
+  <data name="FileSaveFailedAccessDenied" xml:space="preserve"><value>People can&apos;t save to that folder. Choose another folder.</value></data>
+  <data name="FileFailedInUse" xml:space="preserve"><value>The file is open in another app. Close it, then try again.</value></data>
+  <data name="FileSaveFailedOther" xml:space="preserve"><value>Try again, or choose another folder.</value></data>
+  <data name="FileFailedOther" xml:space="preserve"><value>Try again.</value></data>
+  <!-- Connection error (A7, A8, UX-LOC-13). -->
+  <data name="ConnectionErrorBar.Title" xml:space="preserve"><value>Not connected</value></data>
+  <data name="ConnectionErrorTryAgain.Content" xml:space="preserve"><value>Try again</value></data>
+  <data name="ConnectionErrorPageTitle.Text" xml:space="preserve"><value>Not connected to WhatsApp</value></data>
+  <data name="ConnectionErrorCantReach" xml:space="preserve"><value>Can&apos;t reach WhatsApp. Check your internet connection, then try again.</value></data>
+
 </root>
 
 

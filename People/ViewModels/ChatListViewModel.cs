@@ -73,6 +73,12 @@ public partial class ChatListViewModel : ViewModelBase
     [ObservableProperty]
     public partial string ErrorMessage { get; set; } = string.Empty;
 
+    /// <summary>
+    /// A7 (UI/UX audit 2026-12-15): never the exception's own text, which is often English library
+    /// text with codes (UX-LOC-13); the exception goes to the log only.
+    /// </summary>
+    private static string ConnectionErrorText => People.Helpers.AppStrings.Get("ConnectionErrorCantReach");
+
     [ObservableProperty]
     public partial bool IsSyncing { get; set; }
 
@@ -245,11 +251,12 @@ public partial class ChatListViewModel : ViewModelBase
             }
             catch (Exception ex)
             {
+                _logger?.LogWarning(ex, "Connecting to WhatsApp at launch failed");
                 _dispatcherService.Enqueue(() =>
                 {
                     IsSyncing = false;
                     HasError = true;
-                    ErrorMessage = ex.Message;
+                    ErrorMessage = ConnectionErrorText;
                 });
             }
 
@@ -303,10 +310,11 @@ public partial class ChatListViewModel : ViewModelBase
             }
             catch (Exception ex)
             {
+                _logger?.LogWarning(ex, "Connecting to WhatsApp for sign-in failed");
                 _dispatcherService.Enqueue(() =>
                 {
                     HasError = true;
-                    ErrorMessage = ex.Message;
+                    ErrorMessage = ConnectionErrorText;
                 });
             }
         }
@@ -1094,14 +1102,9 @@ public partial class ChatListViewModel : ViewModelBase
                 IsSyncing = false;
                 IsInitialSyncing = false;
                 HasError = true;
-                if (!string.IsNullOrEmpty(e.ErrorMessage))
-                {
-                    ErrorMessage = e.ErrorMessage;
-                }
-                else if (string.IsNullOrEmpty(ErrorMessage))
-                {
-                    ErrorMessage = "Unable to connect to WhatsApp backend. Check your network or use Testing Mode.";
-                }
+                // A7 (UI/UX audit 2026-12-15, UX-LOC-13): the provider already logged the cause;
+                // the user gets one plain sentence that says what to do.
+                ErrorMessage = ConnectionErrorText;
             });
         }
         else if (e.State == ConnectionState.Disconnected)
@@ -1922,11 +1925,12 @@ public partial class ChatListViewModel : ViewModelBase
             }
             catch (Exception ex)
             {
+                _logger?.LogWarning(ex, "Reconnecting to WhatsApp failed");
                 _dispatcherService.Enqueue(() =>
                 {
                     _isRefreshingSession = false;
                     HasError = true;
-                    ErrorMessage = ex.Message;
+                    ErrorMessage = ConnectionErrorText;
                 });
             }
         }
