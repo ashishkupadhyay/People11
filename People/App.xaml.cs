@@ -115,6 +115,12 @@ public partial class App : Application
         services.AddLogging(builder =>
         {
             builder.SetMinimumLevel(fileLogs.MinimumLevel);
+#if !DEBUG
+            // EF Core logs every executed query at Information. In Release those lines filled
+            // most of the log and the diagnostics report, pushing out the lines that matter.
+            // Keep its warnings and errors only (Ashish, 2026-12-17).
+            builder.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
+#endif
             builder.AddDebug();
             builder.AddProvider(fileLogs);
         });
