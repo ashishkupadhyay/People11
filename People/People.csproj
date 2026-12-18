@@ -40,7 +40,7 @@
     </Content>
     <Content Include="..\People.Interop\runtimes\win-x64\native\whatsapp_bridge.dll">
       <Link>whatsapp_bridge.dll</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
 
