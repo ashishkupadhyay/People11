@@ -14,6 +14,13 @@ public interface IMessagingProvider : IDisposable
 
     Task ConnectAsync(CancellationToken ct = default);
     Task DisconnectAsync();
+
+    /// <summary>
+    /// Closes the provider before the app exits: disconnects from the network and finishes saving
+    /// what it has received. It can't be used again afterwards. Never throws, and every step has a
+    /// time limit. Calling it again returns the same task.
+    /// </summary>
+    Task ShutdownAsync();
     
     Task<IReadOnlyList<Chat>> GetChatsAsync(int offset = 0, int limit = 50, CancellationToken ct = default);
     Task<IReadOnlyList<Message>> GetMessagesAsync(string chatId, int offset = 0, int limit = 50, CancellationToken ct = default);

@@ -62,6 +62,15 @@ public static class WhatsAppCommands
         => BridgeRequests.StartAsync(
             id => WhatsAppNative.wa_get_media_limits(client, id), ct);
 
+    /// <summary>
+    /// Gets the client ready for the app to exit (ABI 9): disconnects from WhatsApp, finishes the
+    /// messages being handled, writes the bridge's cache file and delivers its last events.
+    /// <see cref="BridgeStatus.Timeout"/> means a step ran out of time; the others were still done.
+    /// Dispose the client next: it can't connect again. Not for sign-out, which deletes that file.
+    /// </summary>
+    public static Task<BridgeResult> PrepareQuitAsync(WhatsAppClientHandle client)
+        => BridgeRequests.StartAsync(id => WhatsAppNative.wa_prepare_quit(client, id));
+
     /// <summary>Sends a reaction; an empty <paramref name="emoji"/> removes the user's reaction.</summary>
     public static Task<BridgeResult> SendReactionAsync(
         WhatsAppClientHandle client, string chatId, string messageId, string? senderId, bool fromMe, string emoji,

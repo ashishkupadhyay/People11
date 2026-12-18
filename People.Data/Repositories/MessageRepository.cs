@@ -326,6 +326,28 @@ public class MessageRepository : IMessageRepository
             .ToList();
         if (msgList.Count == 0) return;
 
+        // As in SaveAsync, another writer (a chat save storing its last message, or a chat's page)
+        // can insert one of these IDs between the lookup and the insert. One such row fails the
+        // whole batch, so go round again: the next pass finds it and updates it. In the launch of
+        // 2026-12-18 a batch of 42 messages was dropped this way.
+        for (var pass = 1; ; pass++)
+        {
+            try
+            {
+                await SaveManyOnceAsync(msgList);
+                return;
+            }
+            catch (DbUpdateException ex) when (pass < MaxSavePasses && IsDuplicateKey(ex))
+            {
+            }
+        }
+    }
+
+    /// <summary>Each pass can lose to one more writer; more than a few in a row is another fault.</summary>
+    private const int MaxSavePasses = 4;
+
+    private async Task SaveManyOnceAsync(List<Message> msgList)
+    {
         using var context = await _contextFactory.CreateDbContextAsync();
 
         // Batch-resolve Chat foreign keys and create any missing stubs in one round-trip

@@ -153,7 +153,7 @@ public sealed partial class PerfLogTests
         recorder.OlderPage(25, 12_345_678, 23_456_789);
         recorder.Memory("test", new PerfMemory(
             WorkingSet: 1_234_567_890, PrivateBytes: 987_654_321, PeakWorkingSet: 2_000_000_000,
-            GcHeap: 55_555_555, GcCommitted: 66_666_666));
+            GcHeap: 55_555_555, GcCommitted: 66_666_666, PrivateWorkingSet: 876_543_210));
         recorder.StartupSummary(windowsUptimeAtStartMs: 987_654_321);
         recorder.BeginChatOpen();
         clock.Ms += 50_000_000;
@@ -165,7 +165,7 @@ public sealed partial class PerfLogTests
             Assert.IsFalse(EightDigits().IsMatch(line), line);
         }
         Assert.Contains("milestone connected at 123456.8 s after process start (count 2000)", logger.Lines);
-        StringAssert.Contains(logger.Lines[3], "working set 1177.4 MB");
+        StringAssert.Contains(logger.Lines[3], "working set 1177.4 MB, private working set 835.9 MB, private 941.9 MB");
     }
 
     [TestMethod]
@@ -184,6 +184,27 @@ public sealed partial class PerfLogTests
         {
             Assert.AreEqual(line, redactor.RedactParameter("PerfLine", line));
         }
+    }
+
+    [TestMethod]
+    public void PrivateWorkingSet_IsReadOnThisWindows_AndIsPartOfTheWorkingSet()
+    {
+        var memory = PerfMemory.Capture();
+
+        Assert.IsGreaterThan(0L, memory.PrivateWorkingSet);
+        Assert.IsLessThan(memory.WorkingSet, memory.PrivateWorkingSet);
+    }
+
+    [TestMethod]
+    public void Memory_LeavesThePrivateWorkingSetOutWhenWindowsDoesNotReportIt()
+    {
+        var recorder = new PerfRecorder(() => 0);
+        var logger = new ListLogger();
+        recorder.Attach(logger);
+
+        recorder.Memory("test", new PerfMemory(190_000_000, 170_000_000, 210_000_000, 40_000_000, 60_000_000));
+
+        StringAssert.Contains(logger.Lines[0], "working set 181.2 MB, private 162.1 MB");
     }
 
     [TestMethod]
