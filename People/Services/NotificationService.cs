@@ -194,6 +194,10 @@ public sealed class NotificationService : INotificationService
             bodyLine = cleanPreview;
         }
 
+        // By ID as well: a chat that isn't in the list yet comes without its group title.
+        bool isGroup = !string.IsNullOrWhiteSpace(groupTitle) ||
+            chatId.EndsWith("@g.us", StringComparison.OrdinalIgnoreCase);
+
         // Read here, on the UI thread: IsDarkTheme looks at the window, and the avatar lookup
         // below continues on a background thread (ARCH-THREAD-03).
         _ = ShowMessageNotificationAsync(
@@ -203,6 +207,7 @@ public sealed class NotificationService : INotificationService
             bodyLine,
             avatarPath,
             messageId,
+            isGroup,
             IsDarkThemeActive());
     }
 
@@ -213,6 +218,7 @@ public sealed class NotificationService : INotificationService
         string bodyLine,
         string? initialAvatarPath,
         string? messageId,
+        bool isGroup,
         bool isDarkTheme)
     {
         try
@@ -228,6 +234,7 @@ public sealed class NotificationService : INotificationService
                     cleanPlatform,
                     titleLine,
                     initialAvatarPath,
+                    isGroup,
                     isDarkTheme).ConfigureAwait(false);
             }
             catch (Exception ex)
@@ -571,6 +578,7 @@ public sealed class NotificationService : INotificationService
         string platformId,
         string titleLine,
         string? initialAvatarPath,
+        bool isGroup,
         bool isDarkTheme)
     {
         if (TryGetSafeAvatarPath(initialAvatarPath, out var verifiedLocalPath))
@@ -602,8 +610,8 @@ public sealed class NotificationService : INotificationService
             _logger?.LogDebug(ex, "Notification avatar lookup timed out or failed for chat {ChatId}.", chatId);
         }
 
-        // If contact/group has no profile picture, render a crisp circular initials badge in LocalState
-        return await RenderFallbackInitialsAvatarAsync(chatId, titleLine, isDarkTheme).ConfigureAwait(false);
+        // If contact/group has no profile picture, draw what the chat list shows instead (UX-NOTIF-18)
+        return await RenderPlaceholderAvatarAsync(chatId, titleLine, isGroup, isDarkTheme).ConfigureAwait(false);
     }
 
     /// <summary>UI thread only. A wrong guess only changes the colours of the initials.</summary>
@@ -653,13 +661,11 @@ public sealed class NotificationService : INotificationService
         }
     }
 
-    private static async Task<Uri?> RenderFallbackInitialsAvatarAsync(string chatId, string titleLine, bool isDarkTheme)
+    private static async Task<Uri?> RenderPlaceholderAvatarAsync(string chatId, string titleLine, bool isGroup, bool isDarkTheme)
     {
         try
         {
-            var initials = Chat.ExtractInitials(titleLine);
-            bool useGlyph = string.IsNullOrEmpty(initials);
-            string drawText = useGlyph ? "\uE77B" : initials;
+            var (drawText, useGlyph) = People.Core.Helpers.AvatarPlaceholder.For(titleLine, isGroup);
 
             var stageDir = Path.Combine(ApplicationData.Current.LocalFolder.Path, "NotificationAvatars");
             Directory.CreateDirectory(stageDir);
@@ -670,8 +676,7 @@ public sealed class NotificationService : INotificationService
             var fg = Color.FromArgb(255, entry.AvatarForeground.R, entry.AvatarForeground.G, entry.AvatarForeground.B);
 
             var modeTag = isDarkTheme ? "d" : "l";
-            var glyphTag = useGlyph ? "glyph" : initials;
-            var key = ComputeStableKey($"fallback|{modeTag}|{glyphTag}|{bg.R:X2}{bg.G:X2}{bg.B:X2}|{fg.R:X2}{fg.G:X2}{fg.B:X2}");
+            var key = ComputeStableKey($"fallback|{modeTag}|{drawText}|{bg.R:X2}{bg.G:X2}{bg.B:X2}|{fg.R:X2}{fg.G:X2}{fg.B:X2}");
             var fileName = $"init_{key}.png";
             var destPath = Path.Combine(stageDir, fileName);
 

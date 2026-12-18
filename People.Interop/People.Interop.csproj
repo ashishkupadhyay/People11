@@ -14,7 +14,8 @@
   <ItemGroup>
     <None Include="runtimes\win-x64\native\whatsapp_bridge.dll">
       <Link>whatsapp_bridge.dll</Link>
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <!-- Not PreserveNewest: going back from the recorder bridge to the older normal one must copy too. -->
+      <CopyToOutputDirectory>IfDifferent</CopyToOutputDirectory>
     </None>
   </ItemGroup>
 
@@ -22,10 +23,28 @@
     <PropertyGroup>
       <NativeBridgeSource Condition="Exists('$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\target\release\whatsapp_bridge.dll')">$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\target\release\whatsapp_bridge.dll</NativeBridgeSource>
     </PropertyGroup>
+    <!--
+      Plan-09 A3: a Debug build takes the bridge with the fixture recorder when
+      tools\fixtures\Record-Fixtures.ps1 has built one and the normal bridge isn't newer.
+      Any other configuration never takes it, and fails if its bridge has the recorder (SEC-REL-01).
+    -->
+    <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+      <RecorderBridge>$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\target\recorder\whatsapp_bridge.dll</RecorderBridge>
+      <UseRecorderBridge Condition="Exists('$(RecorderBridge)') and '$(NativeBridgeSource)' == ''">true</UseRecorderBridge>
+      <UseRecorderBridge Condition="Exists('$(RecorderBridge)') and '$(NativeBridgeSource)' != '' and $([System.IO.File]::GetLastWriteTimeUtc('$(RecorderBridge)').Ticks) &gt; $([System.IO.File]::GetLastWriteTimeUtc('$(NativeBridgeSource)').Ticks)">true</UseRecorderBridge>
+      <NativeBridgeSource Condition="'$(UseRecorderBridge)' == 'true'">$(RecorderBridge)</NativeBridgeSource>
+    </PropertyGroup>
+    <Message Condition="'$(UseRecorderBridge)' == 'true'" Importance="high"
+             Text="This Debug build uses the WhatsApp bridge with the fixture recorder. To go back, run tools\fixtures\Record-Fixtures.ps1 -Remove and build again." />
     <Copy SourceFiles="$(NativeBridgeSource)"
           DestinationFiles="$(MSBuildThisFileDirectory)runtimes\win-x64\native\whatsapp_bridge.dll"
           Condition="'$(NativeBridgeSource)' != '' and Exists('$(NativeBridgeSource)')"
           SkipUnchangedFiles="true" />
+    <PropertyGroup Condition="'$(Configuration)' != 'Debug' and Exists('$(MSBuildThisFileDirectory)runtimes\win-x64\native\whatsapp_bridge.dll')">
+      <BridgeHasRecorder>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)runtimes\win-x64\native\whatsapp_bridge.dll').Contains('record-fixtures.txt'))</BridgeHasRecorder>
+    </PropertyGroup>
+    <Error Condition="'$(BridgeHasRecorder)' == 'True'" Code="PEOPLE001"
+           Text="whatsapp_bridge.dll contains the fixture recorder, which must not be in a $(Configuration) build (SEC-REL-01). Run native\whatsapp-bridge\build_rust.bat, then build again." />
   </Target>
 
 </Project>
