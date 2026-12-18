@@ -1475,6 +1475,13 @@ public partial class ChatListViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// Before (with the new order) and after chats change places, so a page can keep its
+    /// highlight and focus.
+    /// </summary>
+    public event EventHandler<IReadOnlyList<Chat>>? ChatsReordering;
+    public event EventHandler? ChatsReordered;
+
     public void SortChatsInPlace()
     {
         var targetOrder = Chats.OrderByDescending(c => c.LastMessageTime).ToList();
@@ -1489,15 +1496,10 @@ public partial class ChatListViewModel : ViewModelBase
         }
         if (isAlreadySorted) return;
 
-        for (int i = 0; i < targetOrder.Count; i++)
-        {
-            var item = targetOrder[i];
-            int currentIdx = Chats.IndexOf(item);
-            if (currentIdx != i && currentIdx >= 0)
-            {
-                Chats.Move(currentIdx, i);
-            }
-        }
+        // Never Chats.Move: the list scrolls along with a moved row and hides new messages (UX-CHAT-46).
+        ChatsReordering?.Invoke(this, targetOrder);
+        People.Core.Helpers.ListReorder.Apply(Chats, targetOrder);
+        ChatsReordered?.Invoke(this, EventArgs.Empty);
     }
 
     private string ResolveChatTitle(Chat chat)
