@@ -194,13 +194,16 @@ public sealed class NotificationService : INotificationService
             bodyLine = cleanPreview;
         }
 
+        // Read here, on the UI thread: IsDarkTheme looks at the window, and the avatar lookup
+        // below continues on a background thread (ARCH-THREAD-03).
         _ = ShowMessageNotificationAsync(
             chatId,
             cleanPlatform,
             titleLine,
             bodyLine,
             avatarPath,
-            messageId);
+            messageId,
+            IsDarkThemeActive());
     }
 
     private async Task ShowMessageNotificationAsync(
@@ -209,17 +212,28 @@ public sealed class NotificationService : INotificationService
         string titleLine,
         string bodyLine,
         string? initialAvatarPath,
-        string? messageId)
+        string? messageId,
+        bool isDarkTheme)
     {
         try
         {
             EnsureEarlyRegistration();
 
-            var logoUri = await ResolveAndStageNotificationLogoAsync(
-                chatId,
-                cleanPlatform,
-                titleLine,
-                initialAvatarPath).ConfigureAwait(false);
+            // The picture is decoration: without one, the notification still shows, with the app icon.
+            Uri? logoUri = null;
+            try
+            {
+                logoUri = await ResolveAndStageNotificationLogoAsync(
+                    chatId,
+                    cleanPlatform,
+                    titleLine,
+                    initialAvatarPath,
+                    isDarkTheme).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "No picture for a message notification in chat {ChatId}; showing it with the app icon.", chatId);
+            }
 
             var builder = new AppNotificationBuilder()
                 .AddArgument("action", "openChat")
@@ -556,7 +570,8 @@ public sealed class NotificationService : INotificationService
         string chatId,
         string platformId,
         string titleLine,
-        string? initialAvatarPath)
+        string? initialAvatarPath,
+        bool isDarkTheme)
     {
         if (TryGetSafeAvatarPath(initialAvatarPath, out var verifiedLocalPath))
         {
@@ -588,16 +603,22 @@ public sealed class NotificationService : INotificationService
         }
 
         // If contact/group has no profile picture, render a crisp circular initials badge in LocalState
-        return await RenderFallbackInitialsAvatarAsync(chatId, titleLine, IsDarkThemeActive()).ConfigureAwait(false);
+        return await RenderFallbackInitialsAvatarAsync(chatId, titleLine, isDarkTheme).ConfigureAwait(false);
     }
 
+    /// <summary>UI thread only. A wrong guess only changes the colours of the initials.</summary>
     private bool IsDarkThemeActive()
     {
-        if (_themeService != null)
+        try
         {
-            return _themeService.IsDarkTheme;
+            return _themeService?.IsDarkTheme
+                ?? Microsoft.UI.Xaml.Application.Current?.RequestedTheme == Microsoft.UI.Xaml.ApplicationTheme.Dark;
         }
-        return Microsoft.UI.Xaml.Application.Current?.RequestedTheme == Microsoft.UI.Xaml.ApplicationTheme.Dark;
+        catch (Exception ex)
+        {
+            _logger?.LogDebug(ex, "Theme not readable for a notification picture; using light colours.");
+            return false;
+        }
     }
 
     private static Uri? StageAvatarFileToLocalFolder(string chatId, string sourceFilePath)

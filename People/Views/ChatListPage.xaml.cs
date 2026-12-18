@@ -52,6 +52,8 @@ public sealed partial class ChatListPage : Page
         ViewModel.RequestDrillInToSync += (s, e) => PlayDrillInToSyncAnimation();
         ViewModel.RequestDrillInToMain += (s, e) => PlayDrillInToMainAnimation();
         ViewModel.RequestCloseDetail += (s, e) => CloseDetail();
+        ViewModel.ChatsReordering += (s, e) => RememberSelectionAndFocus(e);
+        ViewModel.ChatsReordered += (s, e) => RestoreSelectionAndFocus();
 
         UpdateOverlayVisibilities();
 
@@ -75,6 +77,91 @@ public sealed partial class ChatListPage : Page
         MeasureFirstChatListRender();
     }
 
+    private object? _selectedBeforeReorder;
+    private object? _focusedBeforeReorder;
+    private bool _listHadFocusBeforeReorder;
+    private Microsoft.UI.Xaml.FocusState _focusStateBeforeReorder;
+
+    // A chat that changes place is taken out of the list and put back (ListReorder), which clears
+    // its highlight and takes its keyboard focus. Both come back here, but only where that can't
+    // scroll the list: WinUI scrolls to a focused row that is taken out of a scrolled list, and to
+    // a SelectedItem set while the list has focus (UX-CHAT-46, measured 2026-12-18).
+    private void RememberSelectionAndFocus(IReadOnlyList<People.Core.Models.Chat> newOrder)
+    {
+        _selectedBeforeReorder = ChatsListView.SelectedItem;
+        _focusedBeforeReorder = null;
+        _listHadFocusBeforeReorder = false;
+
+        if (XamlRoot == null || ChatsListView.ItemsPanelRoot is not ItemsStackPanel panel ||
+            Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is not ListViewItem row ||
+            ChatsListView.ItemFromContainer(row) is not People.Core.Models.Chat focused)
+        {
+            return;
+        }
+
+        _listHadFocusBeforeReorder = true;
+        _focusStateBeforeReorder = row.FocusState;
+        int first = panel.FirstVisibleIndex, last = panel.LastVisibleIndex;
+        int from = ChatsListView.IndexFromContainer(row);
+        int to = IndexIn(newOrder, focused);
+        if (to == from) return;
+        if (to >= first && to <= last)
+        {
+            _focusedBeforeReorder = focused;
+            return;
+        }
+
+        // The focused chat leaves the view: the nearest chat that stays takes the focus first.
+        var candidates = Enumerable.Range(from + 1, Math.Max(0, last - from))
+            .Concat(Enumerable.Range(first, Math.Max(0, from - first)).Reverse());
+        foreach (int i in candidates)
+        {
+            if (IndexIn(newOrder, ChatsListView.Items[i]) >= first &&
+                ChatsListView.ContainerFromIndex(i) is ListViewItem neighbour)
+            {
+                neighbour.Focus(_focusStateBeforeReorder);
+                return;
+            }
+        }
+    }
+
+    private void RestoreSelectionAndFocus()
+    {
+        var selected = _selectedBeforeReorder;
+        var focused = _focusedBeforeReorder;
+        _selectedBeforeReorder = null;
+        _focusedBeforeReorder = null;
+
+        if (_listHadFocusBeforeReorder) ChatsListView.UpdateLayout();
+
+        if (selected != null && ChatsListView.SelectedItem == null &&
+            (!_listHadFocusBeforeReorder || IsChatInView(selected)))
+        {
+            ChatsListView.SelectedItem = selected;
+        }
+
+        if (focused != null && IsChatInView(focused) &&
+            ChatsListView.ContainerFromItem(focused) is ListViewItem { FocusState: Microsoft.UI.Xaml.FocusState.Unfocused } row)
+        {
+            row.Focus(_focusStateBeforeReorder);
+        }
+    }
+
+    private bool IsChatInView(object chat)
+    {
+        int index = ChatsListView.Items.IndexOf(chat);
+        return index >= 0 && ChatsListView.ItemsPanelRoot is ItemsStackPanel panel &&
+            index >= panel.FirstVisibleIndex && index <= panel.LastVisibleIndex;
+    }
+
+    private static int IndexIn(IReadOnlyList<People.Core.Models.Chat> chats, object chat)
+    {
+        for (int i = 0; i < chats.Count; i++)
+        {
+            if (ReferenceEquals(chats[i], chat)) return i;
+        }
+        return -1;
+    }
     /// <summary>
     /// Logs when the chat list first shows a row with a size, then, once the UI thread has
     /// nothing more urgent to do, "chatlist-idle" with a startup summary and memory snapshots
