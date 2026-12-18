@@ -28,6 +28,40 @@ public static class Program
         }
     }
 
+    private const string QuittingMutexName = @"Local\PeopleApp.Quitting";
+    // Longer than the longest a quitting People stays alive (TrayIconService.QuitLimit).
+    private static readonly TimeSpan PreviousInstanceLimit = TimeSpan.FromSeconds(20);
+    private static Mutex? s_quitting;
+
+    /// <summary>
+    /// Called on the UI thread when People starts to quit. A start from now on becomes a new
+    /// instance instead of being handed to this one, which is closing, and waits for this process
+    /// to end so two never use the same WhatsApp session. The UI thread keeps the mutex until the
+    /// process ends, also if it crashes.
+    /// </summary>
+    internal static void BeginQuit()
+    {
+        s_quitting = new Mutex(initiallyOwned: true, QuittingMutexName);
+        AppInstance.GetCurrent().UnregisterKey();
+    }
+
+    private static void WaitForQuittingInstance()
+    {
+        if (!Mutex.TryOpenExisting(QuittingMutexName, out var quitting)) return;
+        using (quitting)
+        {
+            try
+            {
+                if (!quitting.WaitOne(PreviousInstanceLimit)) return;
+            }
+            catch (AbandonedMutexException)
+            {
+                // The usual case: the previous process ended while holding it. This thread owns it now.
+            }
+            quitting.ReleaseMutex();
+        }
+    }
+
     private static bool DecideRedirection()
     {
         bool isRedirect = false;
@@ -35,6 +69,7 @@ public static class Program
 
         if (keyInstance.IsCurrent)
         {
+            WaitForQuittingInstance();
             People.Services.NotificationService.EnsureEarlyRegistration();
             keyInstance.Activated += OnActivated;
         }

@@ -93,8 +93,9 @@ The `memory` lines split the process like this:
 
 | Part | Meaning |
 |---|---|
-| working set | RAM the process uses now, shared DLL pages included. Task Manager's Memory column shows only the private part, so it reads lower |
-| private | All memory only this process owns, in RAM or not |
+| working set | RAM the process uses now, shared DLL pages included (.NET, WinUI and Windows DLLs, which other apps can use too) |
+| private working set | The part of it only this process uses. Compare this one with the memory budget and with Task Manager's "Memory (private working set)" column. Missing on Windows versions before 22H2 |
+| private | All memory only this process has committed, in RAM or not ("Commit size" in Task Manager) |
 | GC heap | Managed objects alive now (C#: view models, messages, EF entities) |
 | GC committed | Memory the .NET GC has reserved for its heap, used or not |
 | other private | private minus GC committed: the Rust bridge's native heap, XAML and composition, decoded images, the runtime itself |

@@ -9,6 +9,8 @@ using People.Core.Interfaces;
 using People.Views;
 using POINT = People.Views.FlyoutWindow.POINT;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using People.Providers;
 
 namespace People.Services;
 
@@ -41,9 +43,22 @@ public class TrayIconService : ITrayIconService
     [DllImport("uxtheme.dll", EntryPoint = "#135", SetLastError = true)]
     private static extern int SetPreferredAppMode(int preferredAppMode);
 
+    // The most a quit may take; a normal one takes well under a second. People exits then whatever
+    // is still running.
+    private static readonly TimeSpan QuitLimit = TimeSpan.FromSeconds(12);
+
+    private readonly ProviderManager _providers;
+    private readonly ILogger<TrayIconService> _logger;
     private TaskbarIcon? _taskbarIcon;
     private FlyoutWindow? _flyoutWindow;
     private MenuFlyout? _contextMenu;
+    private bool _quitting; // UI thread only
+
+    public TrayIconService(ProviderManager providers, ILogger<TrayIconService> logger)
+    {
+        _providers = providers;
+        _logger = logger;
+    }
 
     public void Initialize()
     {
@@ -236,30 +251,59 @@ public class TrayIconService : ITrayIconService
 
     public void QuitApplication()
     {
-        App.Current.MainWindow?.DispatcherQueue.TryEnqueue(() =>
-        {
-            try
-            {
-                Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
-                _flyoutWindow?.DestroyWindow();
-                _flyoutWindow = null;
-                _taskbarIcon?.Dispose();
-                _taskbarIcon = null;
+        App.Current.MainWindow?.DispatcherQueue.TryEnqueue(() => _ = QuitAsync());
+    }
 
-                if (App.Current.MainWindow is MainWindow mw)
-                {
-                    mw.CloseExplicitly();
-                }
-                else
-                {
-                    Microsoft.UI.Xaml.Application.Current.Exit();
-                }
-            }
-            catch
+    /// <summary>
+    /// Quits: the window and the tray icon go at once, then the providers disconnect and finish
+    /// saving, and then the process ends (UX-NOTIF-17). Whatever fails, People still exits.
+    /// </summary>
+    private async System.Threading.Tasks.Task QuitAsync()
+    {
+        // The menu item raises both its Command and its Click.
+        if (_quitting) return;
+        _quitting = true;
+        _logger.LogInformation("Quitting.");
+
+        try
+        {
+            Program.BeginQuit();
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnUserPreferenceChanged;
+            (App.Current.MainWindow as MainWindow)?.HideForQuit();
+            _flyoutWindow?.DestroyWindow();
+            _flyoutWindow = null;
+            _taskbarIcon?.Dispose();
+            _taskbarIcon = null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Quit: couldn't clear the window or the tray icon.");
+        }
+
+        try
+        {
+            await _providers.ShutdownAllAsync().WaitAsync(QuitLimit);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Quit: the providers didn't close in time.");
+        }
+
+        try
+        {
+            if (App.Current.MainWindow is MainWindow mw)
             {
-                Environment.Exit(0);
+                mw.CloseExplicitly();
             }
-        });
+            else
+            {
+                Microsoft.UI.Xaml.Application.Current.Exit();
+            }
+        }
+        catch
+        {
+            Environment.Exit(0);
+        }
     }
 
     public void SetBadgeCount(int count)

@@ -17,7 +17,7 @@ public static unsafe partial class WhatsAppNative
     /// The bridge ABI this build was written against. Must equal <c>WA_ABI_VERSION</c> in
     /// <c>lib.rs</c> (ARCH-FFI-13).
     /// </summary>
-    public const uint ExpectedAbiVersion = 8;
+    public const uint ExpectedAbiVersion = 9;
 
     static WhatsAppNative()
     {
@@ -78,6 +78,10 @@ public static unsafe partial class WhatsAppNative
 
     [LibraryImport(DllName)]
     public static partial WhatsAppClientHandle wa_create_client();
+
+    // Async command (see BridgeRequests); use WhatsAppCommands.PrepareQuitAsync.
+    [LibraryImport(DllName)]
+    internal static partial int wa_prepare_quit(WhatsAppClientHandle client, ulong requestId);
 
     [LibraryImport(DllName)]
     public static partial int wa_is_client_ready(WhatsAppClientHandle client);

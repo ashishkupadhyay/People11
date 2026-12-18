@@ -52,6 +52,9 @@ public class ProviderManager
         await Task.WhenAll(disconnectTasks);
     }
 
+    /// <summary>Closes every provider before the app exits (<see cref="IMessagingProvider.ShutdownAsync"/>).</summary>
+    public Task ShutdownAllAsync() => Task.WhenAll(_providers.Select(p => p.ShutdownAsync()));
+
     private void OnProviderMessageReceived(object? sender, MessageReceivedEventArgs e)
     {
         MessageReceived?.Invoke(this, e);

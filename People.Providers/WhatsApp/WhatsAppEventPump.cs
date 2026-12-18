@@ -56,6 +56,7 @@ internal sealed class WhatsAppEventPump : IBridgeEventSink
     private string? _currentEventType;
     private long _stallReportedFor;
     private readonly Timer _stallTimer;
+    private readonly Task _running;
 
     public WhatsAppEventPump(Action<BridgeEvent> apply, ILogger? logger, CancellationToken stopping)
         : this(apply, logger, stopping, DefaultStatsInterval)
@@ -69,7 +70,7 @@ internal sealed class WhatsAppEventPump : IBridgeEventSink
         _logger = logger;
         _statsInterval = statsInterval;
         _stallTimer = new Timer(_ => CheckForStall(), null, StallCheckInterval, StallCheckInterval);
-        _ = Task.Run(() => RunAsync(stopping), CancellationToken.None);
+        _running = Task.Run(() => RunAsync(stopping), CancellationToken.None);
     }
 
     public void OnBatch(ReadOnlySpan<byte> batch)
@@ -79,6 +80,16 @@ internal sealed class WhatsAppEventPump : IBridgeEventSink
         {
             Interlocked.Increment(ref _waiting);
         }
+    }
+
+    /// <summary>
+    /// Takes no more batches and returns once the ones already here have been applied (quit).
+    /// </summary>
+    public async Task CompleteAsync()
+    {
+        _batches.Writer.TryComplete();
+        await _running.ConfigureAwait(false);
+        _stallTimer.Dispose();
     }
 
     public void OnBatchRejected(nuint length)

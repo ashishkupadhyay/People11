@@ -87,8 +87,10 @@ internal static class ProcessClock
 }
 
 /// <summary>A memory reading in bytes. "Other" is private bytes not committed by the GC: the
-/// bridge's native heap, XAML, decoded images and the runtime itself.</summary>
-public readonly record struct PerfMemory(long WorkingSet, long PrivateBytes, long PeakWorkingSet, long GcHeap, long GcCommitted)
+/// bridge's native heap, XAML, decoded images and the runtime itself. The private working set is
+/// the RAM only this process uses, without shared DLL pages; 0 when Windows doesn't report it.</summary>
+public readonly record struct PerfMemory(
+    long WorkingSet, long PrivateBytes, long PeakWorkingSet, long GcHeap, long GcCommitted, long PrivateWorkingSet = 0)
 {
     public long Other => Math.Max(0, PrivateBytes - GcCommitted);
 
@@ -108,7 +110,7 @@ public readonly record struct PerfMemory(long WorkingSet, long PrivateBytes, lon
         }
 
         var gc = GC.GetGCMemoryInfo();
-        return new PerfMemory(ws, priv, peak, GC.GetTotalMemory(false), gc.TotalCommittedBytes);
+        return new PerfMemory(ws, priv, peak, GC.GetTotalMemory(false), gc.TotalCommittedBytes, ProcessMemory.PrivateWorkingSet());
     }
 }
 
@@ -224,7 +226,7 @@ internal sealed class PerfRecorder
         var total = Math.Max(0, now - open.StartMs);
         var source = open.Source ?? "unknown";
         PerfEventSource.Log.ChatOpenStop(source, open.Messages, total);
-        Emit($"chat-open {source} {open.Messages} messages in {FormatMs(total)} (working set {FormatMb(Environment.WorkingSet)})");
+        Emit($"chat-open {source} {open.Messages} messages in {FormatMs(total)} (working set {FormatMb(Environment.WorkingSet)}{FormatPrivateWorkingSet(ProcessMemory.PrivateWorkingSet())})");
     }
 
     public void OlderPage(int messages, long bridgeMs, long totalMs)
@@ -236,7 +238,7 @@ internal sealed class PerfRecorder
     public void Memory(string label, PerfMemory m)
     {
         PerfEventSource.Log.Memory(ToMb(m.WorkingSet), ToMb(m.PrivateBytes), ToMb(m.GcHeap), ToMb(m.GcCommitted));
-        Emit($"memory {label}: working set {FormatMb(m.WorkingSet)}, private {FormatMb(m.PrivateBytes)}, " +
+        Emit($"memory {label}: working set {FormatMb(m.WorkingSet)}{FormatPrivateWorkingSet(m.PrivateWorkingSet)}, private {FormatMb(m.PrivateBytes)}, " +
              $"peak working set {FormatMb(m.PeakWorkingSet)}, GC heap {FormatMb(m.GcHeap)}, " +
              $"GC committed {FormatMb(m.GcCommitted)}, other private {FormatMb(m.Other)}");
     }
@@ -294,6 +296,9 @@ internal sealed class PerfRecorder
 
     internal static string FormatMb(long bytes) =>
         ToMb(bytes).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
+
+    private static string FormatPrivateWorkingSet(long bytes) =>
+        bytes > 0 ? ", private working set " + FormatMb(bytes) : string.Empty;
 
     private static double ToMb(long bytes) => Math.Round(bytes / (1024.0 * 1024.0), 1);
 

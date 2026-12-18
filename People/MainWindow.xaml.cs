@@ -14,6 +14,27 @@ public sealed partial class MainWindow : Window
     public bool HasNavigatedContent => RootFrame?.Content != null;
 
     private bool _isExplicitExit;
+    private bool _isQuitting;
+
+    /// <summary>
+    /// Takes the window off the screen at once when the user quits, while the app finishes closing
+    /// (UX-NOTIF-17). It can't come back after this.
+    /// </summary>
+    public void HideForQuit()
+    {
+        _isQuitting = true;
+        HideToBackground();
+    }
+
+    private void HideToBackground()
+    {
+        // An open chat would mark messages read that nobody sees.
+        if (RootFrame.Content is Views.MainShellPage shell)
+        {
+            shell.CloseActiveConversation();
+        }
+        AppWindow.Hide();
+    }
 
     public void CloseExplicitly()
     {
@@ -51,12 +72,8 @@ public sealed partial class MainWindow : Window
         {
             if (!_isExplicitExit)
             {
-                if (RootFrame.Content is Views.MainShellPage shell)
-                {
-                    shell.CloseActiveConversation();
-                }
                 args.Cancel = true;
-                sender.Hide();
+                HideToBackground();
             }
             else
             {
@@ -201,6 +218,8 @@ public sealed partial class MainWindow : Window
 
     public void BringToFront()
     {
+        if (_isQuitting) return;
+
         var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(windowId);

@@ -161,6 +161,11 @@ public class WhatsAppProvider : IWhatsAppProvider
     private int _chatsNotifyRunning;
     private System.Threading.Timer? _outboxTimer;
     private System.Threading.Timer? _watchdogTimer;
+    private readonly Task _messageSaveLoop;
+    // Set once when the app is quitting: from then on nothing connects or sends (ShutdownAsync).
+    private volatile bool _shuttingDown;
+    private readonly Lock _shutdownLock = new();
+    private Task? _shutdownTask;
     private DateTimeOffset _lastReconnectAttempt = DateTimeOffset.MinValue;
 
     public WhatsAppProvider(
@@ -188,7 +193,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         _outboxTimer =new System.Threading.Timer(OnOutboxTimerTick, null, 1500, 1500);
         _watchdogTimer = new System.Threading.Timer(OnWatchdogTimerTick, null, 15000, 15000);
-        _ = Task.Run(() => RunMessagePersistenceLoopAsync(_providerLifetimeCts.Token));
+        _messageSaveLoop = Task.Run(() => RunMessagePersistenceLoopAsync(_providerLifetimeCts.Token));
 
         InitializeClientAndCache();
     }
@@ -272,6 +277,8 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public async Task ConnectAsync(CancellationToken ct = default)
     {
+        if (_shuttingDown) return;
+
         if (ConnectionState == ConnectionState.Connected && HasClient)
         {
             return;
@@ -366,6 +373,8 @@ public class WhatsAppProvider : IWhatsAppProvider
             return;
         }
 
+        if (_shuttingDown) return;
+
         if (!HasClient)
         {
             _logger?.LogWarning("Attempted to authenticate without client pointer.");
@@ -375,6 +384,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         await _authLock.WaitAsync(ct);
         try
         {
+            if (_shuttingDown) return;
             var dbPath = GetSessionDbPath();
             _logger?.LogInformation("Authenticating WhatsApp with SQLite DB at '{DbPath}'", dbPath);
 
@@ -469,6 +479,10 @@ public class WhatsAppProvider : IWhatsAppProvider
     // Event fields are checked before use (SEC-FFI-02).
     // -----------------------------------------------------------------------------------------
 
+    /// <summary>The events that still matter once the app is quitting: the ones that store something.</summary>
+    internal static bool IsSavedWhileShuttingDown(BridgeEvent ev) =>
+        ev is MessageBridgeEvent or ChatsChangedBridgeEvent or ChatReadBridgeEvent;
+
     /// <summary>Longest chat or message ID accepted from an event. Real ones are well under 100 characters.</summary>
     private const int MaxBridgeIdLength = 512;
 
@@ -477,6 +491,10 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     private void ApplyBridgeEvent(BridgeEvent ev)
     {
+        // Quitting: the last messages and chat changes are still saved, but the disconnect the
+        // app asked for isn't news (it would show as a lost connection or a sign-out).
+        if (_shuttingDown && !IsSavedWhileShuttingDown(ev)) return;
+
         switch (ev)
         {
             case MessageBridgeEvent m when m.Message.ValueKind == JsonValueKind.Object:
@@ -1292,6 +1310,75 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         ConnectionState = ConnectionState.Disconnected;
         OnConnectionStateChanged(ConnectionState);
+    }
+
+    // Limits for closing on quit. Each is far above what its step normally takes; they only keep
+    // a dead network or a stuck disk from holding the process. The bridge's own steps add up to 7 s.
+    private static readonly TimeSpan BridgeQuitLimit = TimeSpan.FromSeconds(7);
+    private static readonly TimeSpan PendingWorkLimit = TimeSpan.FromSeconds(3);
+
+    public Task ShutdownAsync()
+    {
+        lock (_shutdownLock)
+        {
+            return _shutdownTask ??= Task.Run(ShutdownCoreAsync);
+        }
+    }
+
+    /// <summary>
+    /// Closes WhatsApp before the app exits (Ashish, 2026-12-18). The order matters: the bridge
+    /// stops receiving and hands over its last events, the pump applies them, and only then does
+    /// the save queue close. A message still being sent keeps its clock in the store and goes out
+    /// on the next start (ADR-P11).
+    /// </summary>
+    private async Task ShutdownCoreAsync()
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        _shuttingDown = true;
+        StopTimersAndNetworkEvents();
+
+        var bridge = BridgeStatus.NoClient;
+        await RunShutdownStepAsync("bridge", BridgeQuitLimit, async () =>
+        {
+            if (HasClient)
+            {
+                bridge = (await WhatsAppCommands.PrepareQuitAsync(_client).ConfigureAwait(false)).Status;
+            }
+        }).ConfigureAwait(false);
+        await RunShutdownStepAsync("client", PendingWorkLimit, DisconnectAsync).ConfigureAwait(false);
+        await RunShutdownStepAsync("events", PendingWorkLimit, () => _eventPump?.CompleteAsync() ?? Task.CompletedTask).ConfigureAwait(false);
+        _messageSaveChannel.Writer.TryComplete();
+        await RunShutdownStepAsync("saves", PendingWorkLimit, () => _messageSaveLoop).ConfigureAwait(false);
+
+        _logger?.LogInformation(
+            "WhatsApp closed in {Ms:F0} ms (bridge: {Status}).",
+            System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            bridge);
+    }
+
+    /// <summary>One step of closing: a failure or a timeout is logged, and the next step still runs.</summary>
+    private async Task RunShutdownStepAsync(string step, TimeSpan limit, Func<Task> run)
+    {
+        try
+        {
+            await run().WaitAsync(limit).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning("Closing WhatsApp: the {Step} step didn't finish ({ErrorKind}).", step, ex.GetType().Name);
+        }
+    }
+
+    private void StopTimersAndNetworkEvents()
+    {
+        try
+        {
+            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+            NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
+        }
+        catch { }
+        _outboxTimer?.Dispose();
+        _watchdogTimer?.Dispose();
     }
 
     public async Task<IReadOnlyList<Chat>> GetChatsAsync(int offset = 0, int limit = 50, CancellationToken ct = default)
@@ -2599,7 +2686,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     /// </summary>
     private void RequestReconnect(ReconnectReason reason)
     {
-        if (IsTestingMode || !HasClient || IsClientReady)
+        if (_shuttingDown || IsTestingMode || !HasClient || IsClientReady)
             return;
         try
         {
@@ -2647,6 +2734,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     private async void OnWatchdogTimerTick(object? state)
     {
+        if (_shuttingDown) return;
         if (IsTestingMode) return;
         if (!IsAuthenticated) return;
         if (!HasClient) return;
@@ -2684,6 +2772,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             {
                 try
                 {
+                    if (_shuttingDown) return;
                     _lastReconnectAttempt = DateTimeOffset.UtcNow;
                     _logger?.LogInformation("Watchdog auto-reconnecting to WhatsApp backend socket...");
                     var dbPath = GetSessionDbPath();
@@ -3001,7 +3090,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     /// </summary>
     private async Task ProcessMediaOutboxAsync()
     {
-        if (_mediaOutbox.IsEmpty) return;
+        if (_shuttingDown || _mediaOutbox.IsEmpty) return;
         if (!HasInternetAccess() || !HasClient || !IsClientReady || ConnectionState != ConnectionState.Connected)
         {
             return;
@@ -3140,7 +3229,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     public async Task ProcessOutboxQueueAsync()
     {
         await ProcessMediaOutboxAsync();
-        if (_outboxQueue.IsEmpty) return;
+        if (_shuttingDown || _outboxQueue.IsEmpty) return;
         if (!HasInternetAccess() || !HasClient || !IsClientReady || ConnectionState != ConnectionState.Connected)
         {
             return;
@@ -3153,7 +3242,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         try
         {
-            while (_outboxQueue.TryPeek(out var msg))
+            while (!_shuttingDown && _outboxQueue.TryPeek(out var msg))
             {
                 if (!HasInternetAccess() || !HasClient || !IsClientReady || ConnectionState != ConnectionState.Connected)
                 {
@@ -4723,6 +4812,9 @@ public class WhatsAppProvider : IWhatsAppProvider
         };
     }
 
+    /// <summary>For tests: queues a message for the save loop, as a message event does.</summary>
+    internal bool QueueForSave(Message message) => _messageSaveChannel.Writer.TryWrite(message);
+
     private async Task RunMessagePersistenceLoopAsync(CancellationToken ct)
     {
         var reader = _messageSaveChannel.Reader;
@@ -5143,16 +5235,9 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     public void Dispose()
     {
-        try
-        {
-            NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
-            NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
-        }
-        catch { }
+        StopTimersAndNetworkEvents();
         try { _providerLifetimeCts.Cancel(); } catch { }
         _messageSaveChannel.Writer.TryComplete();
-        _outboxTimer?.Dispose();
-        _watchdogTimer?.Dispose();
         _avatarBatchGate.Dispose();
         _providerLifetimeCts.Dispose();
         _ = DisconnectAsync();
