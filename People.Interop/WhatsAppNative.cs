@@ -17,7 +17,7 @@ public static unsafe partial class WhatsAppNative
     /// The bridge ABI this build was written against. Must equal <c>WA_ABI_VERSION</c> in
     /// <c>lib.rs</c> (ARCH-FFI-13).
     /// </summary>
-    public const uint ExpectedAbiVersion = 9;
+    public const uint ExpectedAbiVersion = 10;
 
     static WhatsAppNative()
     {

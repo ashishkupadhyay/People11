@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using People.Core.Helpers;
 using People.Core.Interfaces.Repositories;
 using People.Core.Models;
 
@@ -7,11 +8,15 @@ namespace People.Data.Repositories;
 public class ChatRepository : IChatRepository
 {
     private readonly IDbContextFactory<PeopleDbContext> _contextFactory;
+    private readonly DeletedMessages? _deletedMessages;
 
-    public ChatRepository(IDbContextFactory<PeopleDbContext> contextFactory)
+    public ChatRepository(IDbContextFactory<PeopleDbContext> contextFactory, DeletedMessages? deletedMessages = null)
     {
         _contextFactory = contextFactory;
+        _deletedMessages = deletedMessages;
     }
+
+    private bool WasDeleted(string id) => _deletedMessages?.Contains(id) == true;
 
     public async Task<Chat?> GetByIdAsync(string id)
     {
@@ -79,12 +84,13 @@ public class ChatRepository : IChatRepository
         {
             await SaveManyOnceAsync(chatList);
         }
-        catch (DbUpdateException ex) when (IsDuplicateKey(ex))
+        catch (DbUpdateException ex) when (
+            ex is DbUpdateConcurrencyException || IsDuplicateKey(ex) || MessageRepository.IsForeignKeyFailure(ex))
         {
             // Another writer stored one of these chats, or a last message stored below, after this
             // save looked them up: go round once more, now as updates. In the 2c retest of
             // 2026-12-11 the chat list's save of a chat raced the save of its new message, and the
-            // chat's update was lost.
+            // chat's update was lost. Or a last message was deleted meanwhile (F-SYNC-07).
             await SaveManyOnceAsync(chatList);
         }
     }
@@ -105,7 +111,7 @@ public class ChatRepository : IChatRepository
             var clean = c.Id.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? c.Id[3..] : c.Id;
             allIds.Add(clean);
             allIds.Add("wa_" + clean);
-            if (c.LastMessage != null && !string.IsNullOrWhiteSpace(c.LastMessage.Id))
+            if (c.LastMessage != null && !string.IsNullOrWhiteSpace(c.LastMessage.Id) && !WasDeleted(c.LastMessage.Id))
             {
                 lmById.TryAdd(c.LastMessage.Id, c.LastMessage);
             }
@@ -151,7 +157,9 @@ public class ChatRepository : IChatRepository
 
         foreach (var chat in chatList)
         {
-            var incomingLm = chat.LastMessage;
+            // A preview the user deleted is neither stored nor linked again; the chat keeps the one
+            // the delete moved it to.
+            var incomingLm = chat.LastMessage is { } lm && WasDeleted(lm.Id) ? null : chat.LastMessage;
 
             if (incomingLm != null && !string.IsNullOrWhiteSpace(incomingLm.Id) &&
                 existingMsgsById.TryGetValue(incomingLm.Id, out var existingDbMsg))
@@ -253,6 +261,11 @@ public class ChatRepository : IChatRepository
                 context.Entry(targetChat).Property<string?>("LastMessageId").CurrentValue = msgId;
             }
             await context.SaveChangesAsync();
+            // Deleted while this save ran: the delete may have looked before the row was there.
+            foreach (var (_, msgId, newMsg) in pendingLastMsgLinks)
+            {
+                if (newMsg != null && WasDeleted(msgId)) await MessageRepository.DeleteAsync(_contextFactory, msgId);
+            }
         }
     }
 

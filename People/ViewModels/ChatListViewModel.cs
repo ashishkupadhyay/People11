@@ -166,6 +166,7 @@ public partial class ChatListViewModel : ViewModelBase
     private readonly IChatRepository? _chatRepository;
     // Sync screen and chat list timings only, never chat names or content (SEC-LOG-01).
     private readonly ILogger<ChatListViewModel>? _logger;
+    private readonly People.Core.Helpers.DeletedMessages? _deletedMessages;
     private readonly System.Diagnostics.Stopwatch _syncBarTimer = new();
     private readonly Dictionary<string, string> _contactNamesByPhoneDigits = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _contactNamesById = new(StringComparer.OrdinalIgnoreCase);
@@ -186,8 +187,10 @@ public partial class ChatListViewModel : ViewModelBase
         IDispatcherService dispatcherService,
         ISettingsService settingsService,
         IChatRepository? chatRepository = null,
-        ILogger<ChatListViewModel>? logger = null)
+        ILogger<ChatListViewModel>? logger = null,
+        People.Core.Helpers.DeletedMessages? deletedMessages = null)
     {
+        _deletedMessages = deletedMessages;
         _provider = provider;
         _dispatcherService = dispatcherService;
         _settingsService = settingsService;
@@ -1368,6 +1371,10 @@ public partial class ChatListViewModel : ViewModelBase
                             bool sameLastMsgId = existing.LastMessage != null &&
                                                  incoming.LastMessage != null &&
                                                  existing.LastMessage.Id == incoming.LastMessage.Id;
+                            // Deleted for the user, here or on the phone: the chat moves back to the
+                            // message before it, or to none (F-SYNC-07).
+                            bool previewDeleted = !sameLastMsgId && existing.LastMessage != null &&
+                                                  _deletedMessages?.Contains(existing.LastMessage.Id) == true;
 
                             if (sameLastMsgId && existing.LastMessage != null && incoming.LastMessage != null)
                             {
@@ -1412,7 +1419,7 @@ public partial class ChatListViewModel : ViewModelBase
                                     existing.RefreshLastMessagePreview();
                                 }
                             }
-                            else if (existing.LastMessage == null ||
+                            else if (existing.LastMessage == null || previewDeleted ||
                                 (incomingSec >= existingSec &&
                                  !(existing.LastMessage.Id.StartsWith("pending_", StringComparison.Ordinal) &&
                                    incoming.LastMessage?.IsOutgoing != true &&
@@ -1429,6 +1436,11 @@ public partial class ChatListViewModel : ViewModelBase
                                     existing.LastMessage = incoming.LastMessage;
                                     existing.RefreshLastMessagePreview();
                                 }
+                                else if (previewDeleted)
+                                {
+                                    existing.LastMessage = null;
+                                    existing.RefreshLastMessagePreview();
+                                }
                             }
 
                             bool isCurrentChatActive = App.Current.Services.GetService<INotificationService>()?.IsChatActiveInForeground(existing.Id) == true;
@@ -1436,7 +1448,7 @@ public partial class ChatListViewModel : ViewModelBase
                             {
                                 existing.UnreadCount = 0;
                             }
-                            else if (existing.LastMessage == null || incomingSec >= existingSec)
+                            else if (existing.LastMessage == null || previewDeleted || incomingSec >= existingSec)
                             {
                                 existing.UnreadCount = incoming.UnreadCount;
                             }

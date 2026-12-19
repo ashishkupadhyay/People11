@@ -74,6 +74,7 @@ internal sealed class NativeMessageDto
 [JsonDerivedType(typeof(ChatsChangedBridgeEvent), "chatsChanged")]
 [JsonDerivedType(typeof(SyncProgressBridgeEvent), "syncProgress")]
 [JsonDerivedType(typeof(ChatReadBridgeEvent), "chatRead")]
+[JsonDerivedType(typeof(MessageDeletedBridgeEvent), "messageDeleted")]
 [JsonDerivedType(typeof(HistoryChunkBridgeEvent), "historyChunk")]
 [JsonDerivedType(typeof(ConnectionStateBridgeEvent), "connectionState")]
 [JsonDerivedType(typeof(PictureUpdatedBridgeEvent), "pictureUpdated")]
@@ -112,6 +113,16 @@ internal sealed class SyncProgressBridgeEvent : BridgeEvent
 internal sealed class ChatReadBridgeEvent : BridgeEvent
 {
     public string? ChatId { get; set; }
+}
+
+/// <summary>
+/// The user deleted a message for themselves, on another device or here (ABI 10). It comes
+/// whether or not the bridge still had the message.
+/// </summary>
+internal sealed class MessageDeletedBridgeEvent : BridgeEvent
+{
+    public string? ChatId { get; set; }
+    public string? MessageId { get; set; }
 }
 
 internal sealed class HistoryChunkBridgeEvent : BridgeEvent

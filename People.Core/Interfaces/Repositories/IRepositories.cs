@@ -41,6 +41,9 @@ public interface IMessageRepository
     Task<bool> MarkForRetryAsync(string id);
 
     Task DeleteAsync(string id);
+
+    /// <summary>Deletes those of <paramref name="ids"/> that are stored. Returns how many were.</summary>
+    Task<int> DeleteManyAsync(IReadOnlyCollection<string> ids);
 }
 
 public interface IContactRepository

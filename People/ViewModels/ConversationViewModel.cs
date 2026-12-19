@@ -134,9 +134,17 @@ public partial class ConversationViewModel : ViewModelBase
     public event EventHandler<FileActionFailedEventArgs>? FileActionFailed;
 
     private readonly ILogger<ConversationViewModel> _logger;
+    // Messages the user deleted for themselves, here or on another device. An event or a page
+    // already on its way for one of them must not put its bubble back.
+    private readonly People.Core.Helpers.DeletedMessages _deletedMessages;
 
-    public ConversationViewModel(IMessagingProvider provider, IDispatcherService dispatcherService, ILogger<ConversationViewModel> logger)
+    public ConversationViewModel(
+        IMessagingProvider provider,
+        IDispatcherService dispatcherService,
+        ILogger<ConversationViewModel> logger,
+        People.Core.Helpers.DeletedMessages deletedMessages)
     {
+        _deletedMessages = deletedMessages;
         _provider = provider;
         _dispatcherService = dispatcherService;
         _logger = logger;
@@ -159,6 +167,7 @@ public partial class ConversationViewModel : ViewModelBase
             waProvider.MediaUploadProgressChanged += OnMediaUploadProgressChanged;
             waProvider.HistoryMessagesUpdated += OnHistoryMessagesUpdated;
             waProvider.ChatPictureUpdated += OnChatPictureUpdated;
+            waProvider.MessageDeleted += OnMessageDeleted;
         }
         Messages.CollectionChanged += (_, args) =>
         {
@@ -533,6 +542,7 @@ public partial class ConversationViewModel : ViewModelBase
                                 Messages.Clear();
                                 foreach (var m in orderedDb)
                                 {
+                                    if (_deletedMessages.Contains(m.Id)) continue;
                                     Messages.Add(m);
                                 }
 
@@ -578,6 +588,7 @@ public partial class ConversationViewModel : ViewModelBase
                     {
                         foreach (var msg in msgs)
                         {
+                            if (_deletedMessages.Contains(msg.Id)) continue;
                             Messages.Add(msg);
                         }
                         if (unreadCount > 0 && Messages.Count > 0)
@@ -592,6 +603,7 @@ public partial class ConversationViewModel : ViewModelBase
                         // Merge incoming with existing without resetting whole collection
                         foreach (var msg in msgs)
                         {
+                            if (_deletedMessages.Contains(msg.Id)) continue;
                             // Content matching only for a bubble still under an older "pending_" ID.
                             var existing = Messages.FirstOrDefault(m => m.Id == msg.Id) ??
                                 Messages.FirstOrDefault(m => m.IsOutgoing && msg.IsOutgoing &&
@@ -706,6 +718,7 @@ public partial class ConversationViewModel : ViewModelBase
                 bool addedAny = false;
                 foreach (var msg in older)
                 {
+                    if (_deletedMessages.Contains(msg.Id)) continue;
                     var existing = Messages.FirstOrDefault(m => m.Id == msg.Id);
                     if (existing != null)
                     {
@@ -842,7 +855,7 @@ public partial class ConversationViewModel : ViewModelBase
             {
                 ApplySendResult(existing, sentMsg);
             }
-            else if (!Messages.Any(m => m.Id == sentMsg.Id) && !_deletedMessageIds.Contains(sentMsg.Id))
+            else if (!Messages.Any(m => m.Id == sentMsg.Id) && !_deletedMessages.Contains(sentMsg.Id))
             {
                 Messages.Add(sentMsg);
             }
@@ -850,10 +863,6 @@ public partial class ConversationViewModel : ViewModelBase
             UpdateChatDateString();
         });
     }
-
-    // Messages the user deleted for themselves in this session. An event already on its way for
-    // one of them (the ack of a message deleted while sending) must not put its bubble back.
-    private readonly HashSet<string> _deletedMessageIds = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Applies what the provider returned for a message the user just sent. The bubble keeps the
@@ -953,6 +962,7 @@ public partial class ConversationViewModel : ViewModelBase
 
             foreach (var msg in msgs)
             {
+                if (_deletedMessages.Contains(msg.Id)) continue;
                 msg.IsGroupChat = CurrentChat.IsGroup;
                 var existingById = Messages.FirstOrDefault(m => m.Id == msg.Id);
                 if (existingById != null)
@@ -1040,7 +1050,7 @@ public partial class ConversationViewModel : ViewModelBase
                             continue;
                         }
                     }
-                    if (_deletedMessageIds.Contains(msg.Id)) continue;
+                    if (_deletedMessages.Contains(msg.Id)) continue;
 
                     int index = 0;
                     while (index < Messages.Count && Messages[index].Timestamp < msg.Timestamp)
@@ -1149,7 +1159,7 @@ public partial class ConversationViewModel : ViewModelBase
                         m.Id.StartsWith("pending_", StringComparison.Ordinal) &&
                         Math.Abs((e.Message.Timestamp - m.Timestamp).TotalSeconds) <= 120 &&
                         (m.Content?.Text == e.Message.Content?.Text || (m.Content?.Type != MessageContentType.Text && m.Content?.Type == e.Message.Content?.Type)));
-                if (existing == null && _deletedMessageIds.Contains(e.Message.Id))
+                if (existing == null && _deletedMessages.Contains(e.Message.Id))
                 {
                     return;
                 }
@@ -2965,19 +2975,9 @@ public partial class ConversationViewModel : ViewModelBase
         else
         {
             // "Delete for me": remove from local view and local SQLite storage
-            Messages.Remove(msg);
-            if (!string.IsNullOrEmpty(msg.Id))
+            _deletedMessages.Add(msg.Id);
+            if (RemoveDeletedBubble(msg) && CurrentChat != null)
             {
-                if (_deletedMessageIds.Count >= 500) _deletedMessageIds.Clear();
-                _deletedMessageIds.Add(msg.Id);
-            }
-            RecalculateDateSeparators();
-            UpdateChatDateString();
-
-            if (CurrentChat != null && CurrentChat.LastMessage?.Id == msg.Id)
-            {
-                CurrentChat.LastMessage = Messages.LastOrDefault();
-                CurrentChat.LastMessageTime = CurrentChat.LastMessage?.Timestamp ?? DateTimeOffset.MinValue;
                 var chatRepo = App.Current.Services.GetService<IChatRepository>();
                 if (chatRepo != null)
                 {
@@ -3010,6 +3010,32 @@ public partial class ConversationViewModel : ViewModelBase
             }
         }
     }
+
+    /// <summary>
+    /// Takes a message deleted for the user out of the open chat, and moves the chat's preview to
+    /// the message before it. True when it was the preview.
+    /// </summary>
+    private bool RemoveDeletedBubble(Message msg)
+    {
+        Messages.Remove(msg);
+        RecalculateDateSeparators();
+        UpdateChatDateString();
+
+        if (CurrentChat == null || CurrentChat.LastMessage?.Id != msg.Id) return false;
+        CurrentChat.LastMessage = Messages.LastOrDefault();
+        CurrentChat.LastMessageTime = CurrentChat.LastMessage?.Timestamp ?? DateTimeOffset.MinValue;
+        return true;
+    }
+
+    /// <summary>
+    /// Deleted for the user on another device (F-SYNC-07), or the echo of a delete made here, whose
+    /// bubble is already gone. The provider takes it out of the stores.
+    /// </summary>
+    private void OnMessageDeleted(object? sender, (string ChatId, string MessageId) e) =>
+        _dispatcherService.Enqueue(() =>
+        {
+            if (Messages.FirstOrDefault(m => m.Id == e.MessageId) is { } bubble) RemoveDeletedBubble(bubble);
+        });
 
     /// <summary>
     /// Forwards <paramref name="sourceMsg"/> to <paramref name="targetChat"/> (UX-CHAT-42). It goes

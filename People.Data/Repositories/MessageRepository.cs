@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using People.Core.Helpers;
 using People.Core.Interfaces.Repositories;
 using People.Core.Models;
 
@@ -7,11 +8,15 @@ namespace People.Data.Repositories;
 public class MessageRepository : IMessageRepository
 {
     private readonly IDbContextFactory<PeopleDbContext> _contextFactory;
+    private readonly DeletedMessages? _deletedMessages;
 
-    public MessageRepository(IDbContextFactory<PeopleDbContext> contextFactory)
+    public MessageRepository(IDbContextFactory<PeopleDbContext> contextFactory, DeletedMessages? deletedMessages = null)
     {
         _contextFactory = contextFactory;
+        _deletedMessages = deletedMessages;
     }
+
+    private bool WasDeleted(string id) => _deletedMessages?.Contains(id) == true;
 
     public async Task<Message?> GetByIdAsync(string id)
     {
@@ -282,6 +287,9 @@ public class MessageRepository : IMessageRepository
 
     public async Task SaveAsync(Message message)
     {
+        // Deleted for the user: a copy that was already on its way is not stored again (F-SYNC-07).
+        if (WasDeleted(message.Id)) return;
+
         // Two passes at most: another writer can insert the same ID between the lookup and the
         // insert (a sent message is saved by the provider while the conversation saves its chat,
         // whose LastMessage is that message). The second pass finds that row and updates it.
@@ -303,6 +311,12 @@ public class MessageRepository : IMessageRepository
             try
             {
                 await context.SaveChangesAsync();
+                // Deleted while this save ran: the delete may have looked before the row was there.
+                if (WasDeleted(message.Id)) await DeleteAsync(message.Id);
+                return;
+            }
+            catch (DbUpdateConcurrencyException) when (WasDeleted(message.Id))
+            {
                 return;
             }
             catch (DbUpdateException ex) when (pass == 0 && existing == null && IsDuplicateKey(ex))
@@ -332,13 +346,19 @@ public class MessageRepository : IMessageRepository
         // 2026-12-18 a batch of 42 messages was dropped this way.
         for (var pass = 1; ; pass++)
         {
+            // Deleted for the user: copies already on their way are not stored again (F-SYNC-07).
+            msgList.RemoveAll(m => WasDeleted(m.Id));
+            if (msgList.Count == 0) return;
             try
             {
                 await SaveManyOnceAsync(msgList);
+                // Deleted while this save ran: the delete may have looked before the rows were there.
+                await DeleteManyAsync(msgList.Where(m => WasDeleted(m.Id)).Select(m => m.Id).ToList());
                 return;
             }
-            catch (DbUpdateException ex) when (pass < MaxSavePasses && IsDuplicateKey(ex))
+            catch (DbUpdateException ex) when (pass < MaxSavePasses && (ex is DbUpdateConcurrencyException || IsDuplicateKey(ex)))
             {
+                // Inserted, or deleted, by another writer meanwhile.
             }
         }
     }
@@ -548,13 +568,36 @@ public class MessageRepository : IMessageRepository
     /// "Not sent" videos of the 2b retest 3 (2026-12-12). Two messages of one chat deleted at the
     /// same moment can each pick the other as the new preview, so a refusal is tried again.
     /// </summary>
-    public async Task DeleteAsync(string id)
+    public Task DeleteAsync(string id) => DeleteAsync(_contextFactory, id);
+
+    public async Task<int> DeleteManyAsync(IReadOnlyCollection<string> ids)
+    {
+        if (ids.Count == 0) return 0;
+        // Most of a sync's deletes name messages this PC never had, so look first.
+        var stored = new List<string>();
+        using (var context = await _contextFactory.CreateDbContextAsync())
+        {
+            foreach (var batch in ids.Distinct(StringComparer.Ordinal).Chunk(400))
+            {
+                var wanted = batch.ToList();
+                stored.AddRange(await context.Messages
+                    .Where(m => wanted.Contains(m.Id))
+                    .Select(m => m.Id)
+                    .ToListAsync());
+            }
+        }
+        foreach (var id in stored) await DeleteAsync(id);
+        return stored.Count;
+    }
+
+    /// <summary>Also for ChatRepository, which stores a chat's last message.</summary>
+    internal static async Task DeleteAsync(IDbContextFactory<PeopleDbContext> contextFactory, string id)
     {
         for (var pass = 0; ; pass++)
         {
             try
             {
-                await DeleteOnceAsync(id);
+                await DeleteOnceAsync(contextFactory, id);
                 return;
             }
             catch (DbUpdateException ex) when (pass < 2 && (ex is DbUpdateConcurrencyException || IsForeignKeyFailure(ex)))
@@ -566,13 +609,13 @@ public class MessageRepository : IMessageRepository
     }
 
     /// <summary>SQLite's foreign key failure (SQLITE_CONSTRAINT_FOREIGNKEY).</summary>
-    private static bool IsForeignKeyFailure(DbUpdateException ex) =>
+    internal static bool IsForeignKeyFailure(DbUpdateException ex) =>
         ex.InnerException is Microsoft.Data.Sqlite.SqliteException { SqliteErrorCode: 19 } sqlite
         && sqlite.SqliteExtendedErrorCode == 787;
 
-    private async Task DeleteOnceAsync(string id)
+    private static async Task DeleteOnceAsync(IDbContextFactory<PeopleDbContext> contextFactory, string id)
     {
-        using var context = await _contextFactory.CreateDbContextAsync();
+        using var context = await contextFactory.CreateDbContextAsync();
         var message = await context.Messages.FindAsync(id);
         if (message == null) return;
 
