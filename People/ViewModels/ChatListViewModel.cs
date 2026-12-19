@@ -174,7 +174,6 @@ public partial class ChatListViewModel : ViewModelBase
     private volatile bool _needsReloadChats;
     private System.Threading.Timer? _syncWatchdogTimer;
     private DateTimeOffset _initialSyncStartTime = DateTimeOffset.MinValue;
-    private DateTimeOffset _chatUpdateFirstPending = DateTimeOffset.MinValue;
     private readonly DateTimeOffset _sessionStartUtc = DateTimeOffset.UtcNow;
     private readonly HashSet<string> _notifiedMessageIds = new(StringComparer.Ordinal);
     private readonly Queue<string> _notifiedMessageOrder = new();
@@ -191,6 +190,7 @@ public partial class ChatListViewModel : ViewModelBase
         People.Core.Helpers.DeletedMessages? deletedMessages = null)
     {
         _deletedMessages = deletedMessages;
+        _chatsRefresh = new(() => _ = LoadChatsAsync(), maxDelay: TimeSpan.FromMilliseconds(500));
         _provider = provider;
         _dispatcherService = dispatcherService;
         _settingsService = settingsService;
@@ -852,7 +852,7 @@ public partial class ChatListViewModel : ViewModelBase
             return;
         }
 
-        ScheduleDebouncedLoadChats(IsSyncing ? 1500 : 450);
+        _chatsRefresh.Request(TimeSpan.FromMilliseconds(450));
     }
 
     private void OnChatMarkedRead(object? sender, string chatId)
@@ -1040,7 +1040,7 @@ public partial class ChatListViewModel : ViewModelBase
                         msg.Id);
                 }
 
-                ScheduleDebouncedLoadChats(100);
+                _chatsRefresh.Request(TimeSpan.FromMilliseconds(100));
             }
         });
     }
@@ -1095,41 +1095,8 @@ public partial class ChatListViewModel : ViewModelBase
         return new string(userPart.Where(char.IsDigit).ToArray());
     }
 
-    private readonly object _chatUpdateDebounceLock = new();
-    private System.Threading.Timer? _chatUpdateDebounceTimer;
-
-    private void ScheduleDebouncedLoadChats(int delayMs = 250)
-    {
-        lock (_chatUpdateDebounceLock)
-        {
-            var now = DateTimeOffset.UtcNow;
-            if (_chatUpdateFirstPending == DateTimeOffset.MinValue)
-            {
-                _chatUpdateFirstPending = now;
-            }
-
-            // Cap starvation under continuous sync bursts at 500ms from first dirty signal
-            var elapsedMs = (int)(now - _chatUpdateFirstPending).TotalMilliseconds;
-            int remainingCapMs = Math.Max(0, 500 - elapsedMs);
-            int targetDelayMs = Math.Min(delayMs, remainingCapMs);
-
-            if (_chatUpdateDebounceTimer == null)
-            {
-                _chatUpdateDebounceTimer = new System.Threading.Timer(_ =>
-                {
-                    lock (_chatUpdateDebounceLock)
-                    {
-                        _chatUpdateFirstPending = DateTimeOffset.MinValue;
-                    }
-                    _ = LoadChatsAsync();
-                }, null, targetDelayMs, Timeout.Infinite);
-            }
-            else if (remainingCapMs == 0 || delayMs < 150)
-            {
-                _chatUpdateDebounceTimer.Change(targetDelayMs, Timeout.Infinite);
-            }
-        }
-    }
+    // Reads the chat list again soon after the provider says it changed, once per burst.
+    private readonly People.Core.Helpers.CoalescedRefresh _chatsRefresh;
 
     private void OnConnectionStateChanged(object? sender, ConnectionStateChangedEventArgs e)
     {
@@ -1419,11 +1386,7 @@ public partial class ChatListViewModel : ViewModelBase
                                     existing.RefreshLastMessagePreview();
                                 }
                             }
-                            else if (existing.LastMessage == null || previewDeleted ||
-                                (incomingSec >= existingSec &&
-                                 !(existing.LastMessage.Id.StartsWith("pending_", StringComparison.Ordinal) &&
-                                   incoming.LastMessage?.IsOutgoing != true &&
-                                   incomingSec == existingSec)))
+                            else if (People.Core.Helpers.ChatPreviewRules.ShouldReplace(existing, incoming, _deletedMessages))
                             {
                                 existing.LastMessageTime = incoming.LastMessageTime;
                                 if (incoming.LastMessage != null)
