@@ -44,6 +44,7 @@ public sealed class QuitTests
               {"type":"message","message":{"id":"M1"}},
               {"type":"chatsChanged","full":false,"more":false,"chats":[],"removed":[]},
               {"type":"chatRead","chatId":"1@s.whatsapp.net"},
+              {"type":"messageDeleted","chatId":"1@s.whatsapp.net","messageId":"M1"},
               {"type":"connectionState","state":-1},
               {"type":"syncProgress","percent":-1},
               {"type":"error","message":"x"},
@@ -52,7 +53,7 @@ public sealed class QuitTests
             """))!;
 
         CollectionAssert.AreEqual(
-            new[] { true, true, true, false, false, false, false },
+            new[] { true, true, true, true, false, false, false, false },
             events.Select(WhatsAppProvider.IsSavedWhileShuttingDown).ToArray());
     }
 

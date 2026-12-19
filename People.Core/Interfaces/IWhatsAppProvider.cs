@@ -12,6 +12,13 @@ public interface IWhatsAppProvider : IMessagingProvider
     event EventHandler<string>? QrCodeReceived;
     event EventHandler<int>? SyncProgressChanged;
     event EventHandler<string>? ChatMarkedRead;
+
+    /// <summary>
+    /// The user deleted a message for themselves, on another device or here (F-SYNC-07). Raised on
+    /// a background thread, also for messages this PC never had.
+    /// </summary>
+    event EventHandler<(string ChatId, string MessageId)>? MessageDeleted;
+
     event EventHandler<string>? HistoryMessagesUpdated;
     event EventHandler<(string ChatId, string? PictureUrl)>? ChatPictureUpdated;
     event EventHandler<(string MessageId, long BytesReceived, long TotalBytes)>? MediaDownloadProgress;

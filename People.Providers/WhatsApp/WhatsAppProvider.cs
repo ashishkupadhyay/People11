@@ -63,6 +63,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     public event EventHandler<string>? QrCodeReceived;
     public event EventHandler<int>? SyncProgressChanged;
     public event EventHandler<string>? ChatMarkedRead;
+    public event EventHandler<(string ChatId, string MessageId)>? MessageDeleted;
     public event EventHandler<(string MessageId, long BytesReceived, long TotalBytes)>? MediaDownloadProgress;
     public event EventHandler<MediaUploadProgress>? MediaUploadProgressChanged;
     public event EventHandler<string>? HistoryMessagesUpdated;
@@ -77,6 +78,8 @@ public class WhatsAppProvider : IWhatsAppProvider
     private readonly IChatRepository? _chatRepository;
     private readonly IMessageRepository? _messageRepository;
     private readonly IContactRepository? _contactRepository;
+    // Shared with the repositories and the view models (F-SYNC-07).
+    private readonly People.Core.Helpers.DeletedMessages _deletedMessages;
 
     // Static instance pointer for unmanaged C callbacks
     private static WhatsAppProvider? _activeInstance;
@@ -162,6 +165,12 @@ public class WhatsAppProvider : IWhatsAppProvider
     private System.Threading.Timer? _outboxTimer;
     private System.Threading.Timer? _watchdogTimer;
     private readonly Task _messageSaveLoop;
+    // Stored messages to remove because they were deleted on another device. Their own loop, so
+    // the thousands a first sync can bring go in a few batches.
+    private readonly System.Threading.Channels.Channel<string> _messageDeleteChannel =
+        System.Threading.Channels.Channel.CreateUnbounded<string>(
+            new System.Threading.Channels.UnboundedChannelOptions { SingleReader = true });
+    private readonly Task _messageDeleteLoop;
     // Set once when the app is quitting: from then on nothing connects or sends (ShutdownAsync).
     private volatile bool _shuttingDown;
     private readonly Lock _shutdownLock = new();
@@ -173,8 +182,10 @@ public class WhatsAppProvider : IWhatsAppProvider
         ISettingsService? settingsService = null,
         IChatRepository? chatRepository = null,
         IMessageRepository? messageRepository = null,
-        IContactRepository? contactRepository = null)
+        IContactRepository? contactRepository = null,
+        People.Core.Helpers.DeletedMessages? deletedMessages = null)
     {
+        _deletedMessages = deletedMessages ?? new();
         _logger = logger;
         _settingsService = settingsService;
         _chatRepository = chatRepository;
@@ -194,6 +205,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         _outboxTimer =new System.Threading.Timer(OnOutboxTimerTick, null, 1500, 1500);
         _watchdogTimer = new System.Threading.Timer(OnWatchdogTimerTick, null, 15000, 15000);
         _messageSaveLoop = Task.Run(() => RunMessagePersistenceLoopAsync(_providerLifetimeCts.Token));
+        _messageDeleteLoop = Task.Run(() => RunMessageDeletionLoopAsync(_providerLifetimeCts.Token));
 
         InitializeClientAndCache();
     }
@@ -423,6 +435,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         _outboxQueue.Clear();
         _mediaOutbox.Clear();
         _knownDownloadFailures.Clear();
+        _deletedMessages.Clear();
 
         await DisconnectAsync();
 
@@ -481,7 +494,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
     /// <summary>The events that still matter once the app is quitting: the ones that store something.</summary>
     internal static bool IsSavedWhileShuttingDown(BridgeEvent ev) =>
-        ev is MessageBridgeEvent or ChatsChangedBridgeEvent or ChatReadBridgeEvent;
+        ev is MessageBridgeEvent or ChatsChangedBridgeEvent or ChatReadBridgeEvent or MessageDeletedBridgeEvent;
 
     /// <summary>Longest chat or message ID accepted from an event. Real ones are well under 100 characters.</summary>
     private const int MaxBridgeIdLength = 512;
@@ -489,7 +502,7 @@ public class WhatsAppProvider : IWhatsAppProvider
     private static bool IsPlausibleBridgeId(string? id) =>
         !string.IsNullOrWhiteSpace(id) && id.Length <= MaxBridgeIdLength && !id.AsSpan().ContainsAnyInRange('\0', '\u001f');
 
-    private void ApplyBridgeEvent(BridgeEvent ev)
+    internal void ApplyBridgeEvent(BridgeEvent ev)
     {
         // Quitting: the last messages and chat changes are still saved, but the disconnect the
         // app asked for isn't news (it would show as a lost connection or a sign-out).
@@ -508,6 +521,9 @@ public class WhatsAppProvider : IWhatsAppProvider
                 break;
             case ChatReadBridgeEvent r when IsPlausibleBridgeId(r.ChatId):
                 OnNativeChatReadCore(r.ChatId!);
+                break;
+            case MessageDeletedBridgeEvent del when IsPlausibleBridgeId(del.ChatId) && IsPlausibleBridgeId(del.MessageId):
+                ApplyMessageDeleted(del.ChatId!, del.MessageId!);
                 break;
             case HistoryChunkBridgeEvent h when IsPlausibleBridgeId(h.ChatId):
                 OnNativeHistoryChunkReceivedCore(h.ChatId!);
@@ -711,6 +727,60 @@ public class WhatsAppProvider : IWhatsAppProvider
         });
 
         _activeInstance.ChatMarkedRead?.Invoke(_activeInstance, cleanId);
+    }
+
+    /// <summary>
+    /// The user deleted a message for themselves on another device, or this is the echo of a delete
+    /// made here (F-SYNC-07). Idempotent: a message that isn't here any more changes nothing.
+    /// </summary>
+    private void ApplyMessageDeleted(string chatId, string messageId)
+    {
+        // First, so no copy on its way is stored or shown from here on.
+        _deletedMessages.Add(messageId);
+        // Sent here and deleted on the phone before its ack came back: it must not go out again.
+        DropFromOutbox(messageId);
+        if (_mediaUploads.ContainsKey(messageId)) EndMediaUpload(messageId, forget: true);
+        RemoveFromMemoryCache(chatId, messageId);
+        _messageDeleteChannel.Writer.TryWrite(messageId);
+        MessageDeleted?.Invoke(this, (chatId, messageId));
+    }
+
+    private void RemoveFromMemoryCache(string chatId, string messageId)
+    {
+        if (!_memoryMessageCache.TryGetValue(CanonicalizeCacheKey(chatId), out var cached)) return;
+        lock (cached)
+        {
+            cached.RemoveAll(m => string.Equals(m.Id, messageId, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>Removes messages deleted on another device from the database, in batches.</summary>
+    private async Task RunMessageDeletionLoopAsync(CancellationToken ct)
+    {
+        var reader = _messageDeleteChannel.Reader;
+        var batch = new List<string>();
+        try
+        {
+            while (await reader.WaitToReadAsync(ct).ConfigureAwait(false))
+            {
+                batch.Clear();
+                while (batch.Count < 400 && reader.TryRead(out var id)) batch.Add(id);
+                if (_messageRepository == null) continue;
+                try
+                {
+                    var removed = await _messageRepository.DeleteManyAsync(batch).ConfigureAwait(false);
+                    // Counts only (SEC-LOG-01).
+                    _logger?.LogInformation("Deleted for me: {Received} received, {Removed} were stored here.", batch.Count, removed);
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "Failed to remove {Count} deleted messages from SQLite", batch.Count);
+                }
+                // The chat list reads its previews again.
+                if (!_shuttingDown) ChatUpdated?.Invoke(this, new ChatUpdatedEventArgs());
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     private readonly SemaphoreSlim _chatsSyncSemaphore = new(1, 1);
@@ -1231,7 +1301,9 @@ public class WhatsAppProvider : IWhatsAppProvider
 
                 // A late ack for a message the user deleted while it was sending must not bring it
                 // back. A revoke still goes through, so "You deleted this message" is kept.
-                if (msg.IsOutgoing && !msg.IsRevoked && _activeInstance.WasDeletedWhileSending(msg.Id))
+                // One deleted for the user, here or on the phone, never comes back at all.
+                if (_activeInstance._deletedMessages.Contains(msg.Id) ||
+                    (msg.IsOutgoing && !msg.IsRevoked && _activeInstance.WasDeletedWhileSending(msg.Id)))
                 {
                     return;
                 }
@@ -1257,7 +1329,8 @@ public class WhatsAppProvider : IWhatsAppProvider
                         try
                         {
                             var downloadedPath = (await _activeInstance.DownloadMediaAsync(dlChatId, dlMsgId, dlFileName)).Path;
-                            if (!string.IsNullOrEmpty(downloadedPath) && File.Exists(downloadedPath))
+                            if (!string.IsNullOrEmpty(downloadedPath) && File.Exists(downloadedPath) &&
+                                !_activeInstance._deletedMessages.Contains(dlMsgId))
                             {
                                 dlSnapshot.Content.LocalFilePath = downloadedPath;
                                 _activeInstance._messageSaveChannel.Writer.TryWrite(CloneMessage(dlSnapshot));
@@ -1348,7 +1421,8 @@ public class WhatsAppProvider : IWhatsAppProvider
         await RunShutdownStepAsync("client", PendingWorkLimit, DisconnectAsync).ConfigureAwait(false);
         await RunShutdownStepAsync("events", PendingWorkLimit, () => _eventPump?.CompleteAsync() ?? Task.CompletedTask).ConfigureAwait(false);
         _messageSaveChannel.Writer.TryComplete();
-        await RunShutdownStepAsync("saves", PendingWorkLimit, () => _messageSaveLoop).ConfigureAwait(false);
+        _messageDeleteChannel.Writer.TryComplete();
+        await RunShutdownStepAsync("saves", PendingWorkLimit, () => Task.WhenAll(_messageSaveLoop, _messageDeleteLoop)).ConfigureAwait(false);
 
         _logger?.LogInformation(
             "WhatsApp closed in {Ms:F0} ms (bridge: {Status}).",
@@ -1870,7 +1944,7 @@ public class WhatsAppProvider : IWhatsAppProvider
             // A copy the bridge still had when the user deleted the message must not be shown or
             // stored again.
             var bridgeMsgs = (await FetchMessagesFromNativeAsync(chatId, 0, limit, ct))
-                .Where(m => !(m.IsOutgoing && !m.IsRevoked && WasDeletedWhileSending(m.Id)))
+                .Where(m => !_deletedMessages.Contains(m.Id) && !(m.IsOutgoing && !m.IsRevoked && WasDeletedWhileSending(m.Id)))
                 .ToList();
             if (bridgeMsgs.Count > 0)
             {
@@ -2037,7 +2111,8 @@ public class WhatsAppProvider : IWhatsAppProvider
     private IReadOnlyList<Message> UpsertMemoryCacheMessages(string chatId, IEnumerable<Message> incoming)
     {
         var clean = CanonicalizeCacheKey(chatId);
-        var incomingList = incoming as IReadOnlyList<Message> ?? incoming.ToList();
+        // Every page a chat shows comes through here, so one deleted for the user stops here.
+        var incomingList = incoming.Where(m => !_deletedMessages.Contains(m.Id)).ToList();
         if (string.IsNullOrEmpty(clean) || incomingList.Count == 0) return incomingList;
 
         var merged = new List<Message>(incomingList.Count);
@@ -2046,6 +2121,8 @@ public class WhatsAppProvider : IWhatsAppProvider
         {
             foreach (var m in incomingList)
             {
+                // Again under the lock RemoveFromMemoryCache takes: deleted since the check above.
+                if (_deletedMessages.Contains(m.Id)) continue;
                 var existing = list.FirstOrDefault(x => x.Id == m.Id);
                 if (existing != null)
                 {
@@ -2983,7 +3060,8 @@ public class WhatsAppProvider : IWhatsAppProvider
     /// was still sending (2c retest 2, 2026-12-11). The bridge sends the corrected preview right after.
     /// </summary>
     private bool PreviewWasDeletedHere(Chat chat) =>
-        chat.LastMessage is { IsOutgoing: true, IsRevoked: false } last && WasDeletedWhileSending(last.Id);
+        chat.LastMessage is { } last &&
+        (_deletedMessages.Contains(last.Id) || (last is { IsOutgoing: true, IsRevoked: false } && WasDeletedWhileSending(last.Id)));
 
     /// <summary>
     /// Marks the user's message Failed in the store, the chat's cache and the open chat, where it
@@ -4147,6 +4225,7 @@ public class WhatsAppProvider : IWhatsAppProvider
 
         var cleanId = chatId.StartsWith("wa_", StringComparison.OrdinalIgnoreCase) ? chatId[3..] : chatId;
 
+        if (!forEveryone) _deletedMessages.Add(messageId);
         // A message deleted before it was sent must never go out afterwards (plan-02 stage 2c).
         DropFromOutbox(messageId);
         if (_mediaUploads.ContainsKey(messageId))
@@ -5238,6 +5317,7 @@ public class WhatsAppProvider : IWhatsAppProvider
         StopTimersAndNetworkEvents();
         try { _providerLifetimeCts.Cancel(); } catch { }
         _messageSaveChannel.Writer.TryComplete();
+        _messageDeleteChannel.Writer.TryComplete();
         _avatarBatchGate.Dispose();
         _providerLifetimeCts.Dispose();
         _ = DisconnectAsync();

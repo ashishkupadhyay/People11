@@ -107,6 +107,7 @@ public partial class App : Application
                 $"Data Source={dbPath};Mode=ReadWriteCreate;Pooling=True;Default Timeout=5;")
                 .AddInterceptors(SqlitePragmaInterceptor.Instance));
             
+        services.AddSingleton<People.Core.Helpers.DeletedMessages>();
         services.AddSingleton<IChatRepository, ChatRepository>();
         services.AddSingleton<IMessageRepository, MessageRepository>();
         services.AddSingleton<IContactRepository, ContactRepository>();
