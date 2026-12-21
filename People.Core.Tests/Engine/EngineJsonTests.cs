@@ -53,6 +53,63 @@ public sealed class EngineJsonTests
         Assert.AreEqual(new UnreadCounts(2, 5, 382, 122), EngineJson.ReadUnread("""{"chats":2,"messages":5,"archived":382,"archivedUnread":122}"""));
     }
 
+    private const string Opening = """
+        {"rev":12,"read":{"tsMs":1700000000000,"id":40},"unread":2,
+         "members":[{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"}],
+         "movedTo":null,"more":true,"messages":[
+          {"id":41,"waId":"W41","tsMs":1700000001000,"tsSource":0,"kind":7,"text":null,"caption":null,"details":null,"named":null,
+           "forwarded":0,"ack":2,"sendError":null,"editedTsMs":0,"expiresMs":0,"revoked":false,"starred":true,"hasThumbnail":false,
+           "sender":{"id":0,"jid":null,"name":null,"saved":false,"firstName":null},
+           "quote":{"waId":"W40","kind":1,"preview":"hi","sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"}},
+           "media":{"state":2,"hd":false,"mime":"audio/ogg","fileName":null,"size":5000,"width":null,"height":null,"durationMs":3000,"waveform":"AQID","localPath":null},
+           "reactions":[{"emoji":"👍","tsMs":1700000002000,"sender":{"id":3,"jid":null,"name":"Ana Silva","saved":true,"firstName":null}}]},
+          {"id":42,"waId":"W42","tsMs":1700000003000,"tsSource":3,"kind":16,"text":null,"caption":null,
+           "details":{"type":"add","values":["491111@s.whatsapp.net","x"]},
+           "named":[{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"},null],
+           "forwarded":0,"ack":0,"sendError":null,"editedTsMs":0,"expiresMs":0,"revoked":false,"starred":false,"hasThumbnail":false,
+           "sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"},"quote":null,"media":null,"reactions":[]}]}
+        """;
+
+    [TestMethod]
+    public void ReadOpening_ReadsEveryField()
+    {
+        var opening = EngineJson.ReadOpening(Opening)!;
+
+        Assert.AreEqual(new MessagePlace(1700000000000, 40), opening.Read);
+        Assert.AreEqual(2, opening.Unread);
+        Assert.AreEqual("Ana", opening.Members.Single().FirstName);
+        Assert.IsTrue(opening.More);
+        var voice = opening.Messages[0];
+        Assert.AreEqual(MessageKind.Voice, voice.Kind);
+        Assert.IsTrue(voice.IsMine);
+        Assert.IsTrue(voice.Starred);
+        Assert.AreEqual(MessageAck.Delivered, voice.Ack);
+        Assert.AreEqual("hi", voice.Quote!.Preview);
+        Assert.AreEqual(MediaState.Here, voice.Media!.State);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, voice.Media.Waveform);
+        Assert.AreEqual("👍", voice.Reactions.Single().Emoji);
+        var notice = opening.Messages[1];
+        Assert.AreEqual(MessageKind.System, notice.Kind);
+        Assert.AreEqual(TimeSource.LaterChange, notice.TsSource);
+        Assert.AreEqual("add", notice.Details!.Value.GetProperty("type").GetString());
+        Assert.AreEqual(3, notice.Named![0]!.Id);
+        Assert.IsNull(notice.Named[1]);
+        Assert.IsTrue(EngineJson.ReadOpening(Opening)!.Messages[0].SameAs(voice), "two reads of one row are the same");
+    }
+
+    [TestMethod]
+    public void ReadMessageAnswers_ReadEveryField()
+    {
+        Assert.IsNull(EngineJson.ReadOpening(string.Empty), "no such chat");
+        Assert.AreEqual(9, EngineJson.ReadOpening("""{"rev":1,"read":{"tsMs":0,"id":0},"unread":0,"members":[],"movedTo":9,"messages":[],"more":false}""")!.MovedTo);
+        var changes = EngineJson.ReadMessageChanges("""{"rev":7,"messages":[],"gone":[4,5],"count":30,"people":[3],"movedTo":null}""");
+        Assert.AreEqual(new MessageChanges(7, changes.Messages, changes.Gone, 30, changes.People, null), changes);
+        CollectionAssert.AreEqual(new long[] { 4, 5 }, changes.Gone.ToArray());
+        Assert.IsFalse(EngineJson.ReadMessagePage("""{"rev":2,"messages":[],"more":false}""").More);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, EngineJson.ReadThumbnail("""{"data":"AQID"}"""));
+        Assert.IsNull(EngineJson.ReadThumbnail("""{"data":null}"""));
+        Assert.IsTrue(EngineJson.ReadMarked("""{"marked":true}"""));
+    }
     [TestMethod]
     [DataRow("not json")]
     [DataRow("""{"rev":1}""")]

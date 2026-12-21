@@ -7,8 +7,9 @@ using People.ViewModels.Engine;
 namespace People.Views;
 
 /// <summary>
-/// The new core's chat list (plan-09 C1). View-only code: it activates the view model, reads on
-/// when a list nears its end, and handles Back inside the archive.
+/// The new core's chat list (plan-09 C1) and its open chat (C2). View-only code: it activates the
+/// view model, reads on when a list nears its end, opens the chat picked, and handles Back inside
+/// the archive and from a chat shown alone in a narrow window (UX-SHELL-10).
 /// </summary>
 public sealed partial class EngineChatListPage : Page
 {
@@ -24,6 +25,11 @@ public sealed partial class EngineChatListPage : Page
         Helpers.CachedPageTheme.Follow(this);
         ViewModel = App.Current.Services.GetRequiredService<EngineChatListViewModel>();
         InitializeComponent();
+        ConversationView.ViewModel = ViewModel.Conversation;
+        ConversationView.BackRequested += (_, _) => CloseChat();
+        ViewModel.Conversation.Moved += OnChatMoved;
+        LayoutStates.CurrentStateChanged += (_, args) => ViewModel.Conversation.ShowBack = args.NewState == NarrowState;
+        Loaded += (_, _) => ViewModel.Conversation.ShowBack = LayoutStates.CurrentState == NarrowState;
 
         // A list gets its template when it is first shown, so look again when its size changes.
         ChatsList.SizeChanged += (_, _) => WatchScrolling(ChatsList);
@@ -39,9 +45,38 @@ public sealed partial class EngineChatListPage : Page
     /// <summary>Back inside the archive goes to the chats. False when there is nothing to go back to here.</summary>
     public bool TryGoBack()
     {
+        if (ViewModel.Conversation.HasChat && ViewModel.Conversation.ShowBack)
+        {
+            CloseChat();
+            return true;
+        }
         if (!ViewModel.IsShowingArchived) return false;
         ViewModel.CloseArchivedCommand.Execute(null);
         return true;
+    }
+
+    private void Chats_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListView { SelectedItem: ChatItemViewModel chat }) _ = ViewModel.OpenChatAsync(chat);
+    }
+
+    private void CloseChat()
+    {
+        ViewModel.Conversation.Close();
+        ChatsList.SelectedItem = null;
+        ArchivedList.SelectedItem = null;
+    }
+
+    /// <summary>The open chat became part of another: that one opens in its place.</summary>
+    private void OnChatMoved(object? sender, long into)
+    {
+        if (ViewModel.FindChat(into) is not { } chat)
+        {
+            CloseChat();
+            return;
+        }
+        var list = ViewModel.Archived.Contains(chat) ? ArchivedList : ChatsList;
+        list.SelectedItem = chat; // opens it, through SelectionChanged
     }
 
     private void WatchScrolling(ListView list)

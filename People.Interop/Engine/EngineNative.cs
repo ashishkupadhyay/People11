@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 namespace People.Interop.Engine;
 
 /// <summary>
-/// The new core's exports in <c>whatsapp_bridge.dll</c> (<c>engine/ffi/mod.rs</c>, plan-09 stage C1).
+/// The new core's exports in <c>whatsapp_bridge.dll</c> (<c>engine/ffi/mod.rs</c> and <c>messages.rs</c>,
+/// plan-09 stages C1 and C2).
 /// They follow the bridge's conventions: a request export returns <see cref="BridgeStatus.Ok"/> and
 /// later completes through <see cref="BridgeRequests"/>, or returns the error and never completes.
 /// </summary>
@@ -12,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 2;
+    public const uint ExpectedAbiVersion = 3;
 
     static EngineNative()
     {
@@ -38,6 +39,22 @@ internal static unsafe partial class EngineNative
 
     [LibraryImport(DllName)]
     public static partial int pe_unread(EngineHandle engine, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_open_chat(EngineHandle engine, long chat, int count, ulong requestId);
+
+    /// <summary><paramref name="part"/>: 1 before the place, 2 from it on.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_message_page(EngineHandle engine, long chat, int part, long tsMs, long id, int count, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_message_changes(EngineHandle engine, long chat, long tsMs, long id, long rev, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_thumbnail(EngineHandle engine, long message, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_mark_read(EngineHandle engine, long chat, long tsMs, long id, ulong requestId);
 
     [LibraryImport(DllName)]
     public static partial int pe_reconnect_now(EngineHandle engine);

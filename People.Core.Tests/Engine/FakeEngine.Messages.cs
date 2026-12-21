@@ -1,0 +1,139 @@
+using People.Core.Engine;
+
+namespace People.Core.Tests.Engine;
+
+/// <summary>The fake core's messages, read the way <c>query/messages.rs</c> reads them. Made-up data.</summary>
+internal sealed partial class FakeEngine
+{
+    private readonly Dictionary<long, Stored> _messages = [];
+    private readonly List<(long Person, long Rev)> _renamed = [];
+    private readonly Dictionary<long, long> _movedTo = [];
+    private readonly Dictionary<long, (MessagePlace Read, long Unread)> _read = [];
+
+    private sealed record Stored(long Chat, MessageRow Row, long Rev, bool Deleted);
+
+    /// <summary>The chats marked read, in order.</summary>
+    public List<(long Chat, MessagePlace UpTo)> MarkedRead { get; } = [];
+
+    public int MessageChangeReads { get; private set; }
+
+    /// <summary>Stores or replaces messages of <paramref name="chat"/> in one commit.</summary>
+    public long PutMessages(long chat, bool tell, params MessageRow[] rows)
+    {
+        long rev;
+        lock (_chats)
+        {
+            rev = ++_rev;
+            foreach (var row in rows) _messages[row.Id] = new Stored(chat, row, rev, false);
+        }
+        if (tell) RevisionChanged?.Invoke(this, rev);
+        return rev;
+    }
+
+    public void DeleteForMe(long id, bool tell = false) => Commit(tell, rev => _messages[id] = _messages[id] with { Rev = rev, Deleted = true });
+
+    /// <summary>Rows that go without a trace, as when a chat is cleared.</summary>
+    public void Clear(long chat, long upToTsMs, bool tell = false) =>
+        Commit(tell, _ => { foreach (var id in _messages.Where(m => m.Value.Chat == chat && m.Value.Row.TsMs <= upToTsMs).Select(m => m.Key).ToArray()) _messages.Remove(id); });
+
+    /// <summary>A person got another name: the rows that show them say so.</summary>
+    public void Rename(long person, string name, bool tell = false) => Commit(tell, rev =>
+    {
+        _renamed.Add((person, rev));
+        foreach (var (id, stored) in _messages.Where(m => m.Value.Row.Sender.Id == person).ToArray())
+        {
+            _messages[id] = stored with { Row = stored.Row with { Sender = stored.Row.Sender with { Name = name } } };
+        }
+    });
+
+    public void MoveChat(long gone, long into, bool tell = false) => Commit(tell, _ => _movedTo[gone] = into);
+
+    public void SetRead(long chat, MessagePlace read, long unread)
+    {
+        lock (_chats) _read[chat] = (read, unread);
+    }
+
+    /// <summary>What the chat shows, read from scratch: its message IDs, oldest first.</summary>
+    public long[] MessageTruth(long chat)
+    {
+        lock (_chats) return Visible(chat).Select(m => m.Id).ToArray();
+    }
+
+    public Task<ChatOpening?> OpenChatAsync(long chat, int count, CancellationToken ct = default)
+    {
+        lock (_chats)
+        {
+            if (_movedTo.TryGetValue(chat, out var into)) return Task.FromResult<ChatOpening?>(new ChatOpening(_rev, MessagePlace.Start, 0, [], into, [], false));
+            var rows = Visible(chat);
+            if (rows.Count == 0 && !_read.ContainsKey(chat) && !_messages.Values.Any(m => m.Chat == chat)) return Task.FromResult<ChatOpening?>(null);
+            var (read, unread) = _read.GetValueOrDefault(chat);
+            var newest = rows.TakeLast(count).ToArray();
+            return Task.FromResult<ChatOpening?>(new ChatOpening(_rev, read, unread, [], null, newest, rows.Count > count));
+        }
+    }
+
+    public Task<MessagePage> ReadMessagesAsync(long chat, MessagePart part, MessagePlace place, int count, CancellationToken ct = default)
+    {
+        MessagePage page;
+        lock (_chats)
+        {
+            var rows = Visible(chat);
+            var picked = part == MessagePart.Before
+                ? rows.Where(r => r.Place < place).TakeLast(count + 1).ToArray()
+                : rows.Where(r => r.Place >= place).Take(count + 1).ToArray();
+            var more = picked.Length > count;
+            var messages = part == MessagePart.Before ? picked.TakeLast(count).ToArray() : picked.Take(count).ToArray();
+            page = new MessagePage(_rev, messages, more);
+        }
+        AfterPageRead?.Invoke();
+        return Task.FromResult(page);
+    }
+
+    public Task<MessageChanges> ReadMessageChangesAsync(long chat, MessagePlace from, long rev, CancellationToken ct = default)
+    {
+        lock (_chats)
+        {
+            MessageChangeReads++;
+            var inWindow = _messages.Values.Where(m => m.Chat == chat && m.Row.Place >= from && m.Rev > rev).ToArray();
+            var changed = inWindow.Where(m => !m.Deleted).Select(m => m.Row).OrderBy(r => r.Place).ToArray();
+            var gone = inWindow.Where(m => m.Deleted).Select(m => m.Row.Id).ToArray();
+            var count = Visible(chat).Count(r => r.Place >= from);
+            var people = _renamed.Where(r => r.Rev > rev).Select(r => r.Person).ToArray();
+            return Task.FromResult(new MessageChanges(_rev, changed, gone, count, people, _movedTo.TryGetValue(chat, out var into) ? into : null));
+        }
+    }
+
+    public Task<byte[]?> ReadThumbnailAsync(long message, CancellationToken ct = default) =>
+        Task.FromResult<byte[]?>(message % 2 == 0 ? [1, 2, 3] : null);
+
+    public Task<bool> MarkReadAsync(long chat, MessagePlace upTo, CancellationToken ct = default)
+    {
+        lock (_chats)
+        {
+            MarkedRead.Add((chat, upTo));
+            var (read, _) = _read.GetValueOrDefault(chat);
+            if (upTo <= read) return Task.FromResult(false);
+            _read[chat] = (upTo, 0);
+            return Task.FromResult(true);
+        }
+    }
+
+    /// <summary>A made-up text message. Sender 0 is the user.</summary>
+    public static MessageRow Msg(long id, long tsMs, long sender = 7, string? text = null, MessageKind kind = MessageKind.Text) =>
+        new(id, $"W{id}", tsMs, TimeSource.WhatsApp, kind, text ?? $"text {id}", null, null, null, 0, MessageAck.Server, null, 0, 0,
+            false, false, false, new PersonRow(sender, sender == 0 ? null : $"49{sender:D6}@s.whatsapp.net", $"Person {sender}", true), null, null, []);
+
+    private List<MessageRow> Visible(long chat) =>
+        _messages.Values.Where(m => m.Chat == chat && !m.Deleted).Select(m => m.Row).OrderBy(r => r.Place).ToList();
+
+    private void Commit(bool tell, Action<long> change)
+    {
+        long rev;
+        lock (_chats)
+        {
+            rev = ++_rev;
+            change(rev);
+        }
+        if (tell) RevisionChanged?.Invoke(this, rev);
+    }
+}

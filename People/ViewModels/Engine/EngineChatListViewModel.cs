@@ -1,6 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -55,6 +56,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         IEngineClient engine,
         ChatListStore store,
         EngineLifetime lifetime,
+        EngineConversationViewModel conversation,
         IDispatcherService dispatcher,
         ISettingsService settings,
         ITrayIconService? tray = null,
@@ -63,11 +65,15 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         _engine = engine;
         _store = store;
         _lifetime = lifetime;
+        Conversation = conversation;
         _dispatcher = dispatcher;
         _settings = settings;
         _tray = tray;
         _logger = logger;
     }
+
+    /// <summary>The open chat (plan-09 C2).</summary>
+    public EngineConversationViewModel Conversation { get; }
 
     public ObservableCollection<ChatItemViewModel> Chats { get; } = [];
 
@@ -170,6 +176,17 @@ public sealed partial class EngineChatListViewModel : ObservableObject
             _loadingMore = false;
         }
     }
+
+    /// <summary>Shows a chat the user picked in either list.</summary>
+    public Task OpenChatAsync(ChatItemViewModel chat)
+    {
+        PerfLog.NoteChatClick();
+        return Conversation.ShowAsync(chat);
+    }
+
+    /// <summary>Finds a chat on screen by its ID, as after two chats became one.</summary>
+    public ChatItemViewModel? FindChat(long id) =>
+        Chats.FirstOrDefault(chat => chat.Id == id) ?? Archived.FirstOrDefault(chat => chat.Id == id);
 
     [RelayCommand]
     private async Task OpenArchivedAsync()

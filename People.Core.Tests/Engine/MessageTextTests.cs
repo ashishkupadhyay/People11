@@ -1,0 +1,175 @@
+using System.Globalization;
+using System.Text.Json;
+using People.Core.Engine;
+using static People.Core.Tests.Engine.FakeEngine;
+
+namespace People.Core.Tests.Engine;
+
+/// <summary>The words of an open chat's messages, with made-up people and messages (SEC-REL-03).</summary>
+[TestClass]
+public sealed class MessageTextTests
+{
+    private static readonly Dictionary<string, string> Strings = new()
+    {
+        [ChatRowText.UnknownPerson] = "Unknown",
+        [ChatRowText.You] = "You",
+        [ChatRowText.YouDeleted] = "You deleted this message",
+        [ChatRowText.Deleted] = "This message was deleted",
+        [ChatRowText.Yesterday] = "Yesterday",
+        [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
+        [ChatRowText.KindKey(MessageKind.Document)] = "Document",
+        [ChatRowText.KindKey(MessageKind.Voice)] = "Voice message",
+        [ChatRowText.KindKey(MessageKind.Poll)] = "Poll",
+        [ChatRowText.KindKey(MessageKind.Contacts)] = "Contact",
+        [ChatRowText.KindKey(MessageKind.ViewOnce)] = "View once message",
+        [ChatRowText.KindKey(MessageKind.Undecryptable)] = "Waiting for this message",
+        [MessageText.Today] = "Today",
+        [MessageText.UnreadOne] = "1 unread message",
+        [MessageText.UnreadMany] = "{0} unread messages",
+        [MessageText.Edited] = "edited",
+        [MessageText.Forwarded] = "Forwarded",
+        [MessageText.ForwardedMany] = "Forwarded many times",
+        [MessageText.Starred] = "starred",
+        [MessageText.ViewOnce] = "{0}, view once",
+        [MessageText.Pages] = "{0} pages",
+        [MessageText.Options] = "{0} options",
+        [MessageText.Reactions] = "reactions {0}",
+        [MessageText.YouObject] = "you",
+        [MessageText.NoticeOther] = "{0} changed the group",
+        [MessageText.TimerOff] = "{0} turned off disappearing messages",
+        [MessageText.Days] = "{0} days",
+        [MessageText.Hours] = "{0} hours",
+        ["EngineNotice_add"] = "{0} added {1}",
+        ["EngineNotice_joined"] = "{0} joined",
+        ["EngineNotice_left"] = "{0} left",
+        ["EngineNotice_remove"] = "{0} removed {1}",
+        ["EngineNotice_subject"] = "{0} changed the group name to \u201C{1}\u201D",
+        ["EngineNotice_ephemeral"] = "{0} turned on disappearing messages: {1}",
+        ["MessageRowStatusSending"] = "sending",
+        ["MessageRowStatusSent"] = "sent",
+        ["MessageRowStatusDelivered"] = "delivered",
+        ["MessageRowStatusRead"] = "read",
+        ["MessageRowStatusNotSent"] = "not sent",
+    };
+
+    private static string Text(string key) => Strings[key];
+
+    private static readonly PersonRow Ana = new(3, "491111@s.whatsapp.net", "Ana Silva", true, "Ana");
+    private static readonly PersonRow Ben = new(6, "4922222@s.whatsapp.net", "Ben", false);
+    private static readonly PersonRow Me = new(0, null, null, false);
+
+    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
+
+    private static MessageRow Notice(PersonRow actor, string details, params PersonRow?[] named) =>
+        Msg(1, 1000, kind: MessageKind.System) with { Text = null, Sender = actor, Details = Json(details), Named = named.Length == 0 ? null : named };
+
+    [TestMethod]
+    public void Notice_SaysWhoDidWhatToWhom()
+    {
+        Assert.AreEqual("Ana Silva added ~Ben", MessageText.Notice(Notice(Ana, """{"type":"add","values":["b@s.whatsapp.net"]}""", Ben), Text));
+        Assert.AreEqual("You added Ana Silva, ~Ben", MessageText.Notice(Notice(Me, """{"type":"add","values":["a","b"]}""", Ana, Ben), Text));
+        Assert.AreEqual("Ana Silva removed you", MessageText.Notice(Notice(Ana, """{"type":"remove","values":["me"]}""", Me), Text));
+        Assert.AreEqual("~Ben joined", MessageText.Notice(Notice(Ben, """{"type":"add","values":["b"]}""", Ben), Text));
+        Assert.AreEqual("~Ben left", MessageText.Notice(Notice(Ben, """{"type":"remove","values":["b"]}""", Ben), Text));
+        Assert.AreEqual("Ana Silva changed the group name to \u201CTrip\u201D", MessageText.Notice(Notice(Ana, """{"type":"subject","values":["Trip"]}""", [null]), Text));
+        Assert.AreEqual("Ana Silva turned on disappearing messages: 7 days", MessageText.Notice(Notice(Ana, """{"type":"ephemeral","values":["604800"]}"""), Text));
+        Assert.AreEqual("You turned off disappearing messages", MessageText.Notice(Notice(Me, """{"type":"ephemeral","values":["0"]}"""), Text));
+        Assert.AreEqual("Ana Silva changed the group", MessageText.Notice(Notice(Ana, """{"type":"something_new","values":[]}"""), Text));
+        Assert.AreEqual("Ana Silva changed the group", MessageText.Notice(Notice(Ana, "null"), Text), "no details at all");
+    }
+
+    [TestMethod]
+    public void Body_TextCaptionDeleted()
+    {
+        Assert.AreEqual("hello", MessageText.Body(Msg(1, 1, text: "hello"), Text));
+        Assert.AreEqual("You deleted this message", MessageText.Body(Msg(1, 1, sender: 0) with { Revoked = true }, Text));
+        Assert.AreEqual("This message was deleted", MessageText.Body(Msg(1, 1) with { Revoked = true }, Text));
+        Assert.AreEqual("sunset", MessageText.Body(Msg(1, 1, kind: MessageKind.Image) with { Text = null, Caption = "sunset" }, Text));
+        Assert.AreEqual("Waiting for this message", MessageText.Body(Msg(1, 1, kind: MessageKind.Undecryptable), Text));
+    }
+
+    [TestMethod]
+    public void Card_DocumentPollContactsViewOnce()
+    {
+        var document = Msg(1, 1, kind: MessageKind.Document) with
+        {
+            Details = Json("""{"pages":3}"""),
+            Media = new MediaRow(MediaState.Remote, false, "application/pdf", "notes.pdf", 2048, null, null, null, null, null),
+        };
+        Assert.AreEqual(new MessageCard("\uE8A5", "notes.pdf", "3 pages · 2 KB · PDF"), MessageText.Card(document, Text));
+
+        var poll = Msg(1, 1, text: "Lunch?", kind: MessageKind.Poll) with { Details = Json("""{"options":["Pizza","Soup"],"choices":1}""") };
+        Assert.AreEqual(new MessageCard("\uE9D2", "Lunch?", "2 options\nPizza\nSoup"), MessageText.Card(poll, Text));
+
+        var contacts = Msg(1, 1, kind: MessageKind.Contacts) with { Details = Json("""[{"name":"Ana","vcard":"x"},{"name":"Ben","vcard":"y"}]""") };
+        Assert.AreEqual("Ana, Ben", MessageText.Card(contacts, Text).Title);
+
+        var viewOnce = Msg(1, 1, kind: MessageKind.ViewOnce) with { Details = Json("""{"kind":2}""") };
+        Assert.AreEqual("Photo, view once", MessageText.Card(viewOnce, Text).Title);
+
+        var voice = Msg(1, 1, kind: MessageKind.Voice) with { Media = new MediaRow(MediaState.Here, false, null, null, null, null, null, 75_000, null, null) };
+        Assert.AreEqual(new MessageCard("\uE720", "Voice message", "1:15"), MessageText.Card(voice, Text));
+    }
+
+    [TestMethod]
+    public void AccessibleName_ReadsItAllInOneGo()
+    {
+        var zone = TimeZoneInfo.Utc;
+        var time = MessageText.Time(1000, zone);
+        var mine = Msg(1, 1000, sender: 0, text: "hi") with { Ack = MessageAck.Read, EditedTsMs = 2000 };
+        Assert.AreEqual($"You, hi, {time}, read, edited", MessageText.AccessibleName(mine, zone, Text));
+
+        var theirs = Msg(2, 1000, text: "hello") with { Sender = Ana, Forwarded = 9, Reactions = [new ReactionRow("👍", 1, Ben), new ReactionRow("👍", 2, Me)] };
+        Assert.AreEqual($"Ana Silva, Forwarded many times, hello, {time}, reactions 👍 2", MessageText.AccessibleName(theirs, zone, Text));
+
+        var photo = Msg(3, 1000, kind: MessageKind.Image) with { Text = null, Caption = "sunset", Sender = Ben };
+        Assert.AreEqual($"~Ben, Photo, sunset, {time}", MessageText.AccessibleName(photo, zone, Text));
+    }
+
+    [TestMethod]
+    public void Status_InWords()
+    {
+        var mine = Msg(1, 1, sender: 0);
+        Assert.AreEqual("sending", MessageText.Status(mine with { Ack = MessageAck.Pending }, Text));
+        Assert.AreEqual("delivered", MessageText.Status(mine with { Ack = MessageAck.Delivered }, Text));
+        Assert.AreEqual("read", MessageText.Status(mine with { Ack = MessageAck.Played }, Text));
+        Assert.AreEqual("not sent", MessageText.Status(mine with { SendError = 1 }, Text));
+    }
+
+    [TestMethod]
+    public void Day_TodayYesterdayWeekdayDate()
+    {
+        var today = new DateOnly(2026, 12, 21);
+        Assert.AreEqual("Today", MessageText.Day(today, today, Text));
+        Assert.AreEqual("Yesterday", MessageText.Day(today.AddDays(-1), today, Text));
+        Assert.AreEqual(today.AddDays(-3).ToString("dddd", CultureInfo.CurrentCulture), MessageText.Day(today.AddDays(-3), today, Text));
+        Assert.AreEqual(new DateOnly(2025, 3, 1).ToString("D", CultureInfo.CurrentCulture), MessageText.Day(new DateOnly(2025, 3, 1), today, Text));
+        Assert.AreEqual("3 unread messages", MessageText.UnreadLine(3, Text));
+        Assert.AreEqual("1 unread message", MessageText.UnreadLine(1, Text));
+    }
+
+    [TestMethod]
+    [DataRow("😀", 1)]
+    [DataRow("😀😀😀", 3)]
+    [DataRow("👍🏽", 1)]
+    [DataRow("👨‍👩‍👧", 1)]
+    [DataRow("🇮🇳", 1)]
+    [DataRow("❤️", 1)]
+    [DataRow("😀😀😀😀", 0)]
+    [DataRow("hi 😀", 0)]
+    [DataRow("123", 0)]
+    [DataRow("", 0)]
+    public void EmojiCount_OnlyShortEmojiTexts(string value, int expected)
+    {
+        Assert.AreEqual(expected, MessageText.EmojiCount(value));
+    }
+
+    [TestMethod]
+    public void SenderName_FollowsTheNameRules()
+    {
+        Assert.AreEqual("Ana Silva", MessageText.SenderName(Ana, Text));
+        Assert.AreEqual("~Ben", MessageText.SenderName(Ben, Text));
+        Assert.AreEqual("You", MessageText.SenderName(Me, Text));
+        Assert.AreEqual("Unknown", MessageText.SenderName(new PersonRow(9, "9@lid", null, false), Text));
+    }
+}

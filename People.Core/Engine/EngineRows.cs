@@ -58,7 +58,8 @@ public enum MessageAck
 
 /// <summary>A person. Id 0 is the user.</summary>
 /// <param name="Saved">The name is from the phone's contacts; otherwise the person chose it (ADR-006).</param>
-public sealed record PersonRow(long Id, string? Jid, string? Name, bool Saved)
+/// <param name="FirstName">The first name in the phone's contacts, only beside a saved name: group previews use it.</param>
+public sealed record PersonRow(long Id, string? Jid, string? Name, bool Saved, string? FirstName = null)
 {
     public bool IsMe => Id == 0;
 }

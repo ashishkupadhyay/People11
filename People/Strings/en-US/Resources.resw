@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -402,7 +402,46 @@
   <data name="EngineChatsList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Chats</value></data>
   <data name="EngineArchivedList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Archived chats</value></data>
   <data name="EngineEmptyText.Text" xml:space="preserve"><value>No chats yet.</value></data>
-  <data name="EngineDetailText.Text" xml:space="preserve"><value>Opening chats comes in the next preview update.</value></data>
+  <data name="EngineDetailText.Text" xml:space="preserve"><value>Select a chat to read it</value></data>
+  <data name="EngineMsgToday" xml:space="preserve"><value>Today</value><comment>Date separator in an open chat (plan-09 C2)</comment></data>
+  <data name="EngineMsgUnreadOne" xml:space="preserve"><value>1 unread message</value></data>
+  <data name="EngineMsgUnreadMany" xml:space="preserve"><value>{0} unread messages</value><comment>{0} how many</comment></data>
+  <data name="EngineMsgEdited" xml:space="preserve"><value>Edited</value><comment>Beside the time of an edited message</comment></data>
+  <data name="EngineMsgForwarded" xml:space="preserve"><value>Forwarded</value></data>
+  <data name="EngineMsgForwardedMany" xml:space="preserve"><value>Forwarded many times</value></data>
+  <data name="EngineMsgStarred" xml:space="preserve"><value>starred</value><comment>Narrator, after the time</comment></data>
+  <data name="EngineMsgViewOnce" xml:space="preserve"><value>{0}, view once</value><comment>{0} Photo, Video or Voice message</comment></data>
+  <data name="EngineMsgPages" xml:space="preserve"><value>{0} pages</value><comment>A document&apos;s page count</comment></data>
+  <data name="EngineMsgPollOptions" xml:space="preserve"><value>{0} options</value><comment>Above a poll&apos;s options</comment></data>
+  <data name="EngineMsgInvite" xml:space="preserve"><value>Invitation to join {0}</value><comment>{0} group name</comment></data>
+  <data name="EngineMsgReactions" xml:space="preserve"><value>reactions {0}</value><comment>Narrator; {0} the emoji and their count</comment></data>
+  <data name="EngineMsgDays" xml:space="preserve"><value>{0} days</value><comment>Disappearing messages timer</comment></data>
+  <data name="EngineMsgHours" xml:space="preserve"><value>{0} hours</value><comment>Disappearing messages timer</comment></data>
+  <data name="EngineNoticeYou" xml:space="preserve"><value>you</value><comment>The user as the object of a notice: &quot;Ana added you&quot;</comment></data>
+  <data name="EngineNoticeOther" xml:space="preserve"><value>{0} changed the group settings</value><comment>{0} who; a group change this version has no words for</comment></data>
+  <data name="EngineNoticeTimerOff" xml:space="preserve"><value>{0} turned off disappearing messages</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_add" xml:space="preserve"><value>{0} added {1}</value><comment>{0} who, {1} the people</comment></data>
+  <data name="EngineNotice_joined" xml:space="preserve"><value>{0} joined</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_left" xml:space="preserve"><value>{0} left</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_remove" xml:space="preserve"><value>{0} removed {1}</value><comment>{0} who, {1} the people</comment></data>
+  <data name="EngineNotice_promote" xml:space="preserve"><value>{0} made {1} an admin</value><comment>{0} who, {1} the people</comment></data>
+  <data name="EngineNotice_demote" xml:space="preserve"><value>{0} dismissed {1} as admin</value><comment>{0} who, {1} the people</comment></data>
+  <data name="EngineNotice_subject" xml:space="preserve"><value>{0} changed the group name to “{1}”</value><comment>{0} who, {1} the new name</comment></data>
+  <data name="EngineNotice_description" xml:space="preserve"><value>{0} changed the group description</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_locked" xml:space="preserve"><value>{0} changed this group&apos;s settings so only admins can edit them</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_unlocked" xml:space="preserve"><value>{0} changed this group&apos;s settings so all members can edit them</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings so only admins can send messages</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_not_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings so all members can send messages</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_create" xml:space="preserve"><value>{0} created this group</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_ephemeral" xml:space="preserve"><value>{0} turned on disappearing messages: {1}</value><comment>{0} who, {1} how long</comment></data>
+  <data name="EngineNoSending.Text" xml:space="preserve"><value>Sending comes in a later preview.</value><comment>Instead of the message box in the new core&apos;s preview (plan-09 C2 decision 1)</comment></data>
+  <data name="EngineChatBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back to chats</value></data>
+  <data name="EngineChatBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to chats</value></data>
+  <data name="EngineChatRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Opening the chat</value></data>
+  <data name="EngineOlderRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loading older messages</value></data>
+  <data name="EngineMessagesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Messages</value></data>
+  <data name="EngineJumpButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Jump to the newest message</value></data>
+  <data name="EngineJumpButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Jump to the newest message</value></data>
 </root>
 
 

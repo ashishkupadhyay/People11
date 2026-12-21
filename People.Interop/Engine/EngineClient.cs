@@ -6,7 +6,7 @@ using People.Core.Engine;
 namespace People.Interop.Engine;
 
 /// <summary>
-/// Runs the new core in <c>whatsapp_bridge.dll</c> (plan-09 stage C1). Calls become tasks through
+/// Runs the new core in <c>whatsapp_bridge.dll</c> (plan-09 stages C1 and C2). Calls become tasks through
 /// <see cref="BridgeRequests"/>; their JSON is decoded on the thread pool (ARCH-THREAD-01). The
 /// core's events come on the bridge's event stream, so this class is the stream's sink while the
 /// preview is on (the old provider isn't made then).
@@ -64,6 +64,45 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         var handle = Handle();
         var result = await BridgeRequests.StartAsync(id => EngineNative.pe_unread(handle, id), ct).ConfigureAwait(false);
         return EngineJson.ReadUnread(Payload(result, "unread"));
+    }
+
+    public async Task<ChatOpening?> OpenChatAsync(long chat, int count, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_open_chat(handle, chat, count, id), ct).ConfigureAwait(false);
+        Check(result, "open chat");
+        return EngineJson.ReadOpening(result.Payload ?? string.Empty);
+    }
+
+    public async Task<MessagePage> ReadMessagesAsync(long chat, MessagePart part, MessagePlace place, int count, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(
+            id => EngineNative.pe_message_page(handle, chat, (int)part, place.TsMs, place.Id, count, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadMessagePage(Payload(result, "message page"));
+    }
+
+    public async Task<MessageChanges> ReadMessageChangesAsync(long chat, MessagePlace from, long rev, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(
+            id => EngineNative.pe_message_changes(handle, chat, from.TsMs, from.Id, rev, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadMessageChanges(Payload(result, "message changes"));
+    }
+
+    public async Task<byte[]?> ReadThumbnailAsync(long message, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_thumbnail(handle, message, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadThumbnail(Payload(result, "thumbnail"));
+    }
+
+    public async Task<bool> MarkReadAsync(long chat, MessagePlace upTo, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(
+            id => EngineNative.pe_mark_read(handle, chat, upTo.TsMs, upTo.Id, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadMarked(Payload(result, "mark read"));
     }
 
     public void ReconnectNow()

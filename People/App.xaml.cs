@@ -185,6 +185,7 @@ public partial class App : Application
             sp.GetRequiredService<People.Core.Engine.ChatListStore>(),
             folder,
             sp.GetService<ILogger<People.Core.Engine.EngineLifetime>>()));
+        services.AddSingleton<People.ViewModels.Engine.EngineConversationViewModel>();
         services.AddSingleton<People.ViewModels.Engine.EngineChatListViewModel>();
     }
 

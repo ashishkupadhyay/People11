@@ -6,7 +6,7 @@ namespace People.Core.Tests.Engine;
 /// The new core without the DLL: a made-up store with revisions, read the way the Rust queries read
 /// it (SEC-REL-03: no real data).
 /// </summary>
-internal sealed class FakeEngine : IEngineClient
+internal sealed partial class FakeEngine : IEngineClient
 {
     private readonly Dictionary<long, (ChatRow Row, long Rev)> _chats = [];
     private readonly List<(MergedChat Merged, long Rev)> _merged = [];

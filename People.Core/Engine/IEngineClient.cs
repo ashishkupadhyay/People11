@@ -30,6 +30,27 @@ public interface IEngineClient
 
     Task<UnreadCounts> ReadUnreadAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// A chat as it opens: where it was read, its members and its newest <paramref name="count"/>
+    /// messages. <see langword="null"/> when there is no such chat.
+    /// </summary>
+    Task<ChatOpening?> OpenChatAsync(long chat, int count, CancellationToken ct = default);
+
+    /// <summary>The <paramref name="count"/> messages before <paramref name="place"/>, or from it on.</summary>
+    Task<MessagePage> ReadMessagesAsync(long chat, MessagePart part, MessagePlace place, int count, CancellationToken ct = default);
+
+    /// <summary>What changed after <paramref name="rev"/> in <paramref name="chat"/>, from <paramref name="from"/> on.</summary>
+    Task<MessageChanges> ReadMessageChangesAsync(long chat, MessagePlace from, long rev, CancellationToken ct = default);
+
+    /// <summary>The small picture a message carries; <see langword="null"/> when it has none.</summary>
+    Task<byte[]?> ReadThumbnailAsync(long message, CancellationToken ct = default);
+
+    /// <summary>
+    /// The user read <paramref name="chat"/> up to <paramref name="upTo"/> on this PC: its counts clear
+    /// at once and WhatsApp hears of it when connected. False when it was read that far already.
+    /// </summary>
+    Task<bool> MarkReadAsync(long chat, MessagePlace upTo, CancellationToken ct = default);
+
     /// <summary>Tries to connect now: the network is back, or the PC woke up.</summary>
     void ReconnectNow();
 

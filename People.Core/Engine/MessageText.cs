@@ -1,0 +1,290 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using People.Core.Models;
+
+namespace People.Core.Engine;
+
+/// <summary>What a card shows for a message without a picture: a glyph, a line and a second line.</summary>
+/// <param name="Glyph">A Segoe Fluent Icons code point.</param>
+public sealed record MessageCard(string Glyph, string Title, string Detail);
+
+/// <summary>
+/// The words of an open chat's messages (plan-09 stage C2): bodies, cards, notices, days, ticks and
+/// the name Narrator reads. Pure, like <see cref="ChatRowText"/>. <c>text</c> looks a key up in the
+/// app's strings (UX-LOC-01); the keys are below or <see cref="ChatRowText"/>'s.
+/// </summary>
+public static class MessageText
+{
+    public const string Today = "EngineMsgToday";
+    public const string UnreadOne = "EngineMsgUnreadOne";
+    public const string UnreadMany = "EngineMsgUnreadMany";
+    public const string Edited = "EngineMsgEdited";
+    public const string Forwarded = "EngineMsgForwarded";
+    public const string ForwardedMany = "EngineMsgForwardedMany";
+    public const string Starred = "EngineMsgStarred";
+    public const string ViewOnce = "EngineMsgViewOnce";
+    public const string Pages = "EngineMsgPages";
+    public const string Options = "EngineMsgPollOptions";
+    public const string Invite = "EngineMsgInvite";
+    public const string Reactions = "EngineMsgReactions";
+    public const string YouObject = "EngineNoticeYou";
+    public const string NoticeOther = "EngineNoticeOther";
+    public const string TimerOff = "EngineNoticeTimerOff";
+    public const string Days = "EngineMsgDays";
+    public const string Hours = "EngineMsgHours";
+
+    /// <summary>Forwarded this often or more: "Forwarded many times", as on the phone.</summary>
+    private const long ManyTimes = 5;
+
+    /// <summary>Notices with their own words: "EngineNotice_" and the type.</summary>
+    private static readonly HashSet<string> KnownNotices =
+    [
+        "add", "remove", "promote", "demote", "subject", "description", "locked", "unlocked",
+        "announcement", "not_announcement", "create", "ephemeral",
+    ];
+
+    /// <summary>A sender's name in a bubble: the saved name, "~" and the name they chose, or their number (ADR-006).</summary>
+    public static string SenderName(PersonRow person, Func<string, string> text) =>
+        person.IsMe ? text(ChatRowText.You) : ChatRowText.PersonName(person) ?? text(ChatRowText.UnknownPerson);
+
+    public static string Time(long ms, TimeZoneInfo zone) =>
+        ms <= 0 ? string.Empty : TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(ms), zone).ToString("t", CultureInfo.CurrentCulture);
+
+    /// <summary>A date separator: "Today", "Yesterday", the weekday in the last week, then the date.</summary>
+    public static string Day(DateOnly day, DateOnly today, Func<string, string> text)
+    {
+        if (day == today) return text(Today);
+        if (day == today.AddDays(-1)) return text(ChatRowText.Yesterday);
+        if (day > today.AddDays(-7)) return day.ToString("dddd", CultureInfo.CurrentCulture);
+        return day.ToString(day.Year == today.Year ? "M" : "D", CultureInfo.CurrentCulture);
+    }
+
+    public static string UnreadLine(long count, Func<string, string> text) =>
+        count == 1 ? text(UnreadOne) : string.Format(CultureInfo.CurrentCulture, text(UnreadMany), count);
+
+    /// <summary>"Forwarded" or "Forwarded many times"; empty when it wasn't.</summary>
+    public static string ForwardedLabel(MessageRow row, Func<string, string> text) =>
+        row.Forwarded <= 0 ? string.Empty : text(row.Forwarded >= ManyTimes ? ForwardedMany : Forwarded);
+
+    /// <summary>The words in a bubble: the text, a caption, or what a deleted or unreadable message says.</summary>
+    public static string Body(MessageRow row, Func<string, string> text)
+    {
+        if (row.Revoked) return text(row.IsMine ? ChatRowText.YouDeleted : ChatRowText.Deleted);
+        return row.Kind switch
+        {
+            MessageKind.Text => row.Text ?? string.Empty,
+            MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing => text(ChatRowText.KindKey(row.Kind)),
+            MessageKind.Poll or MessageKind.Event => row.Text ?? string.Empty,
+            _ => row.Caption ?? string.Empty,
+        };
+    }
+
+    /// <summary>The card of a message without a picture or words of its own.</summary>
+    public static MessageCard Card(MessageRow row, Func<string, string> text)
+    {
+        var kindWord = text(ChatRowText.KindKey(row.Kind));
+        var media = row.Media;
+        switch (row.Kind)
+        {
+            case MessageKind.Document:
+                var parts = new List<string>(3);
+                if (Number(row.Details, "pages") is > 0 and var pages) parts.Add(string.Format(CultureInfo.CurrentCulture, text(Pages), pages));
+                if (media?.Size is > 0 and var size) parts.Add(MessageContent.FormatSize(size));
+                if (Extension(media?.FileName) is { } extension) parts.Add(extension);
+                return new("\uE8A5", media?.FileName ?? kindWord, string.Join(" · ", parts));
+            case MessageKind.Voice:
+                return new("\uE720", kindWord, Duration(media?.DurationMs));
+            case MessageKind.Audio:
+                return new("\uE8D6", media?.FileName ?? kindWord, Duration(media?.DurationMs));
+            case MessageKind.Location:
+            case MessageKind.LiveLocation:
+                var name = Words(row.Details, "name");
+                var address = Words(row.Details, "address");
+                return new("\uE707", name ?? address ?? kindWord, name is null ? string.Empty : address ?? string.Empty);
+            case MessageKind.Contacts:
+                var names = Names(row.Details);
+                return new("\uE77B", names.Count > 0 ? string.Join(", ", names) : kindWord, names.Count > 1 ? kindWord : string.Empty);
+            case MessageKind.Poll:
+                var options = PollOptions(row.Details);
+                return new("\uE9D2", row.Text ?? kindWord, string.Join("\n", options.Prepend(string.Format(CultureInfo.CurrentCulture, text(Options), options.Count))));
+            case MessageKind.Event:
+                return new("\uE787", row.Text ?? kindWord, Words(row.Details, "place") ?? Words(row.Details, "description") ?? string.Empty);
+            case MessageKind.GroupInvite:
+                var group = Words(row.Details, "name");
+                return new("\uE902", group is null ? kindWord : string.Format(CultureInfo.CurrentCulture, text(Invite), group), row.Caption ?? string.Empty);
+            case MessageKind.ViewOnce:
+                var inner = Number(row.Details, "kind") is { } kind && Enum.IsDefined((MessageKind)kind) ? text(ChatRowText.KindKey((MessageKind)kind)) : kindWord;
+                return new("\uE890", string.Format(CultureInfo.CurrentCulture, text(ViewOnce), inner), string.Empty);
+            default:
+                return new("\uE946", Body(row, text) is { Length: > 0 } words ? words : kindWord, string.Empty);
+        }
+    }
+
+    /// <summary>A notice in words: "Ana added Ben", "You changed the group name to "Trip"".</summary>
+    public static string Notice(MessageRow row, Func<string, string> text)
+    {
+        var type = Words(row.Details, "type") ?? string.Empty;
+        var values = Values(row.Details);
+        var actor = SenderName(row.Sender, text);
+        string Person(int index) =>
+            row.Named is { } named && index < named.Count && named[index] is { } person
+                ? person.IsMe ? text(YouObject) : SenderName(person, text)
+                : index < values.Count ? values[index] : string.Empty;
+        var people = string.Join(", ", Enumerable.Range(0, values.Count).Select(Person));
+
+        switch (type)
+        {
+            case "add" when values.Count == 1 && SelfNamed(row):
+                return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_joined"), actor);
+            case "remove" when values.Count == 1 && SelfNamed(row):
+                return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_left"), actor);
+            case "ephemeral":
+                var seconds = values.Count > 0 && long.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) ? s : 0;
+                return seconds <= 0
+                    ? string.Format(CultureInfo.CurrentCulture, text(TimerOff), actor)
+                    : string.Format(CultureInfo.CurrentCulture, text("EngineNotice_ephemeral"), actor, TimerLength(seconds, text));
+            case "subject":
+                return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_subject"), actor, values.FirstOrDefault() ?? string.Empty);
+        }
+        var key = KnownNotices.Contains(type) ? $"EngineNotice_{type}" : NoticeOther;
+        return string.Format(CultureInfo.CurrentCulture, text(key), actor, people);
+    }
+
+    /// <summary>The ticks in words (UX-CHAT-16): never by colour alone.</summary>
+    public static string Status(MessageRow row, Func<string, string> text) => text(row switch
+    {
+        { SendError: not null } => "MessageRowStatusNotSent",
+        { Ack: MessageAck.Pending } => "MessageRowStatusSending",
+        { Ack: MessageAck.Server } => "MessageRowStatusSent",
+        { Ack: MessageAck.Delivered } => "MessageRowStatusDelivered",
+        _ => "MessageRowStatusRead",
+    });
+
+    /// <summary>The reactions under a bubble: each emoji once, most used first, and how many there are.</summary>
+    public static string ReactionSummary(IReadOnlyList<ReactionRow> reactions)
+    {
+        if (reactions.Count == 0) return string.Empty;
+        var emoji = reactions.GroupBy(reaction => reaction.Emoji).OrderByDescending(group => group.Count()).Take(3).Select(group => group.Key);
+        var summary = string.Concat(emoji);
+        return reactions.Count > 1 ? $"{summary} {reactions.Count.ToString(CultureInfo.CurrentCulture)}" : summary;
+    }
+
+    /// <summary>What Narrator reads for a message, in one go (UX-A11Y-05): "Ana, hello, 10:42", "You, hi, 10:43, read".</summary>
+    public static string AccessibleName(MessageRow row, TimeZoneInfo zone, Func<string, string> text)
+    {
+        if (ConversationLayout.IsNotice(row)) return Notice(row, text);
+        var parts = new List<string>(7) { SenderName(row.Sender, text) };
+        var forwarded = ForwardedLabel(row, text);
+        if (forwarded.Length > 0) parts.Add(forwarded);
+        var body = Body(row, text);
+        var visual = row.Kind is MessageKind.Text || row.Revoked ? body : MediaWords(row, text, body);
+        if (visual.Length > 0) parts.Add(visual);
+        parts.Add(Time(row.TsMs, zone));
+        if (row.IsMine) parts.Add(Status(row, text));
+        if (row.IsEdited) parts.Add(text(Edited));
+        if (row.Starred) parts.Add(text(Starred));
+        if (row.Reactions.Count > 0) parts.Add(string.Format(CultureInfo.CurrentCulture, text(Reactions), ReactionSummary(row.Reactions)));
+        return string.Join(", ", parts);
+    }
+
+    /// <summary>1 to 3 when the text is only that many emoji, which show larger (UX-CHAT-17); otherwise 0.</summary>
+    public static int EmojiCount(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length > 64) return 0;
+        int count = 0;
+        var elements = StringInfo.GetTextElementEnumerator(value.Trim());
+        while (elements.MoveNext())
+        {
+            var element = (string)elements.Current;
+            if (element.Trim().Length == 0) continue;
+            if (!IsEmoji(element) || ++count > 3) return 0;
+        }
+        return count;
+    }
+
+    public static string Duration(long? ms)
+    {
+        var seconds = Math.Max(0, (ms ?? 0) / 1000);
+        return seconds >= 3600
+            ? $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}"
+            : $"{seconds / 60}:{seconds % 60:00}";
+    }
+
+    private static string MediaWords(MessageRow row, Func<string, string> text, string body)
+    {
+        var card = row.Kind is MessageKind.Image or MessageKind.Video or MessageKind.Gif or MessageKind.Sticker or MessageKind.VideoNote
+            ? text(ChatRowText.KindKey(row.Kind))
+            : Card(row, text) is var c && c.Detail.Length > 0 ? $"{c.Title}, {c.Detail.ReplaceLineEndings(", ")}" : c.Title;
+        return body.Length == 0 || card == body ? card : $"{card}, {body}";
+    }
+
+    private static bool IsEmoji(string element)
+    {
+        foreach (var rune in element.EnumerateRunes())
+        {
+            var value = rune.Value;
+            // Pictographs, symbols and flags; the joiners, variation selectors and skin tones between them.
+            if (value is >= 0x1F000 and <= 0x1FAFF or >= 0x2600 and <= 0x27BF or >= 0x2300 and <= 0x23FF
+                or 0x200D or 0xFE0F or 0x20E3 or >= 0xE0020 and <= 0xE007F or 0x00A9 or 0x00AE or 0x203C or 0x2049
+                or 0x2122 or 0x2139 or >= 0x2190 and <= 0x21FF or >= 0x2B00 and <= 0x2BFF or 0x3030 or 0x303D)
+            {
+                continue;
+            }
+            // A keycap starts with a digit, # or *.
+            if (element.Contains('\u20E3') && (Rune.IsDigit(rune) || value is '#' or '*')) continue;
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>The one person a notice names is the one who did it: they joined or left.</summary>
+    private static bool SelfNamed(MessageRow row) => row.Named is [{ } person] && person.Id == row.Sender.Id;
+
+    private static string TimerLength(long seconds, Func<string, string> text) =>
+        seconds % 86400 == 0
+            ? string.Format(CultureInfo.CurrentCulture, text(Days), seconds / 86400)
+            : string.Format(CultureInfo.CurrentCulture, text(Hours), Math.Max(1, seconds / 3600));
+
+    private static string? Extension(string? fileName)
+    {
+        var extension = Path.GetExtension(fileName);
+        return string.IsNullOrEmpty(extension) || extension.Length > 8 ? null : extension[1..].ToUpperInvariant();
+    }
+
+    private static string? Words(JsonElement? details, string name) =>
+        details is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() is { Length: > 0 } words ? words : null
+            : null;
+
+    private static long? Number(JsonElement? details, string name) =>
+        details is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty(name, out var value) && value.TryGetInt64(out var number)
+            ? number
+            : null;
+
+    private static List<string> Values(JsonElement? details) => Strings(details, "values");
+
+    private static List<string> PollOptions(JsonElement? details) => Strings(details, "options");
+
+    private static List<string> Strings(JsonElement? details, string name)
+    {
+        var list = new List<string>();
+        if (details is not { ValueKind: JsonValueKind.Object } d || !d.TryGetProperty(name, out var array) || array.ValueKind != JsonValueKind.Array) return list;
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String && item.GetString() is { } value) list.Add(value);
+        }
+        return list;
+    }
+
+    private static List<string> Names(JsonElement? details)
+    {
+        var names = new List<string>();
+        if (details is not { ValueKind: JsonValueKind.Array } cards) return names;
+        foreach (var card in cards.EnumerateArray())
+        {
+            if (Words(card, "name") is { } name) names.Add(name);
+        }
+        return names;
+    }
+}

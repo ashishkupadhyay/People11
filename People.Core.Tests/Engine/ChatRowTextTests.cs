@@ -65,6 +65,16 @@ public sealed class ChatRowTextTests
     }
 
     [TestMethod]
+    public void PreviewLine_GroupSender_SavedByFirstName()
+    {
+        var group = (PersonRow sender) => ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Text, sender, "hi")), Text);
+        Assert.AreEqual("Ana: hi", group(Ana with { FirstName = "Ana" }));
+        Assert.AreEqual("~Ben: hi", group(Ben with { FirstName = "Benny" }), "a first name counts only for a saved contact");
+        Assert.AreEqual("hi", ChatRowText.PreviewLine(Row(person: Ana, preview: Message(MessageKind.Text, Ana with { FirstName = "Ana" }, "hi")), Text),
+            "a chat of two shows no sender");
+    }
+
+    [TestMethod]
     public void Preview_Deleted_IsMarked()
     {
         Assert.AreEqual(("You", "You deleted this message", true), ChatRowText.Preview(Row(preview: Message(MessageKind.Image, Me, revoked: true)), Text));

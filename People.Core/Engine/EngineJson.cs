@@ -17,6 +17,18 @@ public static class EngineJson
 
     public static UnreadCounts ReadUnread(string json) => Read(json, EngineJsonContext.Default.UnreadCounts);
 
+    /// <summary>A chat as it opens; <see langword="null"/> when there is no such chat (an empty answer).</summary>
+    public static ChatOpening? ReadOpening(string json) =>
+        json.Length == 0 ? null : Read(json, EngineJsonContext.Default.ChatOpening);
+
+    public static MessagePage ReadMessagePage(string json) => Read(json, EngineJsonContext.Default.MessagePage);
+
+    public static MessageChanges ReadMessageChanges(string json) => Read(json, EngineJsonContext.Default.MessageChanges);
+
+    public static byte[]? ReadThumbnail(string json) => Read(json, EngineJsonContext.Default.ThumbnailAnswer).Data;
+
+    public static bool ReadMarked(string json) => Read(json, EngineJsonContext.Default.MarkedAnswer).Marked;
+
     /// <summary>
     /// The new core's events in one batch of the bridge's event stream. The batch can hold the old
     /// core's events too; they are skipped. A malformed event is skipped, not the batch.
@@ -134,4 +146,9 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(ChatPage))]
 [JsonSerializable(typeof(ChatChanges))]
 [JsonSerializable(typeof(UnreadCounts))]
+[JsonSerializable(typeof(ChatOpening))]
+[JsonSerializable(typeof(MessagePage))]
+[JsonSerializable(typeof(MessageChanges))]
+[JsonSerializable(typeof(ThumbnailAnswer))]
+[JsonSerializable(typeof(MarkedAnswer))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;

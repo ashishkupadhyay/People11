@@ -29,7 +29,7 @@ public static class ChatRowText
         {
             return string.IsNullOrWhiteSpace(row.Title) ? text(UnnamedGroup) : row.Title;
         }
-        return Name(row.Person, text) ?? Number(row.Jid) ?? text(UnknownPerson);
+        return PersonName(row.Person) ?? Number(row.Jid) ?? text(UnknownPerson);
     }
 
     /// <summary>
@@ -42,7 +42,9 @@ public static class ChatRowText
 
         var sender = preview.Sender.IsMe ? text(You)
             : row.Kind == ChatKind.Person ? string.Empty
-            : Name(preview.Sender, text) ?? text(UnknownPerson);
+            // A saved contact by their first name, as the phone does ("Ana: hi", C1 report).
+            : preview.Sender is { Saved: true, FirstName: { Length: > 0 } first } ? first
+            : PersonName(preview.Sender) ?? text(UnknownPerson);
 
         if (preview.Revoked)
         {
@@ -80,7 +82,8 @@ public static class ChatRowText
         return local.ToString("d", CultureInfo.CurrentCulture);
     }
 
-    private static string? Name(PersonRow? person, Func<string, string> text)
+    /// <summary>A person's name (ADR-006): the saved one, "~" and the one they chose, or their number.</summary>
+    public static string? PersonName(PersonRow? person)
     {
         if (person is null) return null;
         // ADR-006: a name the person chose shows as "~Name", as in today's list (C1 retest, 2026-12-21).
