@@ -49,6 +49,9 @@ public sealed class ChatListStore : IDisposable
     /// <summary>The unread counts or the archive's size changed.</summary>
     public event EventHandler<UnreadCounts>? UnreadChanged;
 
+    /// <summary><see cref="HistoryWaiting"/> changed.</summary>
+    public event EventHandler<long>? HistoryWaitingChanged;
+
     public UnreadCounts Unread { get; private set; } = UnreadCounts.None;
 
     /// <summary>Pieces of history from the phone that aren't stored yet, at the last change read.</summary>
@@ -177,9 +180,15 @@ public sealed class ChatListStore : IDisposable
             Diagnostics.PerfLog.Stage("engine-chat-changes", (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, changes.Chats.Count);
 
             var touched = Apply(changes);
+            var historyChanged = HistoryWaiting != changes.HistoryWaiting;
             HistoryWaiting = changes.HistoryWaiting;
             foreach (var folder in touched) Changed?.Invoke(this, folder);
-            if (touched.Count > 0) await ReadUnreadAsync(ct).ConfigureAwait(false);
+            // The last piece of history often holds only old chats below the rows read: the line
+            // that says history is coming must still go (C1 retest, 2026-12-21: it stayed for half
+            // an hour). The counts follow every chat that changed, read or not: the archive's chats
+            // are counted before it is opened.
+            if (historyChanged) HistoryWaitingChanged?.Invoke(this, HistoryWaiting);
+            if (changes.Chats.Count > 0 || changes.Merged.Count > 0) await ReadUnreadAsync(ct).ConfigureAwait(false);
 
             lock (_folders)
             {

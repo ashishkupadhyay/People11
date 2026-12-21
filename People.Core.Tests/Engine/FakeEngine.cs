@@ -24,6 +24,20 @@ internal sealed class FakeEngine : IEngineClient
 
     public long Rev { get { lock (_chats) return _rev; } }
 
+    private long _historyWaiting;
+
+    /// <summary>Pieces of history waiting, changed in a commit of its own that touches no chat.</summary>
+    public void SetHistoryWaiting(long count)
+    {
+        long rev;
+        lock (_chats)
+        {
+            rev = ++_rev;
+            _historyWaiting = count;
+        }
+        RevisionChanged?.Invoke(this, rev);
+    }
+
     /// <summary>Stores <paramref name="rows"/> in one commit and tells, like the core, when <paramref name="tell"/>.</summary>
     public void Put(bool tell, params ChatRow[] rows)
     {
@@ -91,7 +105,7 @@ internal sealed class FakeEngine : IEngineClient
             ChangeReads++;
             var chats = _chats.Values.Where(c => c.Rev > rev).Select(c => c.Row).ToArray();
             var merged = _merged.Where(m => m.Rev > rev).Select(m => m.Merged).ToArray();
-            return Task.FromResult(new ChatChanges(_rev, chats, merged, [], 0));
+            return Task.FromResult(new ChatChanges(_rev, chats, merged, [], _historyWaiting));
         }
     }
 
@@ -102,7 +116,7 @@ internal sealed class FakeEngine : IEngineClient
             var rows = _chats.Values.Select(c => c.Row).ToArray();
             var unread = rows.Where(r => r.Folder == ChatFolder.Chats && (r.Unread > 0 || r.MarkedUnread)).ToArray();
             var archived = rows.Where(r => r.Folder == ChatFolder.Archived).ToArray();
-        return Task.FromResult(new UnreadCounts(unread.Length, unread.Sum(r => r.Unread), archived.Length, archived.Count(r => r.Unread > 0 || r.MarkedUnread)));
+            return Task.FromResult(new UnreadCounts(unread.Length, unread.Sum(r => r.Unread), archived.Length, archived.Count(r => r.Unread > 0 || r.MarkedUnread)));
         }
     }
 

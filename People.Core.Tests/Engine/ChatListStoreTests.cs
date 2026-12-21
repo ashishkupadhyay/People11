@@ -143,6 +143,41 @@ public sealed class ChatListStoreTests
     }
 
     [TestMethod]
+    public async Task RevisionChanged_HistoryDoneWithoutAChatOnScreen_IsTold()
+    {
+        var engine = new FakeEngine();
+        engine.Put(Chat(1, 100));
+        using var store = new ChatListStore(engine);
+        await store.LoadAsync(ChatFolder.Chats);
+        engine.SetHistoryWaiting(1);
+        await store.RefreshAsync();
+        Assert.AreEqual(1, store.HistoryWaiting);
+        var told = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.HistoryWaitingChanged += (_, waiting) => told.TrySetResult(waiting);
+
+        // The last piece of history is stored in a commit that changes no chat that was read.
+        engine.SetHistoryWaiting(0);
+
+        Assert.AreEqual(0, await told.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.AreEqual(0, store.HistoryWaiting);
+    }
+
+    [TestMethod]
+    public async Task RefreshAsync_ArchivedChatChangesBeforeTheArchiveIsOpened_CountsItAgain()
+    {
+        var engine = new FakeEngine();
+        engine.Put(Chat(1, 100), Chat(2, 50, ChatFolder.Archived));
+        using var store = new ChatListStore(engine);
+        await store.LoadAsync(ChatFolder.Chats);
+        Assert.AreEqual(0, store.Unread.ArchivedUnread);
+
+        engine.Put(Chat(2, 60, ChatFolder.Archived, unread: 1));
+        await store.RefreshAsync();
+
+        Assert.AreEqual(1, store.Unread.ArchivedUnread, "the Archived row's number follows a chat that isn't read yet");
+    }
+
+    [TestMethod]
     public async Task RevisionChanged_BeforeTheFirstPage_ReadsNothing()
     {
         var engine = new FakeEngine();
