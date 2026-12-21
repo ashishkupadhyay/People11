@@ -1,0 +1,262 @@
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using People.Core.Engine;
+
+namespace People.Interop.Engine;
+
+/// <summary>
+/// Runs the new core in <c>whatsapp_bridge.dll</c> (plan-09 stage C1). Calls become tasks through
+/// <see cref="BridgeRequests"/>; their JSON is decoded on the thread pool (ARCH-THREAD-01). The
+/// core's events come on the bridge's event stream, so this class is the stream's sink while the
+/// preview is on (the old provider isn't made then).
+/// </summary>
+public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
+{
+    private static ILogger? s_nativeLogger;
+
+    private readonly ILogger<EngineClient>? _logger;
+    private readonly Lock _lock = new();
+    private EngineHandle? _handle;
+    private EngineStatus _status = EngineStatus.Starting;
+    private long _latestRev = -1;
+    private int _batchesRejected;
+
+    public EngineClient(ILogger<EngineClient>? logger = null)
+    {
+        _logger = logger;
+    }
+
+    public EngineStatus Status { get { lock (_lock) return _status; } }
+
+    public event EventHandler<EngineStatus>? StatusChanged;
+    public event EventHandler<long>? RevisionChanged;
+
+    public async Task StartAsync(string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Open();
+        // A new session: the last one's end doesn't apply to it.
+        lock (_lock) _status = EngineStatus.Starting;
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_start(handle, folder, id), ct).ConfigureAwait(false);
+        Check(result, "start");
+    }
+
+    public async Task<ChatPage> ReadChatsAsync(ChatFolder folder, ChatPlace? after, int count, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var place = after ?? default;
+        var result = await BridgeRequests.StartAsync(
+            id => EngineNative.pe_chat_page(handle, (int)folder, after is null ? 0 : 1, place.PinnedTsMs, place.LastTsMs, place.Id, count, id),
+            ct).ConfigureAwait(false);
+        return EngineJson.ReadPage(Payload(result, "chat page"));
+    }
+
+    public async Task<ChatChanges> ReadChangesAsync(long rev, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_changes(handle, rev, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadChanges(Payload(result, "changes"));
+    }
+
+    public async Task<UnreadCounts> ReadUnreadAsync(CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_unread(handle, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadUnread(Payload(result, "unread"));
+    }
+
+    public void ReconnectNow()
+    {
+        EngineHandle? handle;
+        lock (_lock) handle = _handle;
+        if (handle is null) return;
+        try
+        {
+            EngineNative.pe_reconnect_now(handle);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shut down meanwhile.
+        }
+    }
+
+    public async Task ShutDownAsync()
+    {
+        EngineHandle? handle;
+        lock (_lock) handle = _handle;
+        if (handle is null) return;
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_shut_down(handle, id)).ConfigureAwait(false);
+        if (!result.IsSuccess) _logger?.LogWarning("The new core's shut-down answered {Status}.", result.Status);
+    }
+
+    public async Task ForgetAsync(string folder)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Open();
+        // It deletes a few files on the calling thread: not the UI thread.
+        var result = await Task.Run(() => BridgeRequests.StartAsync(id => EngineNative.pe_forget(handle, folder, id))).ConfigureAwait(false);
+        Check(result, "forget");
+        lock (_lock) _latestRev = -1;
+    }
+
+    public void Dispose()
+    {
+        EngineHandle? handle;
+        lock (_lock)
+        {
+            handle = _handle;
+            _handle = null;
+        }
+        handle?.Dispose();
+    }
+
+    void IBridgeEventSink.OnBatch(ReadOnlySpan<byte> batch)
+    {
+        // On the bridge's thread: copy and return (ARCH-FFI-09).
+        var copy = batch.ToArray();
+        ThreadPool.UnsafeQueueUserWorkItem(static state => state.client.Dispatch(state.copy), (client: this, copy), preferLocal: false);
+    }
+
+    void IBridgeEventSink.OnBatchRejected(nuint length)
+    {
+        Interlocked.Increment(ref _batchesRejected);
+        _logger?.LogWarning("The bridge sent an event batch over the limit ({Bytes} bytes).", length);
+    }
+
+    private void Dispatch(byte[] batch)
+    {
+        try
+        {
+            foreach (var engineEvent in EngineJson.ReadEvents(batch))
+            {
+                switch (engineEvent)
+                {
+                    case EngineEvent.StatusChanged changed:
+                        lock (_lock) _status = changed.Status;
+                        _logger?.LogInformation("New core: {Status}", changed.Status);
+                        StatusChanged?.Invoke(this, changed.Status);
+                        break;
+                    case EngineEvent.Revision revision:
+                        bool newer;
+                        lock (_lock)
+                        {
+                            newer = revision.Rev > _latestRev;
+                            if (newer) _latestRev = revision.Rev;
+                        }
+                        if (newer) RevisionChanged?.Invoke(this, revision.Rev);
+                        break;
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "An event of the new core failed.");
+        }
+    }
+
+    /// <summary>The engine, made with its threads and the event stream the first time.</summary>
+    private EngineHandle Open()
+    {
+        lock (_lock)
+        {
+            if (_handle is { IsInvalid: false, IsClosed: false }) return _handle;
+
+            if (CheckBridge() is { } problem)
+            {
+                _logger?.LogError("The new core can't run: {Problem}", problem);
+                throw new EngineException(EngineError.BridgeMissing, problem);
+            }
+
+            BridgeRequests.EnsureRegistered();
+            BridgeEvents.Register(this);
+            RegisterNativeLog(_logger);
+            var handle = EngineNative.pe_create();
+            if (handle.IsInvalid)
+            {
+                handle.Dispose();
+                throw new EngineException(EngineError.Other, "no threads");
+            }
+            _handle = handle;
+            return handle;
+        }
+    }
+
+    private EngineHandle Handle()
+    {
+        lock (_lock) return _handle ?? throw new EngineException(EngineError.NotStarted);
+    }
+
+    /// <summary>Both ABI versions, or why the bridge can't be used (ARCH-FFI-13).</summary>
+    private static string? CheckBridge()
+    {
+        if (WhatsAppNative.CheckAbiVersion() is { } problem) return problem;
+        try
+        {
+            var version = EngineNative.pe_abi_version();
+            return version == EngineNative.ExpectedAbiVersion
+                ? null
+                : $"the bridge's new core has version {version}, this People needs {EngineNative.ExpectedAbiVersion}. Rebuild the bridge with build_rust.bat.";
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return "the bridge was built without the new core. Rebuild it with build_rust.bat.";
+        }
+    }
+
+    private static void Check(BridgeResult result, string what)
+    {
+        if (!result.IsSuccess) throw Failure(result.Status, what);
+    }
+
+    private static string Payload(BridgeResult result, string what)
+    {
+        Check(result, what);
+        return result.Payload ?? throw new EngineException(EngineError.InvalidResponse, what);
+    }
+
+    private static EngineException Failure(BridgeStatus status, string what) => new(
+        status switch
+        {
+            BridgeStatus.NoClient => EngineError.NotStarted,
+            BridgeStatus.Busy => EngineError.Busy,
+            BridgeStatus.KeyLost => EngineError.KeyLost,
+            BridgeStatus.TooNew => EngineError.TooNew,
+            BridgeStatus.Io => EngineError.Io,
+            BridgeStatus.InvalidResponse => EngineError.InvalidResponse,
+            _ => EngineError.Other,
+        },
+        $"{what}: {status}");
+
+    private static unsafe void RegisterNativeLog(ILogger? logger)
+    {
+        if (logger is null || s_nativeLogger is not null) return;
+        s_nativeLogger = logger;
+        try
+        {
+            WhatsAppNative.wa_register_log_callback(&OnNativeLog);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The bridge's log callback couldn't be registered.");
+        }
+    }
+
+    /// <summary>The bridge's own lines: kinds and numbers only (SEC-LOG-01).</summary>
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static void OnNativeLog(int level, IntPtr message)
+    {
+        try
+        {
+            if (message == IntPtr.Zero || s_nativeLogger is not { } logger) return;
+            var text = Marshal.PtrToStringUTF8(message);
+            if (string.IsNullOrEmpty(text)) return;
+            var logLevel = level is >= (int)LogLevel.Trace and <= (int)LogLevel.Critical ? (LogLevel)level : LogLevel.Information;
+            logger.Log(logLevel, "Bridge: {Detail}", text);
+        }
+        catch
+        {
+            // Nothing else is safe on a Rust thread.
+        }
+    }
+}

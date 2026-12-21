@@ -1,0 +1,378 @@
+using System;
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.Logging;
+using People.Core.Diagnostics;
+using People.Core.Engine;
+using People.Core.Helpers;
+using People.Core.Interfaces;
+using People.Helpers;
+
+namespace People.ViewModels.Engine;
+
+/// <summary>What the new core's chat list page shows (plan-09 C1).</summary>
+public enum EngineListState
+{
+    /// <summary>The store is opening.</summary>
+    Starting,
+    /// <summary>A code to scan.</summary>
+    Linking,
+    /// <summary>The chats, also while offline or still syncing.</summary>
+    List,
+    /// <summary>Removed on the phone, or another reason the core stopped for good.</summary>
+    Ended,
+}
+
+/// <summary>
+/// The chat list of the new core (plan-09 C1): the linking code, the list and the archive, the
+/// sync line and the end states. Reads come from <see cref="ChatListStore"/>; this class only puts
+/// its snapshots on screen, at most once per UI turn per list (ARCH-THREAD-06, UX-CHAT-03).
+/// </summary>
+public sealed partial class EngineChatListViewModel : ObservableObject
+{
+    private readonly IEngineClient _engine;
+    private readonly ChatListStore _store;
+    private readonly EngineLifetime _lifetime;
+    private readonly IDispatcherService _dispatcher;
+    private readonly ISettingsService _settings;
+    private readonly ITrayIconService? _tray;
+    private readonly ILogger<EngineChatListViewModel>? _logger;
+    private int _activated;
+    /// <summary>A sync of the list (index 0) or the archive (1) is waiting for the UI thread.</summary>
+    private readonly int[] _queued = new int[2];
+    /// <summary>How long the core may be connecting before the page says so (REL-SYNC-04, UX-SHELL-18).</summary>
+    private static readonly TimeSpan OfflineNoticeDelay = TimeSpan.FromSeconds(5);
+    private string? _shownCode;
+    private long _connectingSince; // a Stopwatch timestamp; 0 while not connecting. UI thread.
+    private bool _firstPageShown;
+    private bool _loadingMore; // UI thread
+
+    public EngineChatListViewModel(
+        IEngineClient engine,
+        ChatListStore store,
+        EngineLifetime lifetime,
+        IDispatcherService dispatcher,
+        ISettingsService settings,
+        ITrayIconService? tray = null,
+        ILogger<EngineChatListViewModel>? logger = null)
+    {
+        _engine = engine;
+        _store = store;
+        _lifetime = lifetime;
+        _dispatcher = dispatcher;
+        _settings = settings;
+        _tray = tray;
+        _logger = logger;
+    }
+
+    public ObservableCollection<ChatItemViewModel> Chats { get; } = [];
+
+    public ObservableCollection<ChatItemViewModel> Archived { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStarting), nameof(IsLinking), nameof(IsList), nameof(IsEnded))]
+    public partial EngineListState State { get; private set; } = EngineListState.Starting;
+
+    public bool IsStarting => State == EngineListState.Starting;
+
+    /// <summary>Starting for longer than <see cref="RingDelay"/>, so a fast start doesn't flash a ring (UX-CHAT-28).</summary>
+    [ObservableProperty]
+    public partial bool ShowStartingRing { get; private set; }
+
+    private static readonly TimeSpan RingDelay = TimeSpan.FromMilliseconds(500);
+    public bool IsLinking => State == EngineListState.Linking;
+    public bool IsList => State == EngineListState.List;
+    public bool IsEnded => State == EngineListState.Ended;
+
+    /// <summary>The code to scan, as a PNG. It never goes anywhere else.</summary>
+    [ObservableProperty]
+    public partial byte[]? QrCodeBytes { get; private set; }
+
+    [ObservableProperty]
+    public partial string EndTitle { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool CanLinkAgain { get; private set; }
+
+    [ObservableProperty]
+    public partial bool CanTryAgain { get; private set; }
+
+    /// <summary>Starting and connecting for 5 s or more with nothing stored yet: "Connecting…" under the ring.</summary>
+    [ObservableProperty]
+    public partial bool IsStartingOffline { get; private set; }
+
+    /// <summary>Connecting for 5 s or more: the quiet "Connecting…" bar of the old list (REL-SYNC-04).</summary>
+    [ObservableProperty]
+    public partial bool ShowOfflineNotice { get; private set; }
+
+    /// <summary>The line above the list while chats and messages come in (REL-SYNC-05, UX-SHELL-18).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSyncing))]
+    public partial string SyncText { get; private set; } = string.Empty;
+
+    public bool IsSyncing => SyncText.Length > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsChatsVisible), nameof(ShowArchivedRow))]
+    public partial bool IsShowingArchived { get; private set; }
+
+    public bool ShowArchivedRow => HasArchived && !IsShowingArchived;
+
+    public bool IsChatsVisible => !IsShowingArchived;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowArchivedRow))]
+    public partial bool HasArchived { get; private set; }
+
+    [ObservableProperty]
+    public partial string ArchivedCount { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string ArchivedRowName { get; private set; } = string.Empty;
+
+    /// <summary>The list is read and has no chats, and nothing is on its way.</summary>
+    [ObservableProperty]
+    public partial bool IsEmpty { get; private set; }
+
+    /// <summary>Starts the core and reads the list, the first time the page is shown.</summary>
+    public async Task ActivateAsync()
+    {
+        if (Interlocked.Exchange(ref _activated, 1) == 1) return;
+
+        _engine.StatusChanged += (_, status) => _dispatcher.Enqueue(() => ShowStatus(status));
+        _store.Changed += (_, folder) => QueueSync(folder);
+        _store.UnreadChanged += (_, unread) => _dispatcher.Enqueue(() => ShowUnread(unread));
+        await StartAsync();
+    }
+
+    /// <summary>Reads the next page of the list on screen, when the user nears its end.</summary>
+    public async Task LoadMoreAsync()
+    {
+        var folder = IsShowingArchived ? ChatFolder.Archived : ChatFolder.Chats;
+        // Scrolling asks many times a second; one page at a time is enough.
+        if (_loadingMore || !_store.HasMore(folder)) return;
+        _loadingMore = true;
+        try
+        {
+            await _store.LoadMoreAsync(folder);
+        }
+        catch (EngineException ex)
+        {
+            _logger?.LogWarning("Reading more chats failed: {Error}", ex.Error);
+        }
+        finally
+        {
+            _loadingMore = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task OpenArchivedAsync()
+    {
+        IsShowingArchived = true;
+        try
+        {
+            await _store.LoadAsync(ChatFolder.Archived);
+        }
+        catch (EngineException ex)
+        {
+            _logger?.LogWarning("Reading the archive failed: {Error}", ex.Error);
+        }
+    }
+
+    [RelayCommand]
+    private void CloseArchived() => IsShowingArchived = false;
+
+    /// <summary>Deletes the preview's account files and shows a new code (SEC-DATA-04).</summary>
+    [RelayCommand]
+    private async Task LinkAgainAsync()
+    {
+        ShowStarting();
+        IsShowingArchived = false;
+        _shownCode = null;
+        try
+        {
+            await _lifetime.LinkAgainAsync();
+            await _store.LoadAsync(ChatFolder.Chats);
+            ShowStatus(_engine.Status);
+        }
+        catch (EngineException ex)
+        {
+            ShowFailure(ex);
+        }
+    }
+
+    /// <summary>After a failed start, or a code nobody scanned: the same account, a new session.</summary>
+    [RelayCommand]
+    private Task TryAgainAsync() => StartAsync(again: true);
+
+    private async Task StartAsync(bool again = false)
+    {
+        ShowStarting();
+        _shownCode = null;
+        try
+        {
+            await (again ? _lifetime.StartAgainAsync() : _lifetime.StartAsync());
+            // The stored chats show before the network is up, also offline.
+            await _store.LoadAsync(ChatFolder.Chats);
+            ShowStatus(_engine.Status);
+        }
+        catch (EngineException ex)
+        {
+            ShowFailure(ex);
+        }
+    }
+
+    private void ShowStarting()
+    {
+        State = EngineListState.Starting;
+        _ = ShowRingLaterAsync();
+
+        async Task ShowRingLaterAsync()
+        {
+            await Task.Delay(RingDelay).ConfigureAwait(false);
+            _dispatcher.Enqueue(() => ShowStartingRing = IsStarting);
+        }
+    }
+
+    partial void OnStateChanged(EngineListState value)
+    {
+        if (value != EngineListState.Starting) ShowStartingRing = false;
+    }
+
+    private void ShowFailure(EngineException ex)
+    {
+        _logger?.LogWarning("The new core's list couldn't start: {Error}", ex.Error);
+        var keyLost = ex.Error == EngineError.KeyLost;
+        EndTitle = AppStrings.Get(keyLost ? "EngineEndKeyLost" : "EngineEndFailed");
+        CanLinkAgain = keyLost;
+        CanTryAgain = !keyLost;
+        State = EngineListState.Ended;
+    }
+
+    private void ShowStatus(EngineStatus status)
+    {
+        if (!_lifetime.IsStarted || State == EngineListState.Starting && !_store.IsLoaded(ChatFolder.Chats)) return;
+
+        switch (status.Phase)
+        {
+            case EnginePhase.Linking:
+                if (status.Code != _shownCode)
+                {
+                    _shownCode = status.Code;
+                    QrCodeBytes = status.Code is null ? null : QrCode(status.Code);
+                }
+                State = EngineListState.Linking;
+                break;
+            case EnginePhase.Ended:
+                EndTitle = AppStrings.Get($"EngineEnd{status.End}");
+                CanLinkAgain = status.End == EngineEnd.LoggedOut;
+                // A new session gives new codes; the other ends need the phone or an update first.
+                CanTryAgain = status.End == EngineEnd.NotLinked;
+                State = EngineListState.Ended;
+                break;
+            default:
+                QrCodeBytes = null;
+                _shownCode = null;
+                // A new account connects before its first code comes: an empty list would flash
+                // first (C1 retest, 2026-12-21). It stays on the starting state instead.
+                if (status.Phase == EnginePhase.Connecting && NothingStored())
+                {
+                    if (!IsStarting) ShowStarting();
+                }
+                else
+                {
+                    State = EngineListState.List;
+                }
+                break;
+        }
+        ShowSyncLine(status);
+    }
+
+    private bool NothingStored() =>
+        _store.IsLoaded(ChatFolder.Chats) && !_store.HasMore(ChatFolder.Chats) && _store.Rows(ChatFolder.Chats).Count == 0
+        && _store.Unread.Archived == 0;
+
+    private void ShowSyncLine(EngineStatus status)
+    {
+        var connecting = status.Phase == EnginePhase.Connecting;
+        if (!connecting)
+        {
+            _connectingSince = 0;
+        }
+        else if (_connectingSince == 0)
+        {
+            _connectingSince = Stopwatch.GetTimestamp();
+            _ = LookAgainAsync(OfflineNoticeDelay + TimeSpan.FromMilliseconds(100));
+        }
+        var offline = connecting && Stopwatch.GetElapsedTime(_connectingSince) >= OfflineNoticeDelay;
+        ShowOfflineNotice = offline && IsList;
+        IsStartingOffline = offline && IsStarting;
+
+        SyncText = status.Phase switch
+        {
+            EnginePhase.Connected when status.CatchingUp > 0 => AppStrings.Format("EngineSyncCatchingUp", status.CatchingUp),
+            EnginePhase.Connected when _store.HistoryWaiting > 0 => AppStrings.Get("EngineSyncHistory"),
+            _ => string.Empty,
+        };
+        IsEmpty = IsList && !connecting && Chats.Count == 0 && !_store.HasMore(ChatFolder.Chats) && SyncText.Length == 0;
+    }
+
+    private async Task LookAgainAsync(TimeSpan delay)
+    {
+        await Task.Delay(delay).ConfigureAwait(false);
+        _dispatcher.Enqueue(() => ShowSyncLine(_engine.Status));
+    }
+
+    private void QueueSync(ChatFolder folder)
+    {
+        var slot = folder == ChatFolder.Archived ? 1 : 0;
+        if (Interlocked.Exchange(ref _queued[slot], 1) == 1) return;
+        _dispatcher.Enqueue(() =>
+        {
+            Volatile.Write(ref _queued[slot], 0);
+            Sync(folder);
+        });
+    }
+
+    /// <summary>Puts the store's newest rows on screen in place. UI thread.</summary>
+    private void Sync(ChatFolder folder)
+    {
+        var list = folder == ChatFolder.Archived ? Archived : Chats;
+        KeyedListSync.Apply(list, _store.Rows(folder), item => item.Id, row => row.Id, row => new ChatItemViewModel(row), (item, row) => item.Update(row));
+
+        if (folder == ChatFolder.Chats && !_firstPageShown && list.Count > 0)
+        {
+            _firstPageShown = true;
+            PerfLog.Milestone("engine-first-chats", list.Count);
+        }
+        ShowSyncLine(_engine.Status);
+    }
+
+    private void ShowUnread(UnreadCounts unread)
+    {
+        // The row shows while anything is archived; its number counts the archived chats with
+        // something unread, as the phone's does (UX-CHAT-48, C1 retest 2026-12-21).
+        HasArchived = unread.Archived > 0;
+        ArchivedCount = unread.ArchivedUnread > 0 ? unread.ArchivedUnread.ToString(System.Globalization.CultureInfo.CurrentCulture) : string.Empty;
+        ArchivedRowName = unread.ArchivedUnread > 0
+            ? AppStrings.Format("EngineArchivedRowName", unread.ArchivedUnread)
+            : AppStrings.Get("EngineArchivedRowNameRead");
+
+        if (_tray is null) return;
+        // UX-NOTIF-12: unread chats that aren't muted. The engine counts them.
+        _tray.SetBadgeCount(_settings.GetValue<bool>("ShowUnreadBadge", true) ? (int)Math.Min(unread.Chats, int.MaxValue) : 0);
+    }
+
+    private static byte[] QrCode(string code)
+    {
+        using var generator = new QRCoder.QRCodeGenerator();
+        using var data = generator.CreateQrCode(code, QRCoder.QRCodeGenerator.ECCLevel.Q);
+        using var png = new QRCoder.PngByteQRCode(data);
+        return png.GetGraphic(5);
+    }
+}

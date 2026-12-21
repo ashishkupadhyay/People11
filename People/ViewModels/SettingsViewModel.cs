@@ -13,6 +13,8 @@ namespace People.ViewModels;
 public partial class SettingsViewModel : ViewModelBase
 {
     private readonly ISettingsService _settingsService;
+    private readonly People.Core.Engine.CoreChoice _core;
+    private readonly ITrayIconService? _tray;
     private readonly IThemeService _themeService;
     private readonly IStartupService? _startupService;
     private readonly SemaphoreSlim _startupLock = new(1, 1);
@@ -94,6 +96,14 @@ public partial class SettingsViewModel : ViewModelBase
 
     [ObservableProperty]
     public partial bool NotificationsEnabled { get; set; } = true;
+
+    /// <summary>"Use the new engine (preview)" (plan-09 C1). It applies at the next start.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NeedsRestartForEngine))]
+    public partial bool UseNewEngine { get; set; }
+
+    /// <summary>The switch differs from the core this run uses: "Restart People to switch".</summary>
+    public bool NeedsRestartForEngine => UseNewEngine != _core.UseEngine;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartMinimized))]
@@ -410,8 +420,10 @@ public partial class SettingsViewModel : ViewModelBase
 
     private readonly ILogger<SettingsViewModel> _logger;
 
-    public SettingsViewModel(ISettingsService settingsService, IThemeService themeService, IDiagnosticsService diagnostics, ILogger<SettingsViewModel> logger, IStartupService? startupService = null)
+    public SettingsViewModel(ISettingsService settingsService, IThemeService themeService, IDiagnosticsService diagnostics, ILogger<SettingsViewModel> logger, IStartupService? startupService = null, People.Core.Engine.CoreChoice? core = null, ITrayIconService? tray = null)
     {
+        _core = core ?? new People.Core.Engine.CoreChoice(false);
+        _tray = tray;
         _settingsService = settingsService;
         _themeService = themeService;
         _diagnostics = diagnostics;
@@ -454,6 +466,7 @@ public partial class SettingsViewModel : ViewModelBase
         EnterSendsMessage = _settingsService.GetValue<bool>("EnterSendsMessage", true);
         IsFlyoutEnabled = _settingsService.GetValue<bool>("FlyoutEnabled", true);
         ShowUnreadBadge = _settingsService.GetValue<bool>("ShowUnreadBadge", true);
+        UseNewEngine = _settingsService.GetValue<bool>(People.Core.Engine.CoreChoice.SettingKey, false);
         NotificationsEnabled = _settingsService.GetValue<bool>("NotificationsEnabled", true);
         StartMinimizedOnStartup = _settingsService.GetValue<bool>("StartMinimizedOnStartup", true);
         WhatsAppBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_WhatsApp", true) ? "Brand" : "Accent";
@@ -554,6 +567,12 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnShowUnreadBadgeChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("ShowUnreadBadge", value); }
 
     partial void OnNotificationsEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("NotificationsEnabled", value); }
+
+    partial void OnUseNewEngineChanged(bool value) { if (!_isInitializing) _settingsService.SetValue(People.Core.Engine.CoreChoice.SettingKey, value); }
+
+    /// <summary>Quits cleanly and starts again with the other core.</summary>
+    [RelayCommand]
+    private void RestartApp() => _tray?.RestartApplication();
 
     partial void OnRunAtStartupChanged(bool value)
     {

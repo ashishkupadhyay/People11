@@ -1,0 +1,125 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using People.Core.Engine;
+using People.Core.Helpers;
+
+namespace People.Core.Tests.Engine;
+
+/// <summary>The words of a row of the new chat list, with made-up people (SEC-REL-03).</summary>
+[TestClass]
+public sealed class ChatRowTextTests
+{
+    private static readonly Dictionary<string, string> Strings = new()
+    {
+        [ChatRowText.UnknownPerson] = "Unknown",
+        [ChatRowText.UnnamedGroup] = "Group",
+        [ChatRowText.You] = "You",
+        [ChatRowText.SenderFormat] = "{0}: {1}",
+        [ChatRowText.YouDeleted] = "You deleted this message",
+        [ChatRowText.Deleted] = "This message was deleted",
+        [ChatRowText.VoiceFormat] = "Voice message {0}",
+        [ChatRowText.Yesterday] = "Yesterday",
+        [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
+        [ChatRowText.KindKey(MessageKind.Document)] = "Document",
+        [ChatRowText.KindKey(MessageKind.Undecryptable)] = "Waiting for this message",
+    };
+
+    private static string Text(string key) => Strings[key];
+
+    private static readonly PersonRow Me = new(0, null, null, false);
+    private static readonly PersonRow Ana = new(3, "491111@s.whatsapp.net", "Ana Silva", true);
+    private static readonly PersonRow Unsaved = new(4, "4915123456789@s.whatsapp.net", null, false);
+    private static readonly PersonRow Ben = new(6, "4922222@s.whatsapp.net", "Ben", false);
+
+    private static ChatRow Row(ChatKind kind = ChatKind.Person, PersonRow? person = null, string? title = null, PreviewRow? preview = null) =>
+        new(1, kind, ChatFolder.Chats, 0, 1, kind == ChatKind.Person ? null : "1203630@g.us", title, null, 0, false, 0, 0, false,
+            kind == ChatKind.Person ? person ?? Ana : null, preview);
+
+    private static PreviewRow Message(MessageKind kind, PersonRow sender, string? text = null, string? file = null, long? ms = null, bool revoked = false) =>
+        new(9, kind, text, file, ms, revoked, MessageAck.Server, null, sender);
+
+    [TestMethod]
+    public void Title_FollowsTheNameRules()
+    {
+        Assert.AreEqual("Ana Silva", ChatRowText.Title(Row(), Text));
+        Assert.AreEqual(PhoneNumberHelper.FormatPhoneNumber("4915123456789"), ChatRowText.Title(Row(person: Unsaved), Text));
+        Assert.AreEqual("Unknown", ChatRowText.Title(Row(person: new PersonRow(5, "71111@lid", null, false)), Text));
+        Assert.AreEqual("~Ben", ChatRowText.Title(Row(person: Ben), Text), "a name Ben chose, not saved");
+        Assert.AreEqual("Book club", ChatRowText.Title(Row(ChatKind.Group, title: "Book club"), Text));
+        Assert.AreEqual("Group", ChatRowText.Title(Row(ChatKind.Group, title: " "), Text));
+    }
+
+    [TestMethod]
+    public void PreviewLine_SaysWhoAndWhat()
+    {
+        Assert.AreEqual("hello there", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Text, Ana, "hello\nthere")), Text));
+        Assert.AreEqual("You: hi", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Text, Me, "hi")), Text));
+        Assert.AreEqual("Ana Silva: Photo", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Image, Ana)), Text));
+        Assert.AreEqual("~Ben: hi", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Text, Ben, "hi")), Text));
+        Assert.AreEqual("Ana Silva: sunset", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Image, Ana, "sunset")), Text));
+        Assert.AreEqual("Voice message 0:12", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Voice, Ana, ms: 12_400)), Text));
+        Assert.AreEqual("You: Voice message 1:02:03", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Voice, Me, ms: 3_723_000)), Text));
+        Assert.AreEqual("notes.pdf", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Document, Ana, file: "notes.pdf")), Text));
+        Assert.AreEqual("Waiting for this message", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Undecryptable, Ana)), Text));
+        Assert.AreEqual(string.Empty, ChatRowText.PreviewLine(Row(), Text));
+    }
+
+    [TestMethod]
+    public void Preview_Deleted_IsMarked()
+    {
+        Assert.AreEqual(("You", "You deleted this message", true), ChatRowText.Preview(Row(preview: Message(MessageKind.Image, Me, revoked: true)), Text));
+        Assert.AreEqual((string.Empty, "This message was deleted", true), ChatRowText.Preview(Row(preview: Message(MessageKind.Text, Ana, "x", revoked: true)), Text));
+    }
+
+    [TestMethod]
+    public void Time_TodayYesterdayWeekdayDate()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 21, 15, 0, 0, TimeSpan.FromHours(5.5));
+            long At(DateTimeOffset t) => t.ToUnixTimeMilliseconds();
+            Assert.AreEqual("09:05", ChatRowText.Time(At(now.Date.AddHours(9).AddMinutes(5).ToDateTimeOffset(now)), now, Text));
+            Assert.AreEqual("Yesterday", ChatRowText.Time(At(now.AddDays(-1)), now, Text));
+            Assert.AreEqual("Thursday", ChatRowText.Time(At(now.AddDays(-4)), now, Text));
+            Assert.AreEqual("12/01/2026", ChatRowText.Time(At(now.AddDays(-20)), now, Text));
+            Assert.AreEqual(string.Empty, ChatRowText.Time(0, now, Text));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
+
+    [TestMethod]
+    public void KeyedListSync_ChangesInPlaceAndKeepsItems()
+    {
+        var list = new ObservableCollection<Item>([new(1, "a"), new(2, "b"), new(3, "c")]);
+        var two = list[1];
+        var resets = 0;
+        list.CollectionChanged += (_, e) => { if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset) resets++; };
+
+        var changed = KeyedListSync.Apply(list, [(4, "d"), (2, "B"), (1, "a")], i => i.Id, r => r.Item1,
+            r => new Item(r.Item1, r.Item2), (i, r) => i.Text = r.Item2);
+
+        Assert.IsTrue(changed);
+        CollectionAssert.AreEqual(new long[] { 4, 2, 1 }, list.Select(i => i.Id).ToArray());
+        Assert.AreSame(two, list[1], "the item stays, its row changes");
+        Assert.AreEqual("B", two.Text);
+        Assert.AreEqual(0, resets);
+        Assert.IsFalse(KeyedListSync.Apply(list, [(4, "d"), (2, "B"), (1, "a")], i => i.Id, r => r.Item1,
+            r => new Item(r.Item1, r.Item2), (i, r) => i.Text = r.Item2));
+    }
+
+    public sealed class Item(long id, string text)
+    {
+        public long Id { get; } = id;
+        public string Text { get; set; } = text;
+    }
+}
+
+internal static class DateTimeExtensions
+{
+    public static DateTimeOffset ToDateTimeOffset(this DateTime date, DateTimeOffset like) => new(date, like.Offset);
+}

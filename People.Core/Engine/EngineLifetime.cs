@@ -1,0 +1,78 @@
+using Microsoft.Extensions.Logging;
+
+namespace People.Core.Engine;
+
+/// <summary>
+/// Which WhatsApp core this run of People uses. Read once at start from the setting
+/// <see cref="SettingKey"/>: only one core runs at a time, so a change needs a restart (plan-09 C1).
+/// </summary>
+public sealed record CoreChoice(bool UseEngine)
+{
+    /// <summary>"Use the new engine (preview)" in Settings. Off by default.</summary>
+    public const string SettingKey = "UseNewEngine";
+}
+
+/// <summary>
+/// Starts and stops the new core for the app: once, in its own folder (<c>LocalState\engine</c>,
+/// plan-09 C1 decision 1), and links again after the phone removed this device.
+/// </summary>
+public sealed class EngineLifetime(IEngineClient engine, ChatListStore store, string folder, ILogger<EngineLifetime>? logger = null)
+{
+    private readonly Lock _lock = new();
+    private Task? _starting;
+
+    /// <summary>True once a start was asked for.</summary>
+    public bool IsStarted
+    {
+        get { lock (_lock) return _starting is not null; }
+    }
+
+    /// <summary>Starts the core, once. A failed start can be tried again.</summary>
+    public Task StartAsync()
+    {
+        lock (_lock)
+        {
+            if (_starting is { IsFaulted: false, IsCanceled: false }) return _starting;
+            return _starting = StartOnceAsync();
+        }
+    }
+
+    /// <summary>Closes the core's files for the app's end. Nothing happens if it never started.</summary>
+    public async Task ShutDownAsync()
+    {
+        if (!IsStarted) return;
+        await engine.ShutDownAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Starts again with the same account: after a failed start, or when nobody scanned the codes
+    /// in time (a new session gives new codes).
+    /// </summary>
+    public async Task StartAgainAsync()
+    {
+        if (IsStarted) await engine.ShutDownAsync().ConfigureAwait(false);
+        lock (_lock) _starting = null;
+        await StartAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// After the phone removed this device, or the store's key was lost: deletes the account's files
+    /// (SEC-DATA-04) and starts again, which shows a new code.
+    /// </summary>
+    public async Task LinkAgainAsync()
+    {
+        logger?.LogInformation("The new core links again: its account files are deleted.");
+        await engine.ShutDownAsync().ConfigureAwait(false);
+        await engine.ForgetAsync(folder).ConfigureAwait(false);
+        store.Clear();
+        lock (_lock) _starting = null;
+        await StartAsync().ConfigureAwait(false);
+    }
+
+    private async Task StartOnceAsync()
+    {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        await engine.StartAsync(folder).ConfigureAwait(false);
+        Diagnostics.PerfLog.Stage("engine-start", (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+    }
+}

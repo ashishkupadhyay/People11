@@ -7,4 +7,6 @@ public interface ITrayIconService
     void ShowFlyout();
     void HideFlyout();
     void ShowNotification(string title, string message);
+    /// <summary>Quits People cleanly and starts it again, for a setting that needs a restart.</summary>
+    void RestartApplication();
 }

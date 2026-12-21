@@ -49,15 +49,19 @@ public class TrayIconService : ITrayIconService
 
     private readonly ProviderManager _providers;
     private readonly ILogger<TrayIconService> _logger;
+    /// <summary>The new core, when the preview is on (plan-09 C1). It has no taskbar window yet.</summary>
+    private readonly People.Core.Engine.EngineLifetime? _engine;
+    private bool _restarting; // UI thread only
     private TaskbarIcon? _taskbarIcon;
     private FlyoutWindow? _flyoutWindow;
     private MenuFlyout? _contextMenu;
     private bool _quitting; // UI thread only
 
-    public TrayIconService(ProviderManager providers, ILogger<TrayIconService> logger)
+    public TrayIconService(ProviderManager providers, ILogger<TrayIconService> logger, People.Core.Engine.EngineLifetime? engine = null)
     {
         _providers = providers;
         _logger = logger;
+        _engine = engine;
     }
 
     public void Initialize()
@@ -83,9 +87,13 @@ public class TrayIconService : ITrayIconService
                     _taskbarIcon.LeftClickCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(ToggleFlyout);
                     _taskbarIcon.ForceCreate();
 
-                    // Pre-warm the flyout window in the background so opening is instant without black flash
-                    _flyoutWindow = new FlyoutWindow();
-                    _flyoutWindow.Closed += (s, e) => _flyoutWindow = null;
+                    // Pre-warm the flyout window in the background so opening is instant without black flash.
+                    // The new core's preview has no flyout yet: the icon opens the window.
+                    if (_engine == null)
+                    {
+                        _flyoutWindow = new FlyoutWindow();
+                        _flyoutWindow.Closed += (s, e) => _flyoutWindow = null;
+                    }
 
                     Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
                 }
@@ -254,6 +262,16 @@ public class TrayIconService : ITrayIconService
         App.Current.MainWindow?.DispatcherQueue.TryEnqueue(() => _ = QuitAsync());
     }
 
+    /// <summary>Quits as <see cref="QuitApplication"/> does, then starts People again (the preview switch, plan-09 C1).</summary>
+    public void RestartApplication()
+    {
+        App.Current.MainWindow?.DispatcherQueue.TryEnqueue(() =>
+        {
+            _restarting = true;
+            _ = QuitAsync();
+        });
+    }
+
     /// <summary>
     /// Quits: the window and the tray icon go at once, then the providers disconnect and finish
     /// saving, and then the process ends (UX-NOTIF-17). Whatever fails, People still exits.
@@ -287,6 +305,25 @@ public class TrayIconService : ITrayIconService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Quit: the providers didn't close in time.");
+        }
+
+        if (_engine != null)
+        {
+            try
+            {
+                await _engine.ShutDownAsync().WaitAsync(QuitLimit);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Quit: the new core didn't close in time.");
+            }
+        }
+
+        if (_restarting)
+        {
+            // Ends this process and starts a new one; it returns only when that failed.
+            var failure = Microsoft.Windows.AppLifecycle.AppInstance.Restart(string.Empty);
+            _logger.LogWarning("Restart failed ({Reason}); People quits instead.", failure);
         }
 
         try
@@ -358,6 +395,12 @@ public class TrayIconService : ITrayIconService
 
     public void ShowFlyout(POINT? anchorPos)
     {
+        if (_engine != null)
+        {
+            App.Current.BringToForeground();
+            return;
+        }
+
         App.Current.MainWindow?.DispatcherQueue.TryEnqueue(() =>
         {
             if (_flyoutWindow == null)

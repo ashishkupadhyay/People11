@@ -1,0 +1,126 @@
+using System;
+using System.Collections.Generic;
+using CommunityToolkit.Mvvm.ComponentModel;
+using People.Core.Engine;
+using People.Helpers;
+
+namespace People.ViewModels.Engine;
+
+/// <summary>
+/// One row of the new core's chat list (plan-09 C1). It wraps one immutable <see cref="ChatRow"/>
+/// (ADR-P4) and turns it into words once, when the row changes, not on every bind. A new row
+/// replaces the old one in place (UX-CHAT-03).
+/// </summary>
+public sealed partial class ChatItemViewModel : ObservableObject
+{
+    private static readonly Func<string, string> Text = AppStrings.Get;
+
+    public ChatItemViewModel(ChatRow row)
+    {
+        Row = row;
+        Refresh(DateTimeOffset.Now);
+    }
+
+    public long Id => Row.Id;
+
+    public ChatRow Row { get; private set; }
+
+    public bool IsGroup => Row.Kind != ChatKind.Person;
+
+    /// <summary>The seed of the avatar's colour: the chat's ID, which doesn't change with its name.</summary>
+    public string ColorSeed => Row.Jid ?? Row.Person?.Jid ?? Row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    [ObservableProperty]
+    public partial string Title { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string Initials { get; private set; } = string.Empty;
+
+    /// <summary>The preview as one line, when it isn't a deleted message.</summary>
+    [ObservableProperty]
+    public partial string PreviewLine { get; private set; } = string.Empty;
+
+    /// <summary>A deleted message: "You" or the sender before the icon (UX-CHAT-02).</summary>
+    [ObservableProperty]
+    public partial string DeletedPrefix { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string DeletedText { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial bool IsDeleted { get; private set; }
+
+    [ObservableProperty]
+    public partial string Time { get; private set; } = string.Empty;
+
+    /// <summary>The badge: the count, -1 for a dot (marked unread), 0 for none.</summary>
+    [ObservableProperty]
+    public partial int Badge { get; private set; }
+
+    [ObservableProperty]
+    public partial bool HasBadge { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsPinned { get; private set; }
+
+    /// <summary>The ticks of the user's own last message, for the converters today's list uses.</summary>
+    [ObservableProperty]
+    public partial People.Core.Models.MessageStatus Status { get; private set; }
+
+    [ObservableProperty]
+    public partial bool ShowStatusIcon { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsMuted { get; private set; }
+
+    /// <summary>What Narrator reads for the row, in one go (UX-A11Y-04).</summary>
+    [ObservableProperty]
+    public partial string AccessibleName { get; private set; } = string.Empty;
+
+    public void Update(ChatRow row)
+    {
+        if (ReferenceEquals(row, Row) || row == Row) return;
+        Row = row;
+        Refresh(DateTimeOffset.Now);
+    }
+
+    private void Refresh(DateTimeOffset now)
+    {
+        var row = Row;
+        Title = ChatRowText.Title(row, Text);
+        Initials = IsGroup ? string.Empty : People.Core.Models.Chat.ExtractInitials(Title);
+
+        var (sender, body, deleted) = ChatRowText.Preview(row, Text);
+        IsDeleted = deleted;
+        DeletedPrefix = deleted && sender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, sender, string.Empty).TrimEnd() : string.Empty;
+        DeletedText = deleted ? body : string.Empty;
+        PreviewLine = ChatRowText.PreviewLine(row, Text);
+        ShowStatusIcon = row.Preview is { Sender.IsMe: true, Revoked: false };
+        Status = row.Preview is { } preview ? StatusOf(preview) : default;
+
+        Time = ChatRowText.Time(row.LastTsMs, now, Text);
+        var unread = (int)Math.Clamp(row.Unread, 0, int.MaxValue);
+        Badge = unread > 0 ? unread : row.MarkedUnread ? -1 : 0;
+        HasBadge = Badge != 0;
+        IsPinned = row.IsPinned;
+        IsMuted = row.IsMutedAt(now.ToUnixTimeMilliseconds());
+
+        var parts = new List<string>(6) { Title };
+        if (unread > 0) parts.Add(AppStrings.Format("EngineRowUnread", unread));
+        else if (row.MarkedUnread) parts.Add(Text("EngineRowMarkedUnread"));
+        if (IsPinned) parts.Add(Text("EngineRowPinned"));
+        if (IsMuted) parts.Add(Text("EngineRowMuted"));
+        if (PreviewLine.Length > 0) parts.Add(PreviewLine);
+        if (Time.Length > 0) parts.Add(Time);
+        AccessibleName = string.Join(", ", parts);
+    }
+
+    private static People.Core.Models.MessageStatus StatusOf(PreviewRow preview) => preview switch
+    {
+        { SendError: not null } => People.Core.Models.MessageStatus.Failed,
+        { Ack: MessageAck.Pending } => People.Core.Models.MessageStatus.Sending,
+        { Ack: MessageAck.Server } => People.Core.Models.MessageStatus.Sent,
+        { Ack: MessageAck.Delivered } => People.Core.Models.MessageStatus.Delivered,
+        _ => People.Core.Models.MessageStatus.Read,
+    };
+}

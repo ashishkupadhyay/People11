@@ -33,6 +33,10 @@ public enum BridgeStatus
     /// the message keeps the clock and goes again (ADR-P11).
     /// </summary>
     Network = 14,
+    /// <summary>The new core's store can't be opened without linking again (plan-09 C1, ABI 11).</summary>
+    KeyLost = 15,
+    /// <summary>A newer People made the new core's store (ABI 11).</summary>
+    TooNew = 16,
 
     /// <summary>C# only: the bridge's reply failed validation (SEC-FFI-02).</summary>
     InvalidResponse = 100,

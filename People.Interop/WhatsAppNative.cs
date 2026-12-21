@@ -17,13 +17,21 @@ public static unsafe partial class WhatsAppNative
     /// The bridge ABI this build was written against. Must equal <c>WA_ABI_VERSION</c> in
     /// <c>lib.rs</c> (ARCH-FFI-13).
     /// </summary>
-    public const uint ExpectedAbiVersion = 10;
+    public const uint ExpectedAbiVersion = 11;
 
     static WhatsAppNative()
     {
         // SEC-FFI-01: load the bridge by absolute path from the app's own folder (the package
         // install folder when packaged), never through a DLL search.
         NativeLibrary.SetDllImportResolver(typeof(WhatsAppNative).Assembly, ResolveBridge);
+    }
+
+    /// <summary>
+    /// Runs the static constructor, which sets the resolver for the whole assembly. Other classes
+    /// that import from the bridge (<c>Engine.EngineNative</c>) call it before their first call.
+    /// </summary>
+    internal static void EnsureResolver()
+    {
     }
 
     private static IntPtr ResolveBridge(string libraryName, Assembly assembly, DllImportSearchPath? searchPath)

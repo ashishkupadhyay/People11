@@ -1,0 +1,187 @@
+namespace People.Core.Engine;
+
+// What the new core (plan-09) hands to the app, as the Rust side writes it in
+// native\whatsapp-bridge\src\engine\ffi\rows.rs. Keep the two in step: EngineJson reads them.
+// Every row is immutable (ADR-P4): a change comes as a new row.
+
+/// <summary>Where a chat is shown. The numbers are the store's.</summary>
+public enum ChatFolder
+{
+    /// <summary>Not shown any more: cleared, deleted or nothing to show.</summary>
+    Hidden = 0,
+    Chats = 1,
+    Archived = 2,
+    Locked = 3,
+}
+
+public enum ChatKind
+{
+    Person = 0,
+    Group = 1,
+    Broadcast = 2,
+}
+
+/// <summary>The kind of a message, as the store keeps it (<c>ingest/content.rs</c>).</summary>
+public enum MessageKind
+{
+    Missing = 0,
+    Text = 1,
+    Image = 2,
+    Video = 3,
+    VideoNote = 4,
+    Gif = 5,
+    Audio = 6,
+    Voice = 7,
+    Document = 8,
+    Sticker = 9,
+    Location = 10,
+    LiveLocation = 11,
+    Contacts = 12,
+    Poll = 13,
+    GroupInvite = 14,
+    Event = 15,
+    System = 16,
+    Unsupported = 17,
+    Undecryptable = 18,
+    ViewOnce = 19,
+}
+
+/// <summary>How far a message of the user got.</summary>
+public enum MessageAck
+{
+    Pending = 0,
+    Server = 1,
+    Delivered = 2,
+    Read = 3,
+    Played = 4,
+}
+
+/// <summary>A person. Id 0 is the user.</summary>
+/// <param name="Saved">The name is from the phone's contacts; otherwise the person chose it (ADR-006).</param>
+public sealed record PersonRow(long Id, string? Jid, string? Name, bool Saved)
+{
+    public bool IsMe => Id == 0;
+}
+
+/// <summary>The newest message of a chat, as far as a row of the list shows it.</summary>
+public sealed record PreviewRow(
+    long MsgId,
+    MessageKind Kind,
+    string? Text,
+    string? FileName,
+    long? DurationMs,
+    bool Revoked,
+    MessageAck Ack,
+    long? SendError,
+    PersonRow Sender);
+
+/// <summary>One row of the chat list.</summary>
+/// <param name="LastTsMs">The preview's time; without one, the last time something happened.</param>
+/// <param name="Jid">The chat's own ID; <see langword="null"/> when <see cref="Person"/> has it.</param>
+/// <param name="MutedUntilMs">0 not muted, -1 for good.</param>
+/// <param name="Person">The other person in a chat of two.</param>
+public sealed record ChatRow(
+    long Id,
+    ChatKind Kind,
+    ChatFolder Folder,
+    long PinnedTsMs,
+    long LastTsMs,
+    string? Jid,
+    string? Title,
+    string? AvatarId,
+    long Unread,
+    bool MarkedUnread,
+    long MutedUntilMs,
+    long EphemeralExpiryS,
+    bool HistoryComplete,
+    PersonRow? Person,
+    PreviewRow? Preview)
+{
+    public bool IsPinned => PinnedTsMs > 0;
+
+    public ChatPlace Place => new(PinnedTsMs, LastTsMs, Id);
+
+    public bool IsMutedAt(long nowMs) => MutedUntilMs == -1 || MutedUntilMs > nowMs;
+}
+
+/// <summary>A row's position in its folder: pinned first, then the newest, then the highest ID.</summary>
+public readonly record struct ChatPlace(long PinnedTsMs, long LastTsMs, long Id) : IComparable<ChatPlace>
+{
+    /// <summary>Negative when this place is shown above <paramref name="other"/>.</summary>
+    public int CompareTo(ChatPlace other)
+    {
+        var order = other.PinnedTsMs.CompareTo(PinnedTsMs);
+        if (order != 0) return order;
+        order = other.LastTsMs.CompareTo(LastTsMs);
+        return order != 0 ? order : other.Id.CompareTo(Id);
+    }
+}
+
+/// <summary>A page of chats and the store's revision when it was read.</summary>
+public sealed record ChatPage(long Rev, IReadOnlyList<ChatRow> Chats);
+
+/// <summary>A chat that became part of another one.</summary>
+public sealed record MergedChat(long Gone, long Into);
+
+/// <summary>Everything that changed after a revision.</summary>
+/// <param name="Chats">Chats with any change. With <see cref="ChatFolder.Hidden"/> they leave the list.</param>
+/// <param name="People">People with another name or picture.</param>
+/// <param name="HistoryWaiting">Pieces of history from the phone that aren't stored yet.</param>
+public sealed record ChatChanges(
+    long Rev,
+    IReadOnlyList<ChatRow> Chats,
+    IReadOnlyList<MergedChat> Merged,
+    IReadOnlyList<long> People,
+    long HistoryWaiting);
+
+/// <summary>
+/// What is unread in the chat list (muted and archived chats don't count), the archive's size, and
+/// how many archived chats have something unread: the Archived row's number, as on the phone.
+/// </summary>
+public sealed record UnreadCounts(long Chats, long Messages, long Archived, long ArchivedUnread)
+{
+    public static readonly UnreadCounts None = new(0, 0, 0, 0);
+}
+
+public enum EnginePhase
+{
+    Connecting,
+    /// <summary>A code to scan is on screen.</summary>
+    Linking,
+    Connected,
+    Ended,
+}
+
+/// <summary>Why the core stopped for good.</summary>
+public enum EngineEnd
+{
+    None,
+    /// <summary>The account was never linked; the core asks for a code next.</summary>
+    NotLinked,
+    /// <summary>The phone removed this device.</summary>
+    LoggedOut,
+    /// <summary>Another copy of this device connected.</summary>
+    Replaced,
+    Banned,
+    /// <summary>WhatsApp no longer accepts this version.</summary>
+    Outdated,
+    /// <summary>WhatsApp refused the connection for another reason.</summary>
+    Refused,
+}
+
+/// <summary>The connection, as the core reports it.</summary>
+/// <param name="CatchingUp">Messages the server still holds for this device after a connect.</param>
+/// <param name="Code">The code to show as a QR code while <see cref="EnginePhase.Linking"/>. It goes to the screen only.</param>
+public sealed record EngineStatus(
+    EnginePhase Phase,
+    long CatchingUp = 0,
+    string? Code = null,
+    long ValidMs = 0,
+    EngineEnd End = EngineEnd.None,
+    long BannedForMs = 0)
+{
+    public static readonly EngineStatus Starting = new(EnginePhase.Connecting);
+
+    /// <summary>Hides the code from logs and records printed in tests (SEC-LOG-01).</summary>
+    public override string ToString() => $"{Phase} (catching up {CatchingUp}, end {End})";
+}

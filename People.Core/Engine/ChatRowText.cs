@@ -1,0 +1,114 @@
+using System.Globalization;
+using People.Core.Helpers;
+
+namespace People.Core.Engine;
+
+/// <summary>
+/// The words of a chat list row of the new core: its name, its preview and its time. Pure, so the
+/// rules are tested without the UI. <c>text</c> looks a key up in the app's strings (UX-LOC-01); the
+/// keys are the constants below.
+/// </summary>
+public static class ChatRowText
+{
+    public const string UnknownPerson = "EngineUnknownPerson";
+    public const string UnnamedGroup = "EngineUnnamedGroup";
+    public const string You = "EnginePreviewYou";
+    public const string SenderFormat = "EnginePreviewSender";
+    public const string YouDeleted = "MessageRowYouDeleted";
+    public const string Deleted = "MessageRowDeleted";
+    public const string VoiceFormat = "EnginePreviewVoice";
+    public const string Yesterday = "EngineYesterday";
+
+    /// <summary>The key of each kind's word, when the message has no text of its own to show.</summary>
+    public static string KindKey(MessageKind kind) => $"EnginePreview{kind}";
+
+    /// <summary>The chat's name (ADR-006): the group's subject, or the saved name, "~" and the name the person chose, or their number.</summary>
+    public static string Title(ChatRow row, Func<string, string> text)
+    {
+        if (row.Kind != ChatKind.Person)
+        {
+            return string.IsNullOrWhiteSpace(row.Title) ? text(UnnamedGroup) : row.Title;
+        }
+        return Name(row.Person, text) ?? Number(row.Jid) ?? text(UnknownPerson);
+    }
+
+    /// <summary>
+    /// The preview: who sent it (empty in a chat of two, unless it is the user) and what it is.
+    /// <c>Deleted</c> is true for a message deleted for everyone, which is shown with its icon (UX-CHAT-02).
+    /// </summary>
+    public static (string Sender, string Body, bool Deleted) Preview(ChatRow row, Func<string, string> text)
+    {
+        if (row.Preview is not { } preview) return (string.Empty, string.Empty, false);
+
+        var sender = preview.Sender.IsMe ? text(You)
+            : row.Kind == ChatKind.Person ? string.Empty
+            : Name(preview.Sender, text) ?? text(UnknownPerson);
+
+        if (preview.Revoked)
+        {
+            return (sender, text(preview.Sender.IsMe ? YouDeleted : Deleted), true);
+        }
+
+        var words = OneLine(preview.Text);
+        var body = preview.Kind switch
+        {
+            MessageKind.Text => words ?? string.Empty,
+            MessageKind.Voice => string.Format(CultureInfo.CurrentCulture, text(VoiceFormat), Duration(preview.DurationMs)),
+            MessageKind.Document => words ?? OneLine(preview.FileName) ?? text(KindKey(preview.Kind)),
+            // A caption, a poll's question, an event's name: they say more than the kind's word.
+            _ => words ?? text(KindKey(preview.Kind)),
+        };
+        return (sender, body, false);
+    }
+
+    /// <summary>The preview as one line: "You: hello", "Ana: Photo".</summary>
+    public static string PreviewLine(ChatRow row, Func<string, string> text)
+    {
+        var (sender, body, _) = Preview(row, text);
+        return sender.Length == 0 ? body : string.Format(CultureInfo.CurrentCulture, text(SenderFormat), sender, body);
+    }
+
+    /// <summary>The row's time: the time today, "Yesterday", the weekday in the last week, then the date.</summary>
+    public static string Time(long ms, DateTimeOffset now, Func<string, string> text)
+    {
+        if (ms <= 0) return string.Empty;
+        var local = DateTimeOffset.FromUnixTimeMilliseconds(ms).ToOffset(now.Offset);
+        var today = now.Date;
+        if (local.Date == today) return local.ToString("t", CultureInfo.CurrentCulture);
+        if (local.Date == today.AddDays(-1)) return text(Yesterday);
+        if (local.Date > today.AddDays(-7)) return local.ToString("dddd", CultureInfo.CurrentCulture);
+        return local.ToString("d", CultureInfo.CurrentCulture);
+    }
+
+    private static string? Name(PersonRow? person, Func<string, string> text)
+    {
+        if (person is null) return null;
+        // ADR-006: a name the person chose shows as "~Name", as in today's list (C1 retest, 2026-12-21).
+        if (!string.IsNullOrWhiteSpace(person.Name)) return person.Saved ? person.Name : ContactNameHelper.FormatPushName(person.Name);
+        return Number(person.Jid);
+    }
+
+    /// <summary>The phone number of a phone-number ID; <see langword="null"/> for a LID or a group.</summary>
+    private static string? Number(string? jid)
+    {
+        if (jid is null || !jid.EndsWith("@s.whatsapp.net", StringComparison.Ordinal)) return null;
+        var user = jid[..jid.IndexOf('@')];
+        var colon = user.IndexOf(':');
+        if (colon >= 0) user = user[..colon];
+        return user.Length == 0 ? null : PhoneNumberHelper.FormatPhoneNumber(user);
+    }
+
+    private static string? OneLine(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return value.ReplaceLineEndings(" ").Trim();
+    }
+
+    private static string Duration(long? ms)
+    {
+        var seconds = Math.Max(0, (ms ?? 0) / 1000);
+        return seconds >= 3600
+            ? $"{seconds / 3600}:{seconds / 60 % 60:00}:{seconds % 60:00}"
+            : $"{seconds / 60}:{seconds % 60:00}";
+    }
+}

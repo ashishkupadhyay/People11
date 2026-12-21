@@ -29,7 +29,9 @@ public sealed partial class MainShellPage : Page
         if (navServiceCore is People.Services.NavigationService navService)
         {
             navService.Initialize(ContentFrame);
-            navService.Configure("Chats", typeof(Views.ChatListPage));
+            // Plan-09 C1: with the preview on, WhatsApp opens the new core's chat list.
+            var core = App.Current.Services.GetRequiredService<People.Core.Engine.CoreChoice>();
+            navService.Configure("Chats", core.UseEngine ? typeof(Views.EngineChatListPage) : typeof(Views.ChatListPage));
             navService.Configure("Conversation", typeof(Views.ConversationPage));
             navService.Configure("Settings", typeof(Views.SettingsPage));
             navService.Configure("ComingSoon", typeof(Views.ComingSoonPage));
@@ -190,6 +192,11 @@ public sealed partial class MainShellPage : Page
             return;
         }
 
+        if (ContentFrame.Content is Views.EngineChatListPage engineList && engineList.TryGoBack())
+        {
+            return;
+        }
+
         if (ContentFrame.CanGoBack)
         {
             ContentFrame.GoBack();
@@ -212,6 +219,10 @@ public sealed partial class MainShellPage : Page
         else if (ContentFrame.Content is Views.ConversationPage convPage)
         {
             themeService.SetActivePlatform(convPage.ViewModel.CurrentChat?.PlatformId);
+        }
+        else if (ContentFrame.Content is Views.EngineChatListPage)
+        {
+            themeService.SetActivePlatform("WhatsApp");
         }
         else if (ContentFrame.Content is not Views.ChatListPage)
         {

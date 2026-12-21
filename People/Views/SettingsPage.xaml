@@ -367,6 +367,31 @@
                         </ui:SettingsExpander.Items>
                     </ui:SettingsExpander>
 
+                    <!-- Preview (plan-09 C1): the new WhatsApp core, off by default. Only one core runs,
+                         so a change applies after a restart; the bar sits above the setting (UX-CTRL-10). -->
+                    <TextBlock x:Uid="PreviewHeader"
+                               Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />
+
+                    <InfoBar x:Uid="EngineRestartBar"
+                             IsOpen="{x:Bind ViewModel.NeedsRestartForEngine, Mode=OneWay}"
+                             Severity="Informational"
+                             IsClosable="False">
+                        <InfoBar.ActionButton>
+                            <Button x:Uid="EngineRestartButton" HorizontalAlignment="Right"
+                                    Command="{x:Bind ViewModel.RestartAppCommand}"
+                                    AutomationProperties.AutomationId="EngineRestartBtn" />
+                        </InfoBar.ActionButton>
+                    </InfoBar>
+
+                    <ui:SettingsCard x:Uid="EngineCard">
+                        <ui:SettingsCard.HeaderIcon>
+                            <FontIcon Glyph="&#xF196;" />
+                        </ui:SettingsCard.HeaderIcon>
+                        <ToggleSwitch x:Uid="EngineToggle"
+                                      IsOn="{x:Bind ViewModel.UseNewEngine, Mode=TwoWay}"
+                                      AutomationProperties.AutomationId="EngineToggle" />
+                    </ui:SettingsCard>
+
                     <!-- About -->
                     <TextBlock x:Uid="AboutHeader"
                                Style="{StaticResource SettingsSectionHeaderTextBlockStyle}" />

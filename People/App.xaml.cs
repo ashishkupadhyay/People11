@@ -128,7 +128,11 @@ public partial class App : Application
         services.AddSingleton(fileLogs);
         services.AddSingleton<IDiagnosticsService, DiagnosticsService>();
 
-        services.AddSingleton<ISettingsService, SettingsService>();
+        // Made here, before the container: the preview setting decides which core is registered.
+        var settings = new SettingsService();
+        services.AddSingleton<ISettingsService>(settings);
+        var core = new People.Core.Engine.CoreChoice(settings.GetValue<bool>(People.Core.Engine.CoreChoice.SettingKey, false));
+        services.AddSingleton(core);
         services.AddSingleton<ICredentialStore, SecureCredentialStore>();
         
         // Navigation and Theme
@@ -145,20 +149,43 @@ public partial class App : Application
             services.AddSingleton<IDispatcherService>(new DispatcherService(dispatcherQueue));
         }
 
-        // Providers
-        services.AddSingleton<IMessagingProvider, People.Providers.WhatsApp.WhatsAppProvider>();
+        // Providers. Only one WhatsApp core runs (plan-09 C1): with the preview on, the old provider
+        // and its view models aren't registered, so nothing can make them.
+        if (core.UseEngine)
+        {
+            AddEngine(services);
+        }
+        else
+        {
+            services.AddSingleton<IMessagingProvider, People.Providers.WhatsApp.WhatsAppProvider>();
+            services.AddSingleton<ChatListViewModel>();
+            services.AddSingleton<ConversationViewModel>();
+        }
         services.AddSingleton<ProviderManager>();
 
         // ViewModels
         services.AddSingleton<MainWindowViewModel>();
-        services.AddSingleton<ChatListViewModel>();
-        services.AddSingleton<ConversationViewModel>();
         services.AddTransient<SettingsViewModel>();
 
         // Windows
         services.AddTransient<MainWindow>();
 
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>The new core (plan-09 C1), in its own folder <c>LocalState\engine</c>.</summary>
+    private static void AddEngine(ServiceCollection services)
+    {
+        var folder = Path.Combine(ApplicationData.Current.LocalFolder.Path, "engine");
+        services.AddSingleton<People.Interop.Engine.EngineClient>();
+        services.AddSingleton<People.Core.Engine.IEngineClient>(sp => sp.GetRequiredService<People.Interop.Engine.EngineClient>());
+        services.AddSingleton<People.Core.Engine.ChatListStore>();
+        services.AddSingleton(sp => new People.Core.Engine.EngineLifetime(
+            sp.GetRequiredService<People.Core.Engine.IEngineClient>(),
+            sp.GetRequiredService<People.Core.Engine.ChatListStore>(),
+            folder,
+            sp.GetService<ILogger<People.Core.Engine.EngineLifetime>>()));
+        services.AddSingleton<People.ViewModels.Engine.EngineChatListViewModel>();
     }
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
@@ -208,7 +235,9 @@ public partial class App : Application
             // SEC-FILE-06: remove opened-file copies left by a previous session or crash.
             _ = System.Threading.Tasks.Task.Run(() => People.Helpers.ReceivedFileLauncher.CleanUp(_logger, keepCurrentSession: true));
 
-            _ = System.Threading.Tasks.Task.Run(async () =>
+            // The old core's database, warmed for its chat list. The new core has its own (plan-09 C1).
+            bool usesEngine = Services.GetRequiredService<People.Core.Engine.CoreChoice>().UseEngine;
+            if (!usesEngine) _ = System.Threading.Tasks.Task.Run(async () =>
             {
                 try
                 {

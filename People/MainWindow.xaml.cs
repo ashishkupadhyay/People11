@@ -238,6 +238,9 @@ public sealed partial class MainWindow : Window
 
     public static bool HasActiveOrSignedInPlatform(IServiceProvider services)
     {
+        // The new core's page links the PC itself, and the old provider must not be made (plan-09 C1).
+        if (services.GetService<People.Core.Engine.CoreChoice>()?.UseEngine == true) return true;
+
         try
         {
             var providerManager = services.GetService<People.Providers.ProviderManager>();
