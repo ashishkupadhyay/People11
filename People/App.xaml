@@ -111,6 +111,8 @@
                     <SvgImageSource x:Key="DiscordIconSource" UriSource="ms-appx:///Assets/Icons/Platform_Icons/Discord-Logo-White.svg" />
                     <SvgImageSource x:Key="WhatsAppDoodleSource" UriSource="ms-appx:///Assets/Background/whatsapp_doodle_dark.svg" />
                     <x:Double x:Key="WhatsAppDoodleOpacity">0.05</x:Double>
+                    <!-- Read ticks (plan-09 C2 test): WhatsApp's blue in Dark; darker in Light, where it had 2.2:1 on white. -->
+                    <SolidColorBrush x:Key="ReadTickBrush" Color="#53BDEB" />
                 </ResourceDictionary>
                 
                 <ResourceDictionary x:Key="Light">
@@ -123,6 +125,7 @@
                     <SvgImageSource x:Key="DiscordIconSource" UriSource="ms-appx:///Assets/Icons/Platform_Icons/Discord-Logo-Black.svg" />
                     <SvgImageSource x:Key="WhatsAppDoodleSource" UriSource="ms-appx:///Assets/Background/whatsapp_doodle_light.svg" />
                     <x:Double x:Key="WhatsAppDoodleOpacity">0.06</x:Double>
+                    <SolidColorBrush x:Key="ReadTickBrush" Color="#0B8AC9" />
                     <SolidColorBrush x:Key="SyncingWhatsAppLogoBrush" Color="#B5B5B5" />
                 </ResourceDictionary>
                 
@@ -136,6 +139,8 @@
                     <SvgImageSource x:Key="DiscordIconSource" UriSource="ms-appx:///Assets/Icons/Platform_Icons/Discord-Logo-White.svg" />
                     <SvgImageSource x:Key="WhatsAppDoodleSource" UriSource="ms-appx:///Assets/Background/whatsapp_doodle_dark.svg" />
                     <x:Double x:Key="WhatsAppDoodleOpacity">0.05</x:Double>
+                    <!-- Read ticks (plan-09 C2 test): WhatsApp's blue in Dark; darker in Light, where it had 2.2:1 on white. -->
+                    <SolidColorBrush x:Key="ReadTickBrush" Color="#53BDEB" />
                     <SolidColorBrush x:Key="SyncingWhatsAppLogoBrush" Color="#606060" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>

@@ -54,9 +54,9 @@ public sealed class ChatRowTextTests
     {
         Assert.AreEqual("hello there", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Text, Ana, "hello\nthere")), Text));
         Assert.AreEqual("You: hi", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Text, Me, "hi")), Text));
-        Assert.AreEqual("Ana Silva: Photo", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Image, Ana)), Text));
+        Assert.AreEqual("Ana: Photo", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Image, Ana)), Text));
         Assert.AreEqual("~Ben: hi", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Text, Ben, "hi")), Text));
-        Assert.AreEqual("Ana Silva: sunset", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Image, Ana, "sunset")), Text));
+        Assert.AreEqual("Ana: sunset", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Image, Ana, "sunset")), Text));
         Assert.AreEqual("Voice message 0:12", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Voice, Ana, ms: 12_400)), Text));
         Assert.AreEqual("You: Voice message 1:02:03", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Voice, Me, ms: 3_723_000)), Text));
         Assert.AreEqual("notes.pdf", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Document, Ana, file: "notes.pdf")), Text));
@@ -70,6 +70,9 @@ public sealed class ChatRowTextTests
         var group = (PersonRow sender) => ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.Text, sender, "hi")), Text);
         Assert.AreEqual("Ana: hi", group(Ana with { FirstName = "Ana" }));
         Assert.AreEqual("~Ben: hi", group(Ben with { FirstName = "Benny" }), "a first name counts only for a saved contact");
+        Assert.AreEqual("Ana: hi", group(Ana with { Name = "Ana Lopez", FirstName = null }), "without a first name, the first word (C2 test)");
+        Assert.AreEqual("Ana Maria: hi", group(Ana with { Name = "Ana Maria Lopez", FirstName = "Ana Maria" }), "the phone's first name wins");
+        Assert.AreEqual("Ana: hi", group(Ana with { Name = "Ana Lopez", FirstName = "Ana Lopez" }), "a first name that is the whole name is no first name");
         Assert.AreEqual("hi", ChatRowText.PreviewLine(Row(person: Ana, preview: Message(MessageKind.Text, Ana with { FirstName = "Ana" }, "hi")), Text),
             "a chat of two shows no sender");
     }

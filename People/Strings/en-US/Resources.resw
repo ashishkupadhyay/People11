@@ -351,6 +351,7 @@
   <data name="EnginePreviewYou" xml:space="preserve"><value>You</value></data>
   <data name="EnginePreviewSender" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="EnginePreviewVoice" xml:space="preserve"><value>Voice message {0}</value></data>
+  <data name="EngineMsgVoice" xml:space="preserve"><value>Voice message</value></data>
   <data name="EngineYesterday" xml:space="preserve"><value>Yesterday</value></data>
   <data name="EnginePreviewMissing" xml:space="preserve"><value>Message</value></data>
   <data name="EnginePreviewImage" xml:space="preserve"><value>Photo</value></data>

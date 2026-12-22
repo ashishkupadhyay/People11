@@ -23,7 +23,6 @@
         <converters:MessageStatusSendingVisibilityConverter x:Key="MessageStatusSendingVisibilityConverter" />
         <converters:MessageStatusSentVisibilityConverter x:Key="MessageStatusSentVisibilityConverter" />
         <converters:MessageStatusDoubleCheckVisibilityConverter x:Key="MessageStatusDoubleCheckVisibilityConverter" />
-        <converters:MessageStatusBrushConverter x:Key="MessageStatusBrushConverter" />
 
         <!-- One row: picture, name and preview, then time and badges (UX-CHAT-02). Fixed height (UX-CHAT-01). -->
         <DataTemplate x:Key="EngineChatRowTemplate" x:DataType="engine:ChatItemViewModel">
@@ -57,8 +56,12 @@
                                       Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSentVisibilityConverter}}" />
                             <Viewbox Width="15" Height="11"
                                      Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusDoubleCheckVisibilityConverter}}">
-                                <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z"
-                                      Fill="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusBrushConverter}, ConverterParameter=Neutral}" />
+                                <Grid>
+                                    <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource ReadTickBrush}"
+                                          Visibility="{x:Bind helpers:EngineTicks.IsRead(Status), Mode=OneWay}" />
+                                    <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource TextFillColorSecondaryBrush}"
+                                          Visibility="{x:Bind helpers:EngineTicks.IsNotRead(Status), Mode=OneWay}" />
+                                </Grid>
                             </Viewbox>
                         </Grid>
                         <TextBlock Grid.Column="1" Text="{x:Bind PreviewLine, Mode=OneWay}"
@@ -115,8 +118,6 @@
                     </VisualState.StateTriggers>
                     <VisualState.Setters>
                         <Setter Target="ListColumn.Width" Value="320" />
-                        <Setter Target="ListGrid.Visibility" Value="Visible" />
-                        <Setter Target="DetailGrid.Visibility" Value="Visible" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="NarrowState">
@@ -191,7 +192,7 @@
                 <ColumnDefinition x:Name="DetailColumn" Width="*" />
             </Grid.ColumnDefinitions>
 
-            <Grid x:Name="ListGrid" Visibility="{x:Bind ViewModel.Conversation.HasNoChat, Mode=OneWay}">
+            <Grid x:Name="ListGrid" Visibility="{x:Bind ViewModel.Conversation.ShowList, Mode=OneWay}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -274,7 +275,7 @@
 
             <!-- The open chat (plan-09 C2), or a line asking for one. -->
             <Grid x:Name="DetailGrid" Grid.Column="1"
-                  Visibility="{x:Bind ViewModel.Conversation.HasChat, Mode=OneWay}"
+                  Visibility="{x:Bind ViewModel.Conversation.ShowDetail, Mode=OneWay}"
                   Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
                   BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="1,1,0,0"
                   CornerRadius="{ThemeResource OverlayCornerRadius}">

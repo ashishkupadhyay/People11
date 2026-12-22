@@ -95,13 +95,23 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     [ObservableProperty] public partial bool HasPicture { get; private set; }
 
-    [ObservableProperty] public partial bool IsSticker { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotSticker), nameof(ShowStickerPlaceholder))]
+    public partial bool IsSticker { get; private set; }
+
+    /// <summary>Photos and videos have a placeholder and a shade; a sticker sits on the chat's background.</summary>
+    public bool IsNotSticker => !IsSticker;
+
+    /// <summary>A sticker without its small picture: a quiet glyph (C2 test: they showed as empty boxes).</summary>
+    public bool ShowStickerPlaceholder => IsSticker && Picture is null;
 
     [ObservableProperty] public partial double PictureBoxWidth { get; private set; }
 
     [ObservableProperty] public partial double PictureBoxHeight { get; private set; }
 
-    [ObservableProperty] public partial byte[]? Picture { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowStickerPlaceholder))]
+    public partial byte[]? Picture { get; private set; }
 
     /// <summary>A video's glyph and length on the picture (UX-CHAT-35).</summary>
     [ObservableProperty]
@@ -227,7 +237,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         {
             QuoteSender = quote.Sender is { } quoted ? MessageText.SenderName(quoted, Text) : string.Empty;
             QuoteSeed = quote.Sender is { } seed ? Seed(seed) : string.Empty;
-            QuoteText = quote.Preview ?? (quote.Kind is { } kind ? Text(ChatRowText.KindKey(kind)) : string.Empty);
+            QuoteText = quote.Preview ?? (quote.Kind is { } kind ? MessageText.KindWord(kind, Text) : string.Empty);
         }
 
         ShowMedia(row);

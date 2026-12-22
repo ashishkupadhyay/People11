@@ -18,7 +18,9 @@ public sealed class MessageTextTests
         [ChatRowText.Yesterday] = "Yesterday",
         [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
         [ChatRowText.KindKey(MessageKind.Document)] = "Document",
-        [ChatRowText.KindKey(MessageKind.Voice)] = "Voice message",
+        // As in Resources.resw: the preview's words have a place for the length (C2 test found the card showing it).
+        [ChatRowText.KindKey(MessageKind.Voice)] = "Voice message {0}",
+        [MessageText.VoiceWord] = "Voice message",
         [ChatRowText.KindKey(MessageKind.Poll)] = "Poll",
         [ChatRowText.KindKey(MessageKind.Contacts)] = "Contact",
         [ChatRowText.KindKey(MessageKind.ViewOnce)] = "View once message",

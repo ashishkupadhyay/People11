@@ -33,6 +33,12 @@ public static class MessageText
     public const string TimerOff = "EngineNoticeTimerOff";
     public const string Days = "EngineMsgDays";
     public const string Hours = "EngineMsgHours";
+    /// <summary>"Voice message" without its length: the preview's words have a place for it (C2 test).</summary>
+    public const string VoiceWord = "EngineMsgVoice";
+
+    /// <summary>A kind in words, as a message's title or a quote shows it.</summary>
+    public static string KindWord(MessageKind kind, Func<string, string> text) =>
+        kind == MessageKind.Voice ? text(VoiceWord) : text(ChatRowText.KindKey(kind));
 
     /// <summary>Forwarded this often or more: "Forwarded many times", as on the phone.</summary>
     private const long ManyTimes = 5;
@@ -74,7 +80,7 @@ public static class MessageText
         return row.Kind switch
         {
             MessageKind.Text => row.Text ?? string.Empty,
-            MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing => text(ChatRowText.KindKey(row.Kind)),
+            MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing => KindWord(row.Kind, text),
             MessageKind.Poll or MessageKind.Event => row.Text ?? string.Empty,
             _ => row.Caption ?? string.Empty,
         };
@@ -83,7 +89,7 @@ public static class MessageText
     /// <summary>The card of a message without a picture or words of its own.</summary>
     public static MessageCard Card(MessageRow row, Func<string, string> text)
     {
-        var kindWord = text(ChatRowText.KindKey(row.Kind));
+        var kindWord = KindWord(row.Kind, text);
         var media = row.Media;
         switch (row.Kind)
         {
@@ -114,7 +120,7 @@ public static class MessageText
                 var group = Words(row.Details, "name");
                 return new("\uE902", group is null ? kindWord : string.Format(CultureInfo.CurrentCulture, text(Invite), group), row.Caption ?? string.Empty);
             case MessageKind.ViewOnce:
-                var inner = Number(row.Details, "kind") is { } kind && Enum.IsDefined((MessageKind)kind) ? text(ChatRowText.KindKey((MessageKind)kind)) : kindWord;
+                var inner = Number(row.Details, "kind") is { } kind && Enum.IsDefined((MessageKind)kind) ? KindWord((MessageKind)kind, text) : kindWord;
                 return new("\uE890", string.Format(CultureInfo.CurrentCulture, text(ViewOnce), inner), string.Empty);
             default:
                 return new("\uE946", Body(row, text) is { Length: > 0 } words ? words : kindWord, string.Empty);
@@ -214,7 +220,7 @@ public static class MessageText
     private static string MediaWords(MessageRow row, Func<string, string> text, string body)
     {
         var card = row.Kind is MessageKind.Image or MessageKind.Video or MessageKind.Gif or MessageKind.Sticker or MessageKind.VideoNote
-            ? text(ChatRowText.KindKey(row.Kind))
+            ? KindWord(row.Kind, text)
             : Card(row, text) is var c && c.Detail.Length > 0 ? $"{c.Title}, {c.Detail.ReplaceLineEndings(", ")}" : c.Title;
         return body.Length == 0 || card == body ? card : $"{card}, {body}";
     }

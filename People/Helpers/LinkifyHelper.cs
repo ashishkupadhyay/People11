@@ -23,6 +23,33 @@ public static partial class LinkifyHelper
     public static string? GetText(DependencyObject obj) => (string?)obj.GetValue(TextProperty);
     public static void SetText(DependencyObject obj, string? value) => obj.SetValue(TextProperty, value);
 
+    /// <summary>
+    /// The links' colour where the theme's link colour can't be read, as on an accent-coloured bubble
+    /// (plan-09 C2 test). Unset, links keep the theme's colour. They are underlined either way.
+    /// </summary>
+    public static readonly DependencyProperty LinkForegroundProperty =
+        DependencyProperty.RegisterAttached(
+            "LinkForeground",
+            typeof(Microsoft.UI.Xaml.Media.Brush),
+            typeof(LinkifyHelper),
+            new PropertyMetadata(null, OnLinkForegroundChanged));
+
+    public static Microsoft.UI.Xaml.Media.Brush? GetLinkForeground(DependencyObject obj) => (Microsoft.UI.Xaml.Media.Brush?)obj.GetValue(LinkForegroundProperty);
+    public static void SetLinkForeground(DependencyObject obj, Microsoft.UI.Xaml.Media.Brush? value) => obj.SetValue(LinkForegroundProperty, value);
+
+    private static void OnLinkForegroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not RichTextBlock rtb || e.NewValue is not Microsoft.UI.Xaml.Media.Brush brush) return;
+        foreach (var block in rtb.Blocks)
+        {
+            if (block is not Paragraph paragraph) continue;
+            foreach (var inline in paragraph.Inlines)
+            {
+                if (inline is Hyperlink hyperlink) hyperlink.Foreground = brush;
+            }
+        }
+    }
+
     private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not RichTextBlock rtb) return;
@@ -51,6 +78,7 @@ public static partial class LinkifyHelper
 
             var urlStr = match.Value;
             var hyperlink = new Hyperlink();
+            if (GetLinkForeground(rtb) is { } linkForeground) hyperlink.Foreground = linkForeground;
             hyperlink.Inlines.Add(new Run { Text = urlStr });
             hyperlink.Click += async (s, args) =>
             {

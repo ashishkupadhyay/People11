@@ -61,7 +61,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject
     [ObservableProperty] public partial ObservableCollection<MessageItemViewModel> Items { get; private set; } = [];
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNoChat), nameof(HasChat), nameof(ShowJump))]
+    [NotifyPropertyChangedFor(nameof(HasNoChat), nameof(HasChat), nameof(ShowJump), nameof(ShowList), nameof(ShowDetail))]
     public partial long ChatId { get; private set; }
 
     public bool HasNoChat => ChatId == 0;
@@ -102,7 +102,14 @@ public sealed partial class EngineConversationViewModel : ObservableObject
     public bool ShowJump => !IsAtBottom && ChatId != 0;
 
     /// <summary>A narrow window shows the chat alone, with Back (UX-SHELL-10). Set by the page.</summary>
-    [ObservableProperty] public partial bool ShowBack { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowDetail))]
+    public partial bool ShowBack { get; set; }
+
+    /// <summary>The list shows beside the chat, or alone in a narrow window while no chat is open (C2 test).</summary>
+    public bool ShowList => !ShowBack || HasNoChat;
+
+    public bool ShowDetail => !ShowBack || HasChat;
 
     /// <summary>Shows <paramref name="chat"/>; keeps the last few chats open (PERF-MEM-01).</summary>
     public async Task ShowAsync(ChatItemViewModel chat)

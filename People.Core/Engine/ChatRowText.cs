@@ -42,8 +42,7 @@ public static class ChatRowText
 
         var sender = preview.Sender.IsMe ? text(You)
             : row.Kind == ChatKind.Person ? string.Empty
-            // A saved contact by their first name, as the phone does ("Ana: hi", C1 report).
-            : preview.Sender is { Saved: true, FirstName: { Length: > 0 } first } ? first
+            : preview.Sender.Saved && ShortName(preview.Sender) is { Length: > 0 } shortName ? shortName
             : PersonName(preview.Sender) ?? text(UnknownPerson);
 
         if (preview.Revoked)
@@ -83,6 +82,20 @@ public static class ChatRowText
     }
 
     /// <summary>A person's name (ADR-006): the saved one, "~" and the one they chose, or their number.</summary>
+    /// <summary>
+    /// A saved contact as group previews name them, as the phone does ("Ana: hi", UX-CHAT-51):
+    /// the first name from the phone's contacts when it is shorter than the saved name, or else the
+    /// saved name's first word. The contacts often come without one, or with the whole name (C2 test:
+    /// 183 and 102 of 352), where the phone shows the first word.
+    /// </summary>
+    public static string ShortName(PersonRow person)
+    {
+        var name = (person.Name ?? string.Empty).Trim();
+        if (person.FirstName?.Trim() is { Length: > 0 } first && first != name) return first;
+        var space = name.IndexOf(' ');
+        return space > 0 ? name[..space] : name;
+    }
+
     public static string? PersonName(PersonRow? person)
     {
         if (person is null) return null;
