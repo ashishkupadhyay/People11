@@ -34,7 +34,7 @@ public static class EngineJson
           "editedTsMs":0,"expiresMs":0,"revoked":false,"starred":false,"hasThumbnail":false,
           "sender":{"id":1,"jid":null,"name":null,"saved":false,"firstName":null},
           "quote":{"waId":"V","kind":1,"preview":"p","sender":{"id":1,"jid":null,"name":null,"saved":false,"firstName":null}},
-          "media":{"state":0,"hd":false,"mime":"audio/ogg","fileName":null,"size":1,"width":null,"height":null,"durationMs":1,"waveform":"AQ==","localPath":null},
+          "media":{"state":0,"hd":false,"mime":"audio/ogg","fileName":null,"size":1,"width":null,"height":null,"durationMs":1,"waveform":"AQ==","localPath":null},"preview":{"state":0,"width":1,"height":1,"localPath":null},
           "reactions":[{"emoji":"x","tsMs":1,"sender":{"id":1,"jid":null,"name":null,"saved":false,"firstName":null}}]}]}
         """;
 
@@ -49,6 +49,17 @@ public static class EngineJson
     public static byte[]? ReadThumbnail(string json) => Read(json, EngineJsonContext.Default.ThumbnailAnswer).Data;
 
     public static bool ReadMarked(string json) => Read(json, EngineJsonContext.Default.MarkedAnswer).Marked;
+
+    /// <summary>A chat's downloaded files (Free up space, UX-CHAT-52).</summary>
+    public static ChatMedia ReadChatMedia(string json) => Read(json, EngineJsonContext.Default.ChatMedia);
+
+    /// <summary>A profile photo's full path, or null when there is none to show (C3b).</summary>
+    public static string? ReadPicture(string json) => Read(json, EngineJsonContext.Default.PictureAnswer).Path switch
+    {
+        null => null,
+        { Length: > 0 } path when System.IO.Path.IsPathFullyQualified(path) => path,
+        _ => throw new EngineException(EngineError.InvalidResponse, "picture"),
+    };
 
     /// <summary>A downloaded file's full path.</summary>
     public static string ReadDownloaded(string json) =>
@@ -199,4 +210,6 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(ThumbnailAnswer))]
 [JsonSerializable(typeof(MarkedAnswer))]
 [JsonSerializable(typeof(DownloadAnswer))]
+[JsonSerializable(typeof(ChatMedia))]
+[JsonSerializable(typeof(PictureAnswer))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;

@@ -182,13 +182,20 @@ public partial class App : Application
         services.AddSingleton<People.Core.Engine.ChatListStore>();
         // Received files: a rebuildable cache, so LocalCache (ARCH-DATA-15, plan C3 decision 2).
         var media = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "media");
-        services.AddSingleton(sp => new People.Core.Engine.EngineMedia(sp.GetRequiredService<People.Core.Engine.IEngineClient>(), media));
+        // Profile photos: a rebuildable cache too (C3b).
+        var avatars = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "avatars");
+        services.AddSingleton(sp => new People.Core.Engine.EngineMedia(sp.GetRequiredService<People.Core.Engine.IEngineClient>(), media, avatars));
+        services.AddSingleton<People.Core.Engine.INetworkWatch, People.Services.NetworkWatch>();
+        services.AddSingleton<People.Core.Engine.IVoicePlayer, People.Services.VoicePlayer>();
+        services.AddSingleton(sp => new People.Core.Engine.EngineAvatars(
+            sp.GetRequiredService<People.Core.Engine.IEngineClient>(), avatars, sp.GetService<ILogger<People.Core.Engine.EngineAvatars>>()));
         services.AddSingleton(sp => new People.Core.Engine.EngineLifetime(
             sp.GetRequiredService<People.Core.Engine.IEngineClient>(),
             sp.GetRequiredService<People.Core.Engine.ChatListStore>(),
             folder,
             sp.GetService<ILogger<People.Core.Engine.EngineLifetime>>(),
-            sp.GetRequiredService<People.Core.Engine.EngineMedia>()));
+            sp.GetRequiredService<People.Core.Engine.EngineMedia>(),
+            sp.GetRequiredService<People.Core.Engine.INetworkWatch>()));
         services.AddSingleton<People.ViewModels.Engine.EngineConversationViewModel>();
         services.AddSingleton<People.ViewModels.Engine.EngineChatListViewModel>();
     }

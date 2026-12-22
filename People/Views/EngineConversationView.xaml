@@ -191,6 +191,129 @@
         </DataTemplate>
 
         <!-- A shared place's map, as the sender attached it; it opens on the map chosen in Settings. -->
+        <!-- A voice note or an audio file (C3b, F-MED-03, UX-CHAT-56): play, the waveform with the played part
+             and a slider over it to seek, the time, and the speed while it plays. The bars' brushes are the
+             only difference between the two sides. -->
+        <ItemsPanelTemplate x:Key="VoiceBarsPanel">
+            <StackPanel Orientation="Horizontal" Spacing="1" />
+        </ItemsPanelTemplate>
+        <DataTemplate x:Key="VoiceBarIncoming">
+            <Rectangle Width="2" RadiusX="1" RadiusY="1" Height="{Binding}" VerticalAlignment="Center" Fill="{ThemeResource IncomingBubbleSubtextBrush}" />
+        </DataTemplate>
+        <DataTemplate x:Key="VoiceBarIncomingPlayed">
+            <Rectangle Width="2" RadiusX="1" RadiusY="1" Height="{Binding}" VerticalAlignment="Center" Fill="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+        </DataTemplate>
+        <DataTemplate x:Key="VoiceBarOutgoing">
+            <Rectangle Width="2" RadiusX="1" RadiusY="1" Height="{Binding}" VerticalAlignment="Center" Fill="{ThemeResource OutgoingBubbleSubtextBrush}" />
+        </DataTemplate>
+        <DataTemplate x:Key="VoiceBarOutgoingPlayed">
+            <Rectangle Width="2" RadiusX="1" RadiusY="1" Height="{Binding}" VerticalAlignment="Center" Fill="{ThemeResource OutgoingBubbleTextBrush}" />
+        </DataTemplate>
+        <!-- Only the voice slider's thumb shows (lightweight styling); no other Slider is in this view. -->
+        <SolidColorBrush x:Key="SliderTrackFill" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackFillPressed" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackFillDisabled" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
+        <SolidColorBrush x:Key="SliderTrackValueFillDisabled" Color="Transparent" />
+        <DataTemplate x:Key="VoiceIncomingTemplate" x:DataType="engine:MessageItemViewModel">
+            <Grid ColumnSpacing="8" Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Button Grid.RowSpan="2" Width="40" Height="40" CornerRadius="20" Padding="0" VerticalAlignment="Center"
+                        Style="{StaticResource EnginePictureButtonStyle}" Click="Voice_Click"
+                        AutomationProperties.Name="{x:Bind VoiceAction, Mode=OneWay}">
+                    <Grid Width="40" Height="40">
+                        <FontIcon Glyph="{x:Bind VoiceGlyph, Mode=OneWay}" FontSize="20" Foreground="{ThemeResource IncomingBubbleTextBrush}" />
+                        <ProgressRing Width="36" Height="36" IsActive="{x:Bind IsDownloading, Mode=OneWay}"
+                                      Foreground="{ThemeResource IncomingBubbleTextBrush}" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </Button>
+                <Grid Grid.Column="1" Width="191" Height="32" HorizontalAlignment="Left">
+                    <ItemsControl ItemsSource="{x:Bind VoiceBars, Mode=OneWay}" ItemsPanel="{StaticResource VoiceBarsPanel}"
+                                  ItemTemplate="{StaticResource VoiceBarIncoming}" VerticalAlignment="Center" IsTabStop="False"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                    <!-- The played part: the same bars, cut to the played width by layout. -->
+                    <Grid HorizontalAlignment="Left" Width="{x:Bind VoicePlayedWidth, Mode=OneWay}">
+                        <ItemsControl ItemsSource="{x:Bind VoiceBars, Mode=OneWay}" ItemsPanel="{StaticResource VoiceBarsPanel}"
+                                      ItemTemplate="{StaticResource VoiceBarIncomingPlayed}" Width="191" HorizontalAlignment="Left"
+                                      VerticalAlignment="Center" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                    <!-- Seeking by click, drag and the arrow keys. -->
+                    <Slider Maximum="100" SmallChange="5" LargeChange="10" IsThumbToolTipEnabled="False" VerticalAlignment="Center"
+                            Value="{x:Bind VoicePercent, Mode=TwoWay}" IsEnabled="{x:Bind IsHere, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind VoiceName, Mode=OneWay}" />
+                </Grid>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind VoiceTime, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
+                <Button x:Uid="EngineVoiceSpeedButton" Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Center" MinWidth="40" Padding="6,2"
+                        CornerRadius="12" Content="{x:Bind VoiceSpeed, Mode=OneWay}" Click="VoiceSpeed_Click"
+                        Visibility="{x:Bind IsVoiceCurrent, Mode=OneWay}" />
+                <Grid Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Center" Visibility="{x:Bind ShowVoiceMic, Mode=OneWay}"
+                      AutomationProperties.AccessibilityView="Raw">
+                    <FontIcon Glyph="&#xE720;" FontSize="16" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
+                              Visibility="{x:Bind IsVoiceUnplayed, Mode=OneWay}" />
+                    <FontIcon Glyph="&#xE720;" FontSize="16" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Visibility="{x:Bind IsVoicePlayed, Mode=OneWay}" />
+                </Grid>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="VoiceOutgoingTemplate" x:DataType="engine:MessageItemViewModel">
+            <Grid ColumnSpacing="8" Margin="0,2,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Button Grid.RowSpan="2" Width="40" Height="40" CornerRadius="20" Padding="0" VerticalAlignment="Center"
+                        Style="{StaticResource EnginePictureButtonStyle}" Click="Voice_Click"
+                        AutomationProperties.Name="{x:Bind VoiceAction, Mode=OneWay}">
+                    <Grid Width="40" Height="40">
+                        <FontIcon Glyph="{x:Bind VoiceGlyph, Mode=OneWay}" FontSize="20" Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
+                        <ProgressRing Width="36" Height="36" IsActive="{x:Bind IsDownloading, Mode=OneWay}"
+                                      Foreground="{ThemeResource OutgoingBubbleTextBrush}" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </Button>
+                <Grid Grid.Column="1" Width="191" Height="32" HorizontalAlignment="Left">
+                    <ItemsControl ItemsSource="{x:Bind VoiceBars, Mode=OneWay}" ItemsPanel="{StaticResource VoiceBarsPanel}"
+                                  ItemTemplate="{StaticResource VoiceBarOutgoing}" VerticalAlignment="Center" IsTabStop="False"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                    <!-- The played part: the same bars, cut to the played width by layout. -->
+                    <Grid HorizontalAlignment="Left" Width="{x:Bind VoicePlayedWidth, Mode=OneWay}">
+                        <ItemsControl ItemsSource="{x:Bind VoiceBars, Mode=OneWay}" ItemsPanel="{StaticResource VoiceBarsPanel}"
+                                      ItemTemplate="{StaticResource VoiceBarOutgoingPlayed}" Width="191" HorizontalAlignment="Left"
+                                      VerticalAlignment="Center" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                    <!-- Seeking by click, drag and the arrow keys. -->
+                    <Slider Maximum="100" SmallChange="5" LargeChange="10" IsThumbToolTipEnabled="False" VerticalAlignment="Center"
+                            Value="{x:Bind VoicePercent, Mode=TwoWay}" IsEnabled="{x:Bind IsHere, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind VoiceName, Mode=OneWay}" />
+                </Grid>
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind VoiceTime, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
+                           Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
+                <Button x:Uid="EngineVoiceSpeedButton" Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Center" MinWidth="40" Padding="6,2"
+                        CornerRadius="12" Content="{x:Bind VoiceSpeed, Mode=OneWay}" Click="VoiceSpeed_Click"
+                        Visibility="{x:Bind IsVoiceCurrent, Mode=OneWay}" />
+                <Grid Grid.Column="2" Grid.RowSpan="2" VerticalAlignment="Center" Visibility="{x:Bind ShowVoiceMic, Mode=OneWay}"
+                      AutomationProperties.AccessibilityView="Raw">
+                    <FontIcon Glyph="&#xE720;" FontSize="16" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
+                              Visibility="{x:Bind IsVoiceUnplayed, Mode=OneWay}" />
+                    <FontIcon Glyph="&#xE720;" FontSize="16" Foreground="{ThemeResource OutgoingBubbleTextBrush}" Visibility="{x:Bind IsVoicePlayed, Mode=OneWay}" />
+                </Grid>
+            </Grid>
+        </DataTemplate>
         <DataTemplate x:Key="CardPictureTemplate" x:DataType="engine:MessageItemViewModel">
             <Grid>
                 <Button x:Name="PlacePicture" x:Load="{x:Bind IsPlace, Mode=OneWay}" Style="{StaticResource EnginePictureButtonStyle}"
@@ -245,6 +368,7 @@
                         <!-- A place: its map across the top, its name, address and website below (C3a test, as on the phone). -->
                         <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" Visibility="{x:Bind HasPlacePicture, Mode=OneWay}"
                                           Margin="-4,-2,-4,0" />
+                        <ContentPresenter x:Name="VoiceIn" x:Load="{x:Bind IsVoice, Mode=OneWay}" Content="{x:Bind}" ContentTemplate="{StaticResource VoiceIncomingTemplate}" />
                         <Grid ColumnSpacing="10" Visibility="{x:Bind ShowCardText, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -269,6 +393,10 @@
                                     <Grid Height="130" Visibility="{x:Bind HasDocumentPicture, Mode=OneWay}">
                                         <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
                                                Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw" />
+                                        <!-- The sharp first page over the small one (C3a retest). -->
+                                        <Image Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw"
+                                               helpers:EnginePicture.DecodeWidth="{x:Bind PreviewDecodeWidth}"
+                                               helpers:EnginePicture.Path="{x:Bind PreviewPath, Mode=OneWay}" />
                                     </Grid>
                                     <Grid Padding="8" ColumnSpacing="10">
                                         <Grid.ColumnDefinitions>
@@ -320,9 +448,14 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Image Grid.ColumnSpan="2" Height="136" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
-                                       Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
-                                       Visibility="{x:Bind LinkPictureOnTop, Mode=OneWay}" />
+                                <!-- Across the card's width at its own shape; the larger preview covers the small one once it is here (C3a retest). -->
+                                <Grid Grid.ColumnSpan="2" Height="{x:Bind LinkPictureHeight, Mode=OneWay}" Visibility="{x:Bind LinkPictureOnTop, Mode=OneWay}">
+                                    <Image Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
+                                           Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}" />
+                                    <Image Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
+                                           helpers:EnginePicture.DecodeWidth="{x:Bind PreviewDecodeWidth}"
+                                           helpers:EnginePicture.Path="{x:Bind PreviewPath, Mode=OneWay}" />
+                                </Grid>
                                 <Image Grid.Row="1" Width="72" Height="72" Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw"
                                        Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
                                        Visibility="{x:Bind LinkPictureAside, Mode=OneWay}" />
@@ -410,6 +543,7 @@
                         <!-- A place: its map across the top, its name, address and website below (C3a test, as on the phone). -->
                         <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" Visibility="{x:Bind HasPlacePicture, Mode=OneWay}"
                                           Margin="-4,-2,-4,0" />
+                        <ContentPresenter x:Name="VoiceOut" x:Load="{x:Bind IsVoice, Mode=OneWay}" Content="{x:Bind}" ContentTemplate="{StaticResource VoiceOutgoingTemplate}" />
                         <Grid ColumnSpacing="10" Visibility="{x:Bind ShowCardText, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -434,6 +568,10 @@
                                     <Grid Height="130" Visibility="{x:Bind HasDocumentPicture, Mode=OneWay}">
                                         <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
                                                Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw" />
+                                        <!-- The sharp first page over the small one (C3a retest). -->
+                                        <Image Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw"
+                                               helpers:EnginePicture.DecodeWidth="{x:Bind PreviewDecodeWidth}"
+                                               helpers:EnginePicture.Path="{x:Bind PreviewPath, Mode=OneWay}" />
                                     </Grid>
                                     <Grid Padding="8" ColumnSpacing="10">
                                         <Grid.ColumnDefinitions>
@@ -485,9 +623,14 @@
                                     <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Image Grid.ColumnSpan="2" Height="136" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
-                                       Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
-                                       Visibility="{x:Bind LinkPictureOnTop, Mode=OneWay}" />
+                                <!-- Across the card's width at its own shape; the larger preview covers the small one once it is here (C3a retest). -->
+                                <Grid Grid.ColumnSpan="2" Height="{x:Bind LinkPictureHeight, Mode=OneWay}" Visibility="{x:Bind LinkPictureOnTop, Mode=OneWay}">
+                                    <Image Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
+                                           Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}" />
+                                    <Image Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
+                                           helpers:EnginePicture.DecodeWidth="{x:Bind PreviewDecodeWidth}"
+                                           helpers:EnginePicture.Path="{x:Bind PreviewPath, Mode=OneWay}" />
+                                </Grid>
                                 <Image Grid.Row="1" Width="72" Height="72" Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw"
                                        Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
                                        Visibility="{x:Bind LinkPictureAside, Mode=OneWay}" />
@@ -580,6 +723,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button x:Uid="EngineChatBack" Style="{ThemeResource NavigationBackButtonNormalStyle}"
                     Visibility="{x:Bind ViewModel.ShowBack, Mode=OneWay}" Click="Back_Click"
@@ -589,6 +733,7 @@
                            Initials="{x:Bind ViewModel.Initials, Mode=OneWay}"
                            DisplayName="{x:Bind ViewModel.Title, Mode=OneWay}"
                            helpers:ParticipantAccent.AvatarSeed="{x:Bind ViewModel.ColorSeed, Mode=OneWay}"
+                           helpers:EngineAvatar.Path="{x:Bind ViewModel.PicturePath, Mode=OneWay}"
                            AutomationProperties.AccessibilityView="Raw" />
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                 <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}"
@@ -597,6 +742,21 @@
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxLines="1"
                            Visibility="{x:Bind ViewModel.Subtitle, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
             </StackPanel>
+            <!-- The chat's menu (C3b): Free up space (UX-CHAT-52). -->
+            <Button x:Uid="EngineChatMore" Grid.Column="3" VerticalAlignment="Center" Padding="8"
+                    Background="Transparent" BorderThickness="0"
+                    AutomationProperties.AutomationId="EngineChatMoreBtn">
+                <FontIcon Glyph="&#xE712;" FontSize="16" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuFlyoutItem x:Uid="EngineFreeUpSpaceItem" Click="FreeUpSpace_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xEA99;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
         </Grid>
 
         <ProgressRing Grid.Row="1" x:Uid="EngineChatRing" Width="36" Height="36"

@@ -1,0 +1,79 @@
+namespace People.Core.Engine;
+
+/// <summary>
+/// The one player of voice notes and audio files in bubbles (plan-09 C3b, F-MED-03, PERF-IMG-03): one
+/// plays at a time, and it stops when the chat closes. <see cref="Changed"/> comes on the UI thread,
+/// at most about ten times a second while playing.
+/// </summary>
+public interface IVoicePlayer
+{
+    /// <summary>The message playing or paused; null when stopped.</summary>
+    long? Current { get; }
+
+    bool IsPlaying { get; }
+
+    TimeSpan Position { get; }
+
+    /// <summary>The file's length once it is open; zero before.</summary>
+    TimeSpan Duration { get; }
+
+    /// <summary>1, 1.5 or 2, for every note, as on the phone.</summary>
+    double Speed { get; set; }
+
+    event EventHandler? Changed;
+
+    /// <summary>Plays <paramref name="path"/> from <paramref name="from"/>; another note stops.</summary>
+    void Play(long message, string path, TimeSpan from);
+
+    void Pause();
+
+    /// <summary>Goes on with <see cref="Current"/> after a pause.</summary>
+    void Resume();
+
+    void Seek(TimeSpan to);
+
+    void Stop();
+}
+
+/// <summary>A voice note's waveform and speeds, as plain numbers for the bubble (C3b).</summary>
+public static class VoiceWave
+{
+    /// <summary>The bubble draws this many bars, as the phone does.</summary>
+    public const int Bars = 64;
+
+    public const double LowestBar = 3;
+    public const double HighestBar = 24;
+
+    /// <summary>
+    /// Bar heights in epx from the message's values (0 to 100, one byte each; louder notes reach the
+    /// top). Fewer or more values are spread over <see cref="Bars"/>; none gives a quiet flat line.
+    /// </summary>
+    public static double[] Heights(byte[]? values)
+    {
+        var heights = new double[Bars];
+        if (values is not { Length: > 0 })
+        {
+            Array.Fill(heights, LowestBar);
+            return heights;
+        }
+        var loudest = Math.Max((int)values.Max(), 1);
+        for (var i = 0; i < Bars; i++)
+        {
+            var value = values[(int)((long)i * values.Length / Bars)];
+            heights[i] = Math.Round(LowestBar + (HighestBar - LowestBar) * value / loudest, 1);
+        }
+        return heights;
+    }
+
+    /// <summary>The next speed: 1, 1.5, 2, then 1 again.</summary>
+    public static double NextSpeed(double speed) => speed switch
+    {
+        < 1.25 => 1.5,
+        < 1.75 => 2,
+        _ => 1,
+    };
+
+    /// <summary>"1×", "1.5×" or "2×", with <paramref name="format"/> from <c>.resw</c> (UX-LOC-01).</summary>
+    public static string SpeedLabel(double speed, string format) =>
+        string.Format(System.Globalization.CultureInfo.CurrentCulture, format, speed.ToString("0.#", System.Globalization.CultureInfo.CurrentCulture));
+}

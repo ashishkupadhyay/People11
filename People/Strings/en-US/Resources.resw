@@ -474,7 +474,22 @@
   <data name="EngineViewerPlay.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Play video</value></data>
   <data name="EngineViewerTooLarge.Text" xml:space="preserve"><value>This photo is too large to show here. Save a copy to open it in another app.</value></data>
   <data name="EngineKindSticker" xml:space="preserve"><value>sticker</value></data>
-</root>
+  <data name="EngineVoiceSpeed" xml:space="preserve"><value>{0}×</value><comment>A voice note's speed on its button: 1×, 1.5× or 2×. {0} is the number.</comment></data>
+  <data name="EngineVoicePlay" xml:space="preserve"><value>Play {0}</value><comment>The play button of a voice note or audio file. {0} is "Voice message" or "Audio".</comment></data>
+  <data name="EngineVoicePause" xml:space="preserve"><value>Pause {0}</value><comment>The same button while it plays.</comment></data>
+  <data name="EngineVoiceName" xml:space="preserve"><value>{0}, {1}</value><comment>For Narrator: "Voice message, 0:42". {1} is its length.</comment></data>
+  <data name="EngineVoiceNamePlayed" xml:space="preserve"><value>{0}, {1}, played {2}</value><comment>For Narrator: "Voice message, 0:42, played 0:10".</comment></data>
+  <data name="EngineVoiceSpeedButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Playback speed</value><comment>The speed button of a playing voice note.</comment></data>  <data name="EngineChatMore.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>More options</value><comment>The open chat's menu button.</comment></data>
+  <data name="EngineChatMore.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>More options</value></data>
+  <data name="EngineFreeUpSpaceItem.Text" xml:space="preserve"><value>Free up space</value><comment>UX-CHAT-52: the chat's menu item.</comment></data>
+  <data name="EngineFreeUpSpaceTitle" xml:space="preserve"><value>Free up space?</value></data>
+  <data name="EngineFreeUpSpaceFrees" xml:space="preserve"><value>Frees {0} on this PC</value><comment>{0} is a size, such as "312 MB".</comment></data>
+  <data name="EngineFreeUpSpaceNothing" xml:space="preserve"><value>No files from this chat are downloaded on this PC.</value></data>
+  <data name="EngineFreeUpSpaceBody" xml:space="preserve"><value>The photos, videos, voice messages and documents of this chat are deleted from this PC. Your messages stay. The files stay in WhatsApp and download again when you open them, while WhatsApp or your phone still has them; older ones may not come back.</value></data>
+  <data name="EngineFreeUpSpacePrimary" xml:space="preserve"><value>Free up space</value></data>
+  <data name="EngineFreeUpSpaceCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="EngineFreeUpSpaceClose" xml:space="preserve"><value>Close</value></data>
+  <data name="EngineFreeUpSpaceDone" xml:space="preserve"><value>Freed {0}</value><comment>Read by Narrator after Free up space. {0} is a size.</comment></data></root>
 
 
 

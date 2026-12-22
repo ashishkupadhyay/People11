@@ -264,6 +264,13 @@ public static class MessageText
         return new LinkPreview(uri, Words(row.Details, "title"), Words(row.Details, "description"), uri.IdnHost);
     }
 
+    /// <summary>
+    /// The words are the link and nothing else: the card says it, and the words aren't repeated under
+    /// it, as on Android (C3a retest, UX-CHAT-31).
+    /// </summary>
+    public static bool IsOnlyLink(MessageRow row) =>
+        Link(row) is not null && Words(row.Details, "link") is { } link && row.Text?.Trim() == link.Trim();
+
     /// <summary>Where a shared place is; null when the message has no numbers for it.</summary>
     public static (double Latitude, double Longitude)? Place(MessageRow row) =>
         row.Kind is MessageKind.Location or MessageKind.LiveLocation && !row.Revoked

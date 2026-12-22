@@ -79,6 +79,12 @@ public sealed partial class EngineChatListPage : Page
         list.SelectedItem = chat; // opens it, through SelectionChanged
     }
 
+    /// <summary>A row came on the screen: its profile photo is asked for when due (C3b).</summary>
+    private void Chats_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
+    {
+        if (!args.InRecycleQueue && args.Item is ChatItemViewModel chat) chat.Shown();
+    }
+
     private void WatchScrolling(ListView list)
     {
         if (FindScrollViewer(list) is not { } scroller || scroller.Tag is ListView) return;

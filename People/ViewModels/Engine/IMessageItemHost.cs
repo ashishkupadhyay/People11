@@ -16,4 +16,15 @@ public interface IMessageItemHost
 
     /// <summary>A download failed: the chat tells the user why when they asked for it (UX-CHAT-34).</summary>
     void DownloadFailed(MessageItemViewModel item, EngineError error, bool asked);
+
+    /// <summary>The app's one voice player (C3b); null where there is none, as in tests.</summary>
+    IVoicePlayer? Voice { get; }
+
+    /// <summary>Plays or pauses <paramref name="item"/>'s note, from <paramref name="from"/> when it starts.</summary>
+    void PlayVoice(MessageItemViewModel item, System.TimeSpan from);
+
+    void SeekVoice(MessageItemViewModel item, System.TimeSpan to);
+
+    /// <summary>1×, 1.5×, 2× for every note.</summary>
+    void NextVoiceSpeed();
 }

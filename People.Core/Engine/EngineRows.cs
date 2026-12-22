@@ -96,7 +96,9 @@ public sealed record ChatRow(
     long EphemeralExpiryS,
     bool HistoryComplete,
     PersonRow? Person,
-    PreviewRow? Preview)
+    PreviewRow? Preview,
+    string? Picture = null,
+    bool PictureDue = false)
 {
     public bool IsPinned => PinnedTsMs > 0;
 
@@ -120,6 +122,9 @@ public readonly record struct ChatPlace(long PinnedTsMs, long LastTsMs, long Id)
 
 /// <summary>A page of chats and the store's revision when it was read.</summary>
 public sealed record ChatPage(long Rev, IReadOnlyList<ChatRow> Chats);
+
+/// <summary>A chat's downloaded files: how many, and their bytes (Free up space, UX-CHAT-52).</summary>
+public sealed record ChatMedia(long Files, long Bytes);
 
 /// <summary>A chat that became part of another one.</summary>
 public sealed record MergedChat(long Gone, long Into);

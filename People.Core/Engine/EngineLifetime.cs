@@ -17,10 +17,12 @@ public sealed record CoreChoice(bool UseEngine)
 /// plan-09 C1 decision 1), and links again after the phone removed this device.
 /// </summary>
 /// <param name="media">Its received files, deleted when it links again (ARCH-DATA-18).</param>
-public sealed class EngineLifetime(IEngineClient engine, ChatListStore store, string folder, ILogger<EngineLifetime>? logger = null, EngineMedia? media = null)
+/// <param name="network">Windows' network, passed on to the core (C3a retest).</param>
+public sealed class EngineLifetime(IEngineClient engine, ChatListStore store, string folder, ILogger<EngineLifetime>? logger = null, EngineMedia? media = null, INetworkWatch? network = null)
 {
     private readonly Lock _lock = new();
     private Task? _starting;
+    private bool _watching;
 
     /// <summary>True once a start was asked for.</summary>
     public bool IsStarted
@@ -89,5 +91,24 @@ public sealed class EngineLifetime(IEngineClient engine, ChatListStore store, st
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         await engine.StartAsync(folder).ConfigureAwait(false);
         Diagnostics.PerfLog.Stage("engine-start", (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        WatchNetwork();
+        // With a network the core connects anyway; without one it should know from the start.
+        if (network is { HasNetwork: false }) engine.NetworkChanged(false);
+    }
+
+    private void WatchNetwork()
+    {
+        if (network is null) return;
+        lock (_lock)
+        {
+            if (_watching) return;
+            _watching = true;
+        }
+        network.Changed += (_, hasNetwork) =>
+        {
+            if (!IsStarted) return;
+            logger?.LogInformation("Windows reports {Network}", hasNetwork ? "a network" : "no network");
+            engine.NetworkChanged(hasNetwork);
+        };
     }
 }

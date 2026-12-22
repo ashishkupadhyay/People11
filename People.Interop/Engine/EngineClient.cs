@@ -106,12 +106,50 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadMarked(Payload(result, "mark read"));
     }
 
+    public async Task<bool> MarkPlayedAsync(long message, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_mark_played(handle, message, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadMarked(Payload(result, "mark played"));
+    }
+
     public async Task<string> DownloadAsync(long message, string folder, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         var handle = Handle();
         var result = await BridgeRequests.StartAsync(id => EngineNative.pe_download(handle, message, folder, id), ct).ConfigureAwait(false);
         return EngineJson.ReadDownloaded(Payload(result, "download"));
+    }
+
+    public async Task<string> PreviewAsync(long message, string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_preview(handle, message, folder, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDownloaded(Payload(result, "preview"));
+    }
+
+    public async Task<string?> PictureAsync(long chat, string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_picture(handle, chat, folder, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadPicture(Payload(result, "picture"));
+    }
+
+    public async Task<ChatMedia> ChatMediaAsync(long chat, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_chat_media(handle, chat, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadChatMedia(Payload(result, "chat media"));
+    }
+
+    public async Task<ChatMedia> FreeChatMediaAsync(long chat, string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_free_chat_media(handle, chat, folder, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadChatMedia(Payload(result, "free chat media"));
     }
 
     public bool CancelDownload(long message)
@@ -137,6 +175,21 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         try
         {
             EngineNative.pe_reconnect_now(handle);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shut down meanwhile.
+        }
+    }
+
+    public void NetworkChanged(bool hasNetwork)
+    {
+        EngineHandle? handle;
+        lock (_lock) handle = _handle;
+        if (handle is null) return;
+        try
+        {
+            EngineNative.pe_network(handle, hasNetwork ? 1 : 0);
         }
         catch (ObjectDisposedException)
         {

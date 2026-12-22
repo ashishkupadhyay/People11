@@ -49,16 +49,111 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     private bool _windowActive = true;
     private bool _marking;
     private bool _memoryNoted;
+    /// <summary>The item whose note is the player's, playing or paused (C3b).</summary>
+    private MessageItemViewModel? _voiceItem;
 
     public EngineConversationViewModel(IEngineClient engine, IDispatcherService dispatcher, EngineMedia media,
-        ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null)
+        ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null, IVoicePlayer? voice = null)
     {
         _engine = engine;
         _dispatcher = dispatcher;
         Media = media;
         _logger = logger;
         _settings = settings;
+        Voice = voice;
         _engine.DownloadProgressed += OnDownloadProgressed;
+        if (voice is not null) voice.Changed += OnVoiceChanged;
+    }
+
+    public IVoicePlayer? Voice { get; }
+
+    void IMessageItemHost.PlayVoice(MessageItemViewModel item, TimeSpan from)
+    {
+        if (Voice is null || item.Row is not { } row || item.FilePath is not { } path) return;
+        if (Voice.Current == row.Id)
+        {
+            if (Voice.IsPlaying) Voice.Pause();
+            else Voice.Resume();
+            return;
+        }
+        // A note played to its end starts again.
+        var length = TimeSpan.FromMilliseconds(item.VoiceDurationMs);
+        Voice.Play(row.Id, path, length > TimeSpan.Zero && from >= length ? TimeSpan.Zero : from);
+        // Plan C3 decision 4: the sender hears it was played, unless read receipts are off on the phone.
+        if (!row.IsMine && row.Kind == MessageKind.Voice && row.Ack != MessageAck.Played) _ = MarkPlayedAsync(row.Id);
+    }
+
+    void IMessageItemHost.SeekVoice(MessageItemViewModel item, TimeSpan to)
+    {
+        if (Voice?.Current == item.Row?.Id) Voice?.Seek(to);
+    }
+
+    void IMessageItemHost.NextVoiceSpeed()
+    {
+        if (Voice is not null) Voice.Speed = VoiceWave.NextSpeed(Voice.Speed);
+    }
+
+    /// <summary>The open chat's downloaded files, for the Free up space dialog; null on an error.</summary>
+    public async Task<ChatMedia?> ChatSizeAsync()
+    {
+        if (ChatId <= 0) return null;
+        try
+        {
+            return await Media.ChatSizeAsync(ChatId);
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
+        {
+            _logger?.LogInformation("The chat's files weren't counted: {Kind}", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Free up space (UX-CHAT-52): the open chat's files leave this PC and its bubbles show the
+    /// download button again; the chat stays open. Null on an error.
+    /// </summary>
+    public async Task<ChatMedia?> FreeUpSpaceAsync()
+    {
+        if (ChatId <= 0) return null;
+        // The note playing may be one of them.
+        Voice?.Stop();
+        try
+        {
+            var freed = await Media.FreeChatAsync(ChatId);
+            _logger?.LogInformation("Freed a chat's files: {Files} files, {Bytes} bytes", freed.Files, freed.Bytes);
+            return freed;
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
+        {
+            _logger?.LogInformation("Freeing a chat's files failed: {Kind}", ex.GetType().Name);
+            return null;
+        }
+    }
+
+    private async Task MarkPlayedAsync(long message)
+    {
+        try
+        {
+            await _engine.MarkPlayedAsync(message);
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
+        {
+            _logger?.LogInformation("Marking a voice note played failed: {Kind}", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>The player changed: the note it had and the one it has now show it. UI thread.</summary>
+    private void OnVoiceChanged(object? sender, EventArgs e)
+    {
+        if (Voice is null) return;
+        var current = Voice.Current;
+        if (_voiceItem is { } old && old.Row?.Id != current)
+        {
+            _voiceItem = null;
+            old.ShowVoice(Voice);
+        }
+        if (current is { } id && _voiceItem is null) _voiceItem = Items.FirstOrDefault(item => item.Row?.Id == id);
+        _voiceItem?.ShowVoice(Voice);
     }
 
     public EngineMedia Media { get; }
@@ -145,6 +240,25 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     [ObservableProperty] public partial string ColorSeed { get; private set; } = string.Empty;
 
+    /// <summary>The chat's profile photo, as its row in the list has it (C3b).</summary>
+    [ObservableProperty] public partial string? PicturePath { get; private set; }
+
+    private ChatItemViewModel? _followed;
+
+    /// <summary>The header shows the photo the chat's row has, also when it comes later.</summary>
+    private void Follow(ChatItemViewModel? chat)
+    {
+        if (_followed is not null) _followed.PropertyChanged -= OnFollowedChanged;
+        _followed = chat;
+        PicturePath = chat?.PicturePath;
+        if (chat is not null) chat.PropertyChanged += OnFollowedChanged;
+    }
+
+    private void OnFollowedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ChatItemViewModel.PicturePath)) PicturePath = _followed?.PicturePath;
+    }
+
     [ObservableProperty] public partial bool IsGroup { get; private set; }
 
     /// <summary>Reading the first page has taken longer than 500 ms (UX-CHAT-28).</summary>
@@ -193,12 +307,16 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         Title = chat.Title;
         Initials = chat.Initials;
         ColorSeed = chat.ColorSeed;
+        Follow(chat);
         IsGroup = chat.IsGroup;
         Subtitle = string.Empty;
         NewCount = 0;
         IsLoadingOlder = false;
         // Read only once the view says the newest is in view (UX-CHAT-13), after it scrolled.
         IsAtBottom = false;
+        // One note plays at a time, and only in the chat on screen (plan C3).
+        Voice?.Stop();
+        _voiceItem = null;
         Items = [];
         _downloading.Clear();
         _context = new ConversationContext(chat.IsGroup, TimeZoneInfo.Local, DateOnly.FromDateTime(DateTime.Now));
@@ -239,6 +357,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     /// <summary>No chat shown, as after Back in a narrow window.</summary>
     public void Close()
     {
+        Follow(null);
+        Voice?.Stop();
+        _voiceItem = null;
         _store?.SetActive(false);
         _store = null;
         ChatId = 0;

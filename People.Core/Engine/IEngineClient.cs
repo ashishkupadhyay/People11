@@ -52,6 +52,13 @@ public interface IEngineClient
     Task<bool> MarkReadAsync(long chat, MessagePlace upTo, CancellationToken ct = default);
 
     /// <summary>
+    /// The user played received voice note <paramref name="message"/> on this PC: it shows played at
+    /// once and its sender hears of it when connected, unless read receipts are off on the phone
+    /// (plan C3 decision 4). False when it was played already or isn't a received note.
+    /// </summary>
+    Task<bool> MarkPlayedAsync(long message, CancellationToken ct = default);
+
+    /// <summary>
     /// The full path of message <paramref name="message"/>'s file in <paramref name="folder"/>, downloaded
     /// first when it isn't there (plan-09 C3a). Three download at once, the one asked last first; two
     /// asks for one file share its download. Throws <see cref="EngineException"/>: <see cref="EngineError.Gone"/>,
@@ -59,6 +66,28 @@ public interface IEngineClient
     /// <see cref="EngineError.Network"/> or <see cref="EngineError.Io"/>.
     /// </summary>
     Task<string> DownloadAsync(long message, string folder, CancellationToken ct = default);
+
+    /// <summary>
+    /// Message <paramref name="message"/>'s larger preview, a link's picture or a document's first
+    /// page, in <paramref name="folder"/>. <see cref="EngineError.Gone"/> when there is none to have.
+    /// </summary>
+    Task<string> PreviewAsync(long message, string folder, CancellationToken ct = default);
+
+    /// <summary>
+    /// Chat <paramref name="chat"/>'s profile photo in the avatars folder <paramref name="folder"/>,
+    /// asked for from WhatsApp when due (at most once a day unless it changed); null when it has none
+    /// to show (C3b).
+    /// </summary>
+    Task<string?> PictureAsync(long chat, string folder, CancellationToken ct = default);
+
+    /// <summary>Chat <paramref name="chat"/>'s downloaded files: what "Free up space" frees (UX-CHAT-52).</summary>
+    Task<ChatMedia> ChatMediaAsync(long chat, CancellationToken ct = default);
+
+    /// <summary>
+    /// Free up space (UX-CHAT-52): deletes chat <paramref name="chat"/>'s downloaded files from the
+    /// media folder <paramref name="folder"/>; the messages stay. Answers what went.
+    /// </summary>
+    Task<ChatMedia> FreeChatMediaAsync(long chat, string folder, CancellationToken ct = default);
 
     /// <summary>Stops message <paramref name="message"/>'s download, waiting or running. False when none was running.</summary>
     bool CancelDownload(long message);
@@ -68,6 +97,13 @@ public interface IEngineClient
 
     /// <summary>Tries to connect now: the network is back, or the PC woke up.</summary>
     void ReconnectNow();
+
+    /// <summary>
+    /// Windows' network changed. Without any network, downloads end at once with
+    /// <see cref="EngineError.Network"/> and the connection is dropped; with one, the core connects
+    /// now or checks the connection with a quick ping (C3a retest).
+    /// </summary>
+    void NetworkChanged(bool hasNetwork);
 
     /// <summary>Disconnects, stores what has come and closes the files. Also when nothing runs.</summary>
     Task ShutDownAsync();

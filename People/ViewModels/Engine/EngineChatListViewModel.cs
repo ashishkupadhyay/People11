@@ -41,6 +41,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
     private readonly IDispatcherService _dispatcher;
     private readonly ISettingsService _settings;
     private readonly ITrayIconService? _tray;
+    private readonly INetworkWatch? _network;
     private readonly ILogger<EngineChatListViewModel>? _logger;
     private int _activated;
     /// <summary>A sync of the list (index 0) or the archive (1) is waiting for the UI thread.</summary>
@@ -51,6 +52,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
     private long _connectingSince; // a Stopwatch timestamp; 0 while not connecting. UI thread.
     private bool _firstPageShown;
     private bool _loadingMore; // UI thread
+    private readonly EngineAvatars? _avatars;
 
     public EngineChatListViewModel(
         IEngineClient engine,
@@ -60,8 +62,12 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         IDispatcherService dispatcher,
         ISettingsService settings,
         ITrayIconService? tray = null,
-        ILogger<EngineChatListViewModel>? logger = null)
+        ILogger<EngineChatListViewModel>? logger = null,
+        INetworkWatch? network = null,
+        EngineAvatars? avatars = null)
     {
+        _network = network;
+        _avatars = avatars;
         _engine = engine;
         _store = store;
         _lifetime = lifetime;
@@ -327,7 +333,8 @@ public sealed partial class EngineChatListViewModel : ObservableObject
             _connectingSince = Stopwatch.GetTimestamp();
             _ = LookAgainAsync(OfflineNoticeDelay + TimeSpan.FromMilliseconds(100));
         }
-        var offline = connecting && Stopwatch.GetElapsedTime(_connectingSince) >= OfflineNoticeDelay;
+        // Without any network it is clear at once (C3a retest); else a short drop shouldn't flash it.
+        var offline = connecting && (_network is { HasNetwork: false } || Stopwatch.GetElapsedTime(_connectingSince) >= OfflineNoticeDelay);
         ShowOfflineNotice = offline && IsList;
         IsStartingOffline = offline && IsStarting;
 
@@ -361,7 +368,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
     private void Sync(ChatFolder folder)
     {
         var list = folder == ChatFolder.Archived ? Archived : Chats;
-        KeyedListSync.Apply(list, _store.Rows(folder), item => item.Id, row => row.Id, row => new ChatItemViewModel(row), (item, row) => item.Update(row));
+        KeyedListSync.Apply(list, _store.Rows(folder), item => item.Id, row => row.Id, row => new ChatItemViewModel(row, _avatars), (item, row) => item.Update(row));
 
         if (folder == ChatFolder.Chats && !_firstPageShown && list.Count > 0)
         {

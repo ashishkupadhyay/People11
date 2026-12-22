@@ -9,7 +9,7 @@ namespace People.Core.Engine;
 /// (<c>LocalCache\media</c>, ADR-P3), three at once, with Mark-of-the-Web (SEC-FILE-01), and keeps the
 /// folder under 5 GB (plan C3 decision 6) by dropping the files viewed longest ago (ARCH-DATA-16).
 /// </summary>
-public sealed class EngineMedia(IEngineClient engine, string folder)
+public sealed class EngineMedia(IEngineClient engine, string folder, string? avatars = null)
 {
     /// <summary>
     /// Larger photos and stickers aren't decoded in the app (SEC-FILE-08): the bubble keeps its small
@@ -24,9 +24,12 @@ public sealed class EngineMedia(IEngineClient engine, string folder)
 
     /// <summary>
     /// Kinds that download when they come into view in the open chat (plan C3 decision 1). Videos,
-    /// audio and documents wait for a click. Voice notes join in C3b.
+    /// audio and documents wait for a click. Voice notes come by themselves too since C3b, as on the phone.
     /// </summary>
-    public static bool DownloadsBySelf(MessageKind kind) => kind is MessageKind.Image or MessageKind.Sticker;
+    public static bool DownloadsBySelf(MessageKind kind) => kind is MessageKind.Image or MessageKind.Sticker or MessageKind.Voice;
+
+    /// <summary>Voice notes and audio files play in the bubble (C3b, F-MED-03); voice notes have a waveform.</summary>
+    public static bool PlaysInBubble(MessageKind kind) => kind is MessageKind.Voice or MessageKind.Audio;
 
     /// <summary>Photos and videos open in the viewer (UX-CHAT-26).</summary>
     public static bool OpensInViewer(MessageKind kind) => kind is MessageKind.Image or MessageKind.Video or MessageKind.Gif or MessageKind.VideoNote;
@@ -49,6 +52,39 @@ public sealed class EngineMedia(IEngineClient engine, string folder)
     public Task<string> DownloadAsync(long message) => engine.DownloadAsync(message, Folder);
 
     public bool Cancel(long message) => engine.CancelDownload(message);
+
+    /// <summary>A link's or document's larger preview (C3a retest); fetched when the bubble shows.</summary>
+    public Task<string> PreviewAsync(long message) => engine.PreviewAsync(message, Folder);
+
+    /// <summary>Chat <paramref name="chat"/>'s downloaded files (UX-CHAT-52).</summary>
+    public Task<ChatMedia> ChatSizeAsync(long chat) => engine.ChatMediaAsync(chat);
+
+    /// <summary>Free up space: chat <paramref name="chat"/>'s files leave this PC; its messages stay (UX-CHAT-52).</summary>
+    public Task<ChatMedia> FreeChatAsync(long chat) => engine.FreeChatMediaAsync(chat, Folder);
+
+    /// <summary>The larger preview's full path when the core has it.</summary>
+    public string? PathOf(SharpPreviewRow? preview) =>
+        preview is { State: MediaState.Here, LocalPath: { Length: > 0 } name } && Path.GetFileName(name) == name
+            ? Path.Combine(Folder, name)
+            : null;
+
+    /// <summary>
+    /// The link card's picture goes across the top, as on Android, when it is wide enough to fill the
+    /// bubble: a larger preview, or a small one at least <see cref="WideCardMinWidth"/> wide and wider
+    /// than tall. Otherwise the small square picture sits at the side (UX-CHAT-31).
+    /// </summary>
+    public const long WideCardMinWidth = 200;
+
+    public static bool IsWideCard(SharpPreviewRow? preview, int thumbnailWidth, int thumbnailHeight)
+    {
+        if (preview is { State: not MediaState.Expired })
+        {
+            var (w, h) = (preview.Width ?? 0, preview.Height ?? 0);
+            // Unknown sides: the larger preview is a page's picture, wide on nearly every site.
+            return w == 0 || h == 0 || w >= h;
+        }
+        return thumbnailWidth >= WideCardMinWidth && thumbnailWidth >= thumbnailHeight;
+    }
 
     /// <summary>How a failed download is told (UX-CHAT-34): these three, and no connection, get the error bar.</summary>
     public static MediaDownloadFailure FailureOf(EngineError error) => error switch
@@ -91,11 +127,13 @@ public sealed class EngineMedia(IEngineClient engine, string folder)
     }
 
     /// <summary>
-    /// Deletes the media folder: on linking again, with the account's other files (ARCH-DATA-18,
-    /// SEC-DATA-14). Only once the core is shut down, so nothing is downloading into it.
+    /// Deletes the media folder and the profile photos (C3b): on linking again, with the account's
+    /// other files (ARCH-DATA-18, SEC-DATA-14). Only once the core is shut down, so nothing is
+    /// downloading into them.
     /// </summary>
     public void DeleteAll()
     {
         if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true);
+        if (avatars is not null && Directory.Exists(avatars)) Directory.Delete(avatars, recursive: true);
     }
 }

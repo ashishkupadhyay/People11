@@ -15,10 +15,25 @@ public sealed partial class ChatItemViewModel : ObservableObject
 {
     private static readonly Func<string, string> Text = AppStrings.Get;
 
-    public ChatItemViewModel(ChatRow row)
+    private readonly EngineAvatars? _avatars;
+    private bool _shown;
+
+    public ChatItemViewModel(ChatRow row, EngineAvatars? avatars = null)
     {
+        _avatars = avatars;
         Row = row;
         Refresh(DateTimeOffset.Now);
+    }
+
+    /// <summary>The profile photo in the avatars folder, or null: the initials show (C3b).</summary>
+    [ObservableProperty]
+    public partial string? PicturePath { get; private set; }
+
+    /// <summary>The row came on the screen: its photo is asked for when due (C3b).</summary>
+    public void Shown()
+    {
+        _shown = true;
+        _avatars?.Shown(Row);
     }
 
     public long Id => Row.Id;
@@ -82,11 +97,14 @@ public sealed partial class ChatItemViewModel : ObservableObject
         if (ReferenceEquals(row, Row) || row == Row) return;
         Row = row;
         Refresh(DateTimeOffset.Now);
+        // WhatsApp said the photo changed while the row was on the screen.
+        if (_shown) _avatars?.Shown(row);
     }
 
     private void Refresh(DateTimeOffset now)
     {
         var row = Row;
+        PicturePath = _avatars?.PathOf(row);
         Title = ChatRowText.Title(row, Text);
         Initials = IsGroup ? string.Empty : People.Core.Models.Chat.ExtractInitials(Title);
 

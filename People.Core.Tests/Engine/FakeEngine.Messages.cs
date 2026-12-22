@@ -128,6 +128,52 @@ internal sealed partial class FakeEngine
         return Task.FromResult(Path.Combine(folder, $"{message}.jpg"));
     }
 
+    /// <summary>Voice notes marked played, by message.</summary>
+    public List<long> Played { get; } = [];
+
+    public Task<bool> MarkPlayedAsync(long message, CancellationToken ct = default)
+    {
+        if (Played.Contains(message)) return Task.FromResult(false);
+        Played.Add(message);
+        return Task.FromResult(true);
+    }
+
+    /// <summary>Larger previews asked for, by message.</summary>
+    public List<long> Previews { get; } = [];
+
+    public Task<string> PreviewAsync(long message, string folder, CancellationToken ct = default)
+    {
+        Previews.Add(message);
+        return Task.FromResult(Path.Combine(folder, $"{message}.preview.jpg"));
+    }
+
+    /// <summary>Each chat's downloaded files; freeing one empties it and is written down.</summary>
+    public Dictionary<long, ChatMedia> ChatFiles { get; } = [];
+
+    public List<long> Freed { get; } = [];
+
+    public Task<ChatMedia> ChatMediaAsync(long chat, CancellationToken ct = default) =>
+        Task.FromResult(ChatFiles.TryGetValue(chat, out var media) ? media : new ChatMedia(0, 0));
+
+    public Task<ChatMedia> FreeChatMediaAsync(long chat, string folder, CancellationToken ct = default)
+    {
+        Freed.Add(chat);
+        var media = ChatFiles.TryGetValue(chat, out var had) ? had : new ChatMedia(0, 0);
+        ChatFiles[chat] = new ChatMedia(0, 0);
+        return Task.FromResult(media);
+    }
+
+    /// <summary>Profile photos asked for, by chat; <see cref="PictureFiles"/> answers.</summary>
+    public List<long> Pictures { get; } = [];
+
+    public Dictionary<long, string> PictureFiles { get; } = [];
+
+    public Task<string?> PictureAsync(long chat, string folder, CancellationToken ct = default)
+    {
+        Pictures.Add(chat);
+        return Task.FromResult(PictureFiles.TryGetValue(chat, out var name) ? Path.Combine(folder, name) : null);
+    }
+
     public bool CancelDownload(long message)
     {
         Cancelled.Add(message);
@@ -149,7 +195,7 @@ internal sealed partial class FakeEngine
     /// <summary>A made-up text message. Sender 0 is the user.</summary>
     public static MessageRow Msg(long id, long tsMs, long sender = 7, string? text = null, MessageKind kind = MessageKind.Text) =>
         new(id, $"W{id}", tsMs, TimeSource.WhatsApp, kind, text ?? $"text {id}", null, null, null, 0, MessageAck.Server, null, 0, 0,
-            false, false, false, new PersonRow(sender, sender == 0 ? null : $"49{sender:D6}@s.whatsapp.net", $"Person {sender}", true), null, null, []);
+            false, false, false, new PersonRow(sender, sender == 0 ? null : $"49{sender:D6}@s.whatsapp.net", $"Person {sender}", true), null, null, null, []);
 
     private List<MessageRow> Visible(long chat) =>
         _messages.Values.Where(m => m.Chat == chat && !m.Deleted).Select(m => m.Row).OrderBy(r => r.Place).ToList();

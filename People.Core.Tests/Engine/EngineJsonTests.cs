@@ -13,10 +13,11 @@ public sealed class EngineJsonTests
            "avatarId":"a1","unread":2,"markedUnread":false,"mutedUntilMs":-1,"ephemeralExpiryS":0,"historyComplete":true,
            "person":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana","saved":true},
            "preview":{"msgId":9,"kind":7,"text":null,"fileName":null,"durationMs":12000,"revoked":false,"ack":3,
-                      "sendError":null,"sender":{"id":0,"jid":null,"name":null,"saved":false}}},
+                      "sendError":null,"sender":{"id":0,"jid":null,"name":null,"saved":false}},
+           "picture":"3-1700000000000.jpg","pictureDue":false},
           {"id":8,"kind":1,"folder":1,"pinnedTsMs":5,"lastTsMs":1,"jid":"1203630@g.us","title":"Group",
            "avatarId":null,"unread":0,"markedUnread":true,"mutedUntilMs":0,"ephemeralExpiryS":86400,"historyComplete":false,
-           "person":null,"preview":null}]}
+           "person":null,"preview":null,"picture":null,"pictureDue":true}]}
         """;
 
     [TestMethod]
@@ -40,6 +41,19 @@ public sealed class EngineJsonTests
         Assert.IsTrue(group.IsPinned);
         Assert.IsTrue(group.MarkedUnread);
         Assert.IsNull(group.Preview);
+        Assert.AreEqual("3-1700000000000.jpg", ana.Picture);
+        Assert.IsFalse(ana.PictureDue);
+        Assert.IsNull(group.Picture);
+        Assert.IsTrue(group.PictureDue);
+    }
+
+    [TestMethod]
+    public void ReadPictureAndChatMedia_ReadTheirAnswers()
+    {
+        Assert.IsNull(EngineJson.ReadPicture("""{"path":null}"""), "no photo to show");
+        Assert.AreEqual(@"C:\made-up\avatars\3-1.jpg", EngineJson.ReadPicture("""{"path":"C:\\made-up\\avatars\\3-1.jpg"}"""));
+        Assert.ThrowsExactly<EngineException>(() => EngineJson.ReadPicture("""{"path":"avatars\\3-1.jpg"}"""), "only a full path");
+        Assert.AreEqual(new ChatMedia(2, 200), EngineJson.ReadChatMedia("""{"files":2,"bytes":200}"""));
     }
 
     [TestMethod]
@@ -62,12 +76,13 @@ public sealed class EngineJsonTests
            "sender":{"id":0,"jid":null,"name":null,"saved":false,"firstName":null},
            "quote":{"waId":"W40","kind":1,"preview":"hi","sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"}},
            "media":{"state":2,"hd":false,"mime":"audio/ogg","fileName":null,"size":5000,"width":null,"height":null,"durationMs":3000,"waveform":"AQID","localPath":null},
+           "preview":{"state":2,"width":1200,"height":630,"localPath":"41.preview.jpg"},
            "reactions":[{"emoji":"👍","tsMs":1700000002000,"sender":{"id":3,"jid":null,"name":"Ana Silva","saved":true,"firstName":null}}]},
           {"id":42,"waId":"W42","tsMs":1700000003000,"tsSource":3,"kind":16,"text":null,"caption":null,
            "details":{"type":"add","values":["491111@s.whatsapp.net","x"]},
            "named":[{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"},null],
            "forwarded":0,"ack":0,"sendError":null,"editedTsMs":0,"expiresMs":0,"revoked":false,"starred":false,"hasThumbnail":false,
-           "sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"},"quote":null,"media":null,"reactions":[]}]}
+           "sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"},"quote":null,"media":null,"preview":null,"reactions":[]}]}
         """;
 
     [TestMethod]
@@ -93,6 +108,8 @@ public sealed class EngineJsonTests
         Assert.AreEqual("hi", voice.Quote!.Preview);
         Assert.AreEqual(MediaState.Here, voice.Media!.State);
         CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, voice.Media.Waveform);
+        Assert.AreEqual(new SharpPreviewRow(MediaState.Here, 1200, 630, "41.preview.jpg"), voice.Preview);
+        Assert.IsNull(opening.Messages[1].Preview, "a row without one");
         Assert.AreEqual("👍", voice.Reactions.Single().Emoji);
         var notice = opening.Messages[1];
         Assert.AreEqual(MessageKind.System, notice.Kind);

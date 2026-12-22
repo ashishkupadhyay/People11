@@ -64,4 +64,49 @@ public sealed class EngineLifetimeTests
 
         Assert.IsEmpty(engine.Calls);
     }
+
+    /// <summary>C3a retest: offline, a download kept trying until the connection gave up, minutes later.</summary>
+    [TestMethod]
+    public async Task StartAsync_PassesWindowsNetworkOnToTheCore()
+    {
+        var engine = new FakeEngine();
+        using var store = new ChatListStore(engine);
+        var network = new FakeNetwork { HasNetwork = false };
+        var lifetime = new EngineLifetime(engine, store, Folder, network: network);
+
+        network.Raise(false);
+        Assert.IsEmpty(engine.Networks, "nothing before the start");
+
+        await lifetime.StartAsync();
+        CollectionAssert.AreEqual(new[] { false }, engine.Networks, "no network at the start");
+        network.Raise(true);
+        network.Raise(false);
+        await lifetime.StartAgainAsync();
+        CollectionAssert.AreEqual(new[] { false, true, false, false }, engine.Networks, "each change, and again after a new start");
+    }
+
+    [TestMethod]
+    public async Task StartAsync_SaysNothingWhenThereIsANetwork()
+    {
+        var engine = new FakeEngine();
+        using var store = new ChatListStore(engine);
+        var lifetime = new EngineLifetime(engine, store, Folder, network: new FakeNetwork { HasNetwork = true });
+
+        await lifetime.StartAsync();
+
+        Assert.IsEmpty(engine.Networks, "the core connects anyway");
+    }
+
+    private sealed class FakeNetwork : INetworkWatch
+    {
+        public bool HasNetwork { get; set; }
+
+        public event EventHandler<bool>? Changed;
+
+        public void Raise(bool hasNetwork)
+        {
+            HasNetwork = hasNetwork;
+            Changed?.Invoke(this, hasNetwork);
+        }
+    }
 }

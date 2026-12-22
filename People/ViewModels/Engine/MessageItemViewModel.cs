@@ -30,8 +30,10 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// </summary>
     private const double CardBubbleWidth = PictureWidth + 8;
     private const double BubbleWidth = 560;
-    /// <summary>A link's small picture this wide or wider shows across the top, as the phone shows a large preview.</summary>
-    private const int LinkPictureOnTopWidth = 200;
+    /// <summary>A link's picture across the top: its shape within these, 136 epx high when unknown (C3a retest).</summary>
+    private const double LinkPictureHeightDefault = 136;
+    private const double LinkWidestRatio = 1.0 / 2.0;
+    private const double LinkTallestRatio = 1.0;
     /// <summary>The viewer decodes at most this many physical pixels on a picture's longer side (plan C3 budget: 3 pictures, about 25 MB).</summary>
     private const long ViewerSide = 1920;
 
@@ -42,6 +44,9 @@ public sealed partial class MessageItemViewModel : ObservableObject
     private bool _touched;
     private bool _downloading;
     private bool _near;
+    private bool _previewAsked;
+    /// <summary>The larger preview didn't come: the card goes on with the small picture or none.</summary>
+    private bool _previewFailed;
     /// <summary>The file this item downloaded, until its row says it is here.</summary>
     private string? _downloadedPath;
 
@@ -285,6 +290,17 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>A small one goes beside the words.</summary>
     [ObservableProperty] public partial bool LinkPictureAside { get; private set; }
 
+    [ObservableProperty] public partial double LinkPictureHeight { get; private set; } = LinkPictureHeightDefault;
+
+    /// <summary>
+    /// The larger preview, a link's picture or a document's first page, once it is here: it covers the
+    /// small one, which shows until then (C3a retest). Fetched when the bubble first shows.
+    /// </summary>
+    [ObservableProperty] public partial string? PreviewPath { get; private set; }
+
+    /// <summary>The width the larger preview is decoded at: the card's, in effective pixels.</summary>
+    public int PreviewDecodeWidth => (int)PictureWidth;
+
     /// <summary>A document's first page or a place's map: the small picture the sender attached.</summary>
     [ObservableProperty] public partial bool HasCardPicture { get; private set; }
 
@@ -403,7 +419,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     private void ShowFile(MessageRow row)
     {
         var media = row.Media;
-        if (!(HasPicture || IsDocument) || media is null)
+        if (!(HasPicture || IsDocument || IsVoice) || media is null)
         {
             File = FileShow.None;
             FilePath = SharpPath = ViewerPath = VideoFramePath = null;
@@ -427,7 +443,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
         FileSize = media.Size is > 0 and var size ? MessageText.Size(size) : string.Empty;
         // "Download photo, 116 KB" (UX-CHAT-40): the kind in lower case, as the download strings have it.
-        var kind = Text(row.Kind == MessageKind.Sticker ? "EngineKindSticker" : IsVideo ? "MediaKindVideo" : IsDocument ? "MediaKindFile" : "MediaKindPhoto");
+        var kind = Text(row.Kind == MessageKind.Sticker ? "EngineKindSticker" : IsVideo ? "MediaKindVideo" : IsVoice ? "MediaKindAudio" : IsDocument ? "MediaKindFile" : "MediaKindPhoto");
         PictureAction = File switch
         {
             FileShow.Here when IsDocument => string.Format(CultureInfo.CurrentCulture, Text("EngineOpenFile"), CardTitle),
@@ -437,12 +453,18 @@ public sealed partial class MessageItemViewModel : ObservableObject
             FileShow.Downloading => string.Format(CultureInfo.CurrentCulture, Text("EngineDownloading"), kind),
             _ => FileSize.Length > 0 ? string.Format(CultureInfo.CurrentCulture, Text("EngineDownloadSized"), kind, FileSize) : string.Format(CultureInfo.CurrentCulture, Text("EngineDownload"), kind),
         };
+        if (IsVoice)
+        {
+            ShowVoice(_host.Voice);
+            PlayIfAsked();
+        }
     }
 
     /// <summary>Reads the stored small picture the first time the item shows (plan C2 decision 3).</summary>
     public async void ShowPicture()
     {
         _shown = true;
+        ShowPreview();
         if (_pictureAsked || Picture is not null || !(HasPicture || HasCardPicture || HasLinkPicture) || Row is not { HasThumbnail: true } row) return;
         _pictureAsked = true;
         try
@@ -452,6 +474,34 @@ public sealed partial class MessageItemViewModel : ObservableObject
         catch (EngineException)
         {
             _pictureAsked = false; // asked again when it shows again
+        }
+    }
+
+    /// <summary>The larger preview: from the folder when it is here, else asked for once (C3a retest).</summary>
+    private async void ShowPreview()
+    {
+        if (_previewAsked || PreviewPath is not null || !(HasLinkPicture || HasDocumentPicture)
+            || Row is not { Preview: { State: not MediaState.Expired } preview } row) return;
+        _previewAsked = true;
+        if (_host.Media.PathOf(preview) is { } here && System.IO.File.Exists(here))
+        {
+            PreviewPath = here;
+            return;
+        }
+        try
+        {
+            PreviewPath = await _host.Media.PreviewAsync(row.Id);
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
+        {
+            // Silent: the small picture stays, and without one the card has words only (UX-CHAT-31).
+            _previewFailed = true;
+            if (!row.HasThumbnail)
+            {
+                HasLinkPicture = false;
+                HasDocumentPicture = false;
+                PlaceLinkPicture();
+            }
         }
     }
 
@@ -507,7 +557,9 @@ public sealed partial class MessageItemViewModel : ObservableObject
         IsRevoked = row.Revoked;
         IsBodyNote = row.Revoked || row.Kind is MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing;
         // A card already says a poll's question, an event's name and an invite's words; a caption shows below the rest.
-        Body = HasCard && row.Kind is MessageKind.Poll or MessageKind.Event or MessageKind.GroupInvite ? string.Empty : MessageText.Body(row, Text);
+        Body = HasCard && row.Kind is MessageKind.Poll or MessageKind.Event or MessageKind.GroupInvite || MessageText.IsOnlyLink(row)
+            ? string.Empty
+            : MessageText.Body(row, Text);
         BodySize = row.Kind == MessageKind.Text && MessageText.EmojiCount(row.Text) > 0 ? 32 : 14;
         OnPropertyChanged(nameof(HasBody));
         OnPropertyChanged(nameof(ShowPlainBody));
@@ -580,20 +632,30 @@ public sealed partial class MessageItemViewModel : ObservableObject
         CardAction = IsPlace ? string.Format(CultureInfo.CurrentCulture, Text("EngineOpenPlace"), CardTitle) : string.Empty;
         HasCardPicture = HasCard && row.HasThumbnail && row.Kind is MessageKind.Document or MessageKind.Location or MessageKind.LiveLocation;
         HasPlacePicture = HasCardPicture && IsPlace;
-        HasDocumentPicture = HasCardPicture && IsDocument;
-        ShowCardText = HasCard && !IsDocument;
+        HasDocumentPicture = HasCard && IsDocument && (row.HasThumbnail || HasUsablePreview(row));
+        IsVoice = HasCard && media is not null && EngineMedia.PlaysInBubble(row.Kind);
+        if (IsVoice && VoiceBars.Length == 0) VoiceBars = VoiceWave.Heights(row.Kind == MessageKind.Voice ? media!.Waveform : null);
+        ShowCardText = HasCard && !IsDocument && !IsVoice;
         ShowCardGlyph = ShowCardText && !HasPlacePicture;
     }
 
+    private bool HasUsablePreview(MessageRow row) => !_previewFailed && row.Preview is { State: not MediaState.Expired };
+
     /// <summary>
-    /// A link's picture across the top when it is wide enough, else beside the words (C3a test). Its
-    /// size is read from the JPEG's header, so it is known once the picture is read.
+    /// A link's picture across the top when it fills the card, as on Android: a larger preview, or a
+    /// small picture wide enough; else the small picture beside the words (UX-CHAT-31). The larger
+    /// preview's sides come with the message; the small one's are read from its JPEG header.
     /// </summary>
     private void PlaceLinkPicture()
     {
-        var wide = HasLinkPicture && JpegSize.Read(Picture) is { Width: >= LinkPictureOnTopWidth } size && size.Width >= size.Height;
-        LinkPictureOnTop = HasLinkPicture && wide;
+        var preview = Row is { } row && HasUsablePreview(row) ? row.Preview : null;
+        var small = JpegSize.Read(Picture);
+        var wide = HasLinkPicture && EngineMedia.IsWideCard(preview, small?.Width ?? 0, small?.Height ?? 0);
+        LinkPictureOnTop = wide;
         LinkPictureAside = HasLinkPicture && Picture is not null && !wide;
+        (double w, double h) = preview is { Width: > 0, Height: > 0 } ? (preview.Width.Value, preview.Height.Value)
+            : small is { Width: > 0, Height: > 0 } s ? (s.Width, s.Height) : (0, 0);
+        LinkPictureHeight = w > 0 ? Math.Round(PictureWidth * Math.Clamp(h / w, LinkWidestRatio, LinkTallestRatio)) : LinkPictureHeightDefault;
     }
 
     private void ShowLink(MessageRow row)
@@ -601,7 +663,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         var link = MessageText.Link(row);
         HasLink = link is not null;
         LinkUri = link?.Link;
-        HasLinkPicture = link is not null && row.HasThumbnail;
+        HasLinkPicture = link is not null && (row.HasThumbnail || HasUsablePreview(row));
         LinkTitle = link?.Title ?? string.Empty;
         LinkDescription = link?.Description ?? string.Empty;
         LinkHost = link?.Host ?? string.Empty;

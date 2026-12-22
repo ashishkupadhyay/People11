@@ -182,6 +182,10 @@ public sealed partial class EngineConversationView : UserControl
 
     private void CancelDownload_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.CancelDownload();
 
+    private void Voice_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.PlayVoice();
+
+    private void VoiceSpeed_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.NextVoiceSpeed();
+
     /// <summary>
     /// A document's card (C3a test: nothing happened): it downloads, and once here it opens in its
     /// app through <see cref="Helpers.ReceivedFileLauncher"/>: Mark-of-the-Web, TreatAsUntrusted and
@@ -249,6 +253,58 @@ public sealed partial class EngineConversationView : UserControl
         catch (COMException)
         {
             // Another dialog is open on this window; the file stays unopened.
+        }
+        finally
+        {
+            _blockedOpen = false;
+        }
+    }
+
+    /// <summary>
+    /// Free up space (UX-CHAT-52): a ContentDialog with what it frees and what it means; "Cancel" is
+    /// the default, and "Free up space" isn't in the accent colour. The chat stays open.
+    /// </summary>
+    private async void FreeUpSpace_Click(object sender, RoutedEventArgs e)
+    {
+        if (_blockedOpen || XamlRoot is null || await ViewModel.ChatSizeAsync() is not { } size) return;
+        _blockedOpen = true;
+        try
+        {
+            var text = Helpers.AppStrings.Get;
+            var nothing = size.Files == 0;
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                RequestedTheme = ActualTheme,
+                Title = text("EngineFreeUpSpaceTitle"),
+                Content = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = nothing ? text("EngineFreeUpSpaceNothing") : Helpers.AppStrings.Format("EngineFreeUpSpaceFrees", People.Core.Engine.MessageText.Size(size.Bytes)),
+                            Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style,
+                            TextWrapping = TextWrapping.Wrap,
+                        },
+                        new TextBlock { Text = text("EngineFreeUpSpaceBody"), TextWrapping = TextWrapping.Wrap },
+                    },
+                },
+                PrimaryButtonText = nothing ? string.Empty : text("EngineFreeUpSpacePrimary"),
+                CloseButtonText = text(nothing ? "EngineFreeUpSpaceClose" : "EngineFreeUpSpaceCancel"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            if (await ViewModel.FreeUpSpaceAsync() is { } freed)
+            {
+                OnAnnounced(this, Helpers.AppStrings.Format("EngineFreeUpSpaceDone", People.Core.Engine.MessageText.Size(freed.Bytes)));
+            }
+        }
+        catch (COMException)
+        {
+            // Another dialog is open on this window.
         }
         finally
         {

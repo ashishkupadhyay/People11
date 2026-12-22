@@ -38,6 +38,7 @@
                                Initials="{x:Bind Initials, Mode=OneWay}"
                                DisplayName="{x:Bind Title, Mode=OneWay}"
                                helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed}"
+                               helpers:EngineAvatar.Path="{x:Bind PicturePath, Mode=OneWay}"
                                AutomationProperties.AccessibilityView="Raw" />
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -246,6 +247,7 @@
 
                 <ListView x:Name="ChatsList" Grid.Row="2" x:Uid="EngineChatsList"
                           SelectionChanged="Chats_SelectionChanged"
+                          ContainerContentChanging="Chats_ContainerContentChanging"
                           ItemsSource="{x:Bind ViewModel.Chats}"
                           ItemTemplate="{StaticResource EngineChatRowTemplate}"
                           SelectionMode="Single"
@@ -258,6 +260,7 @@
 
                 <ListView x:Name="ArchivedList" Grid.Row="1" Grid.RowSpan="2" x:Uid="EngineArchivedList"
                           SelectionChanged="Chats_SelectionChanged"
+                          ContainerContentChanging="Chats_ContainerContentChanging"
                           ItemsSource="{x:Bind ViewModel.Archived}"
                           ItemTemplate="{StaticResource EngineChatRowTemplate}"
                           SelectionMode="Single"

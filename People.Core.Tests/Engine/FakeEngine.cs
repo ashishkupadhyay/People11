@@ -136,6 +136,11 @@ internal sealed partial class FakeEngine : IEngineClient
 
     public void ReconnectNow() { }
 
+    /// <summary>What <see cref="NetworkChanged"/> was told, in order.</summary>
+    public List<bool> Networks { get; } = [];
+
+    public void NetworkChanged(bool hasNetwork) => Networks.Add(hasNetwork);
+
     public Task ShutDownAsync()
     {
         Calls.Add("shut down");

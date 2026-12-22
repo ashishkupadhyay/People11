@@ -35,7 +35,7 @@ public sealed class EngineMediaTests
         Assert.IsNull(media.PathOf(Media(name: @"..\..\evil.exe")), "a path is never followed (SEC-FILE-04)");
         Assert.IsNull(media.PathOf(Media(name: @"C:\other\12.jpg")), "nor a full path");
         Assert.IsNull(media.PathOf(Media(name: null)));
-        Assert.IsNull(media.PathOf(null));
+        Assert.IsNull(media.PathOf((MediaRow?)null));
     }
 
     [TestMethod]
@@ -152,6 +152,61 @@ public sealed class EngineMediaTests
         Assert.AreEqual(MapService.Google, MapLinks.Parse("Somewhere"));
         Assert.AreEqual(MapService.Google, MapLinks.Parse("7"), "a number outside the list");
         Assert.AreEqual(MapService.Bing, MapLinks.Parse("Bing"));
+    }
+
+    [TestMethod]
+    public void PathOfPreview_GivesAFullPathOnlyForAPlainNameThatIsHere()
+    {
+        var media = new EngineMedia(new FakeEngine(), Folder);
+
+        Assert.AreEqual(Path.Combine(Folder, "12.preview.jpg"), media.PathOf(new SharpPreviewRow(MediaState.Here, 1200, 630, "12.preview.jpg")));
+        Assert.IsNull(media.PathOf(new SharpPreviewRow(MediaState.Remote, 1200, 630, null)));
+        Assert.IsNull(media.PathOf(new SharpPreviewRow(MediaState.Here, 1200, 630, @"..\12.preview.jpg")), "only a plain name (SEC-FILE-04)");
+        Assert.IsNull(media.PathOf((SharpPreviewRow?)null));
+    }
+
+    [TestMethod]
+    [DataRow(1200L, 630L, 0, 0, true, DisplayName = "A larger wide preview goes across the top")]
+    [DataRow(0L, 0L, 0, 0, true, DisplayName = "A larger preview of unknown sides too")]
+    [DataRow(400L, 600L, 0, 0, false, DisplayName = "A tall one sits at the side")]
+    public void IsWideCard_FollowsTheLargerPreview(long width, long height, int smallWidth, int smallHeight, bool wide)
+    {
+        var preview = new SharpPreviewRow(MediaState.Remote, width == 0 ? null : width, height == 0 ? null : height, null);
+
+        Assert.AreEqual(wide, EngineMedia.IsWideCard(preview, smallWidth, smallHeight));
+    }
+
+    [TestMethod]
+    [DataRow(300, 160, true, DisplayName = "A small picture wide enough fills the card")]
+    [DataRow(140, 100, false, DisplayName = "A narrow one sits at the side, as on Android")]
+    [DataRow(240, 300, false, DisplayName = "A tall one sits at the side")]
+    public void IsWideCard_WithoutALargerPreviewFollowsTheSmallPicture(int smallWidth, int smallHeight, bool wide)
+    {
+        Assert.AreEqual(wide, EngineMedia.IsWideCard(null, smallWidth, smallHeight));
+        Assert.AreEqual(wide, EngineMedia.IsWideCard(new SharpPreviewRow(MediaState.Expired, 1200, 630, null), smallWidth, smallHeight),
+            "a preview WhatsApp no longer has counts as none");
+    }
+
+    [TestMethod]
+    public void IsOnlyLink_IsTrueOnlyForWordsThatAreTheLink()
+    {
+        var details = Json("""{"link":"https://example.com/a","title":"A page"}""");
+
+        Assert.IsTrue(MessageText.IsOnlyLink(Msg(1, 1, text: " https://example.com/a ") with { Details = details }));
+        Assert.IsFalse(MessageText.IsOnlyLink(Msg(1, 1, text: "see https://example.com/a") with { Details = details }), "other words stay");
+        Assert.IsFalse(MessageText.IsOnlyLink(Msg(1, 1, text: "https://example.com/a")), "no preview: the words are all there is");
+    }
+
+    [TestMethod]
+    public async Task PreviewAsync_AsksTheCoreForTheMessagesPreviewInTheFolder()
+    {
+        var engine = new FakeEngine();
+        var media = new EngineMedia(engine, Folder);
+
+        var path = await media.PreviewAsync(12);
+
+        Assert.AreEqual(Path.Combine(Folder, "12.preview.jpg"), path);
+        CollectionAssert.AreEqual(new long[] { 12 }, engine.Previews);
     }
 
     [TestMethod]

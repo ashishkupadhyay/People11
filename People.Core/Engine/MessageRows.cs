@@ -72,6 +72,12 @@ public sealed record MediaRow(
     byte[]? Waveform,
     string? LocalPath);
 
+/// <summary>
+/// The larger preview of a link or a document on WhatsApp's own servers (C3a retest), fetched with
+/// <c>pe_preview</c>. Its sides are known before it comes, so the bubble keeps its shape.
+/// </summary>
+public sealed record SharpPreviewRow(MediaState State, long? Width, long? Height, string? LocalPath);
+
 public sealed record ReactionRow(string Emoji, long TsMs, PersonRow Sender);
 
 /// <summary>One message.</summary>
@@ -101,6 +107,7 @@ public sealed record MessageRow(
     PersonRow Sender,
     QuoteRow? Quote,
     MediaRow? Media,
+    SharpPreviewRow? Preview,
     IReadOnlyList<ReactionRow> Reactions)
 {
     public MessagePlace Place => new(TsMs, Id);
@@ -156,3 +163,5 @@ internal sealed record ThumbnailAnswer(byte[]? Data);
 internal sealed record MarkedAnswer(bool Marked);
 
 internal sealed record DownloadAnswer(string Path);
+
+internal sealed record PictureAnswer(string? Path);

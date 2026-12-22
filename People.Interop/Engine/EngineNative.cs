@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 4;
+    public const uint ExpectedAbiVersion = 5;
 
     static EngineNative()
     {
@@ -57,8 +57,28 @@ internal static unsafe partial class EngineNative
     public static partial int pe_mark_read(EngineHandle engine, long chat, long tsMs, long id, ulong requestId);
 
     /// <summary><paramref name="folder"/>: the media folder, absolute. Answers <c>{"path": …}</c>.</summary>
+    /// <summary>Answers <c>{"marked": …}</c>.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_mark_played(EngineHandle engine, long message, ulong requestId);
+
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_download(EngineHandle engine, long message, string folder, ulong requestId);
+
+    /// <summary>A link's or document's larger preview, into the media folder. Answers <c>{"path": …}</c>.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_preview(EngineHandle engine, long message, string folder, ulong requestId);
+
+    /// <summary>A chat's downloaded files. Answers <c>{"files": …, "bytes": …}</c>.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_chat_media(EngineHandle engine, long chat, ulong requestId);
+
+    /// <summary>Free up space: deletes a chat's downloaded files. Answers as <see cref="pe_chat_media"/>.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_free_chat_media(EngineHandle engine, long chat, string folder, ulong requestId);
+
+    /// <summary>A chat's profile photo, into the avatars folder. Answers <c>{"path": …}</c>, null without one.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_picture(EngineHandle engine, long chat, string folder, ulong requestId);
 
     /// <summary>Not a request: OK, or NotFound when no download of the message was running.</summary>
     [LibraryImport(DllName)]
@@ -66,6 +86,9 @@ internal static unsafe partial class EngineNative
 
     [LibraryImport(DllName)]
     public static partial int pe_reconnect_now(EngineHandle engine);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_network(EngineHandle engine, int hasNetwork);
 
     [LibraryImport(DllName)]
     public static partial int pe_shut_down(EngineHandle engine, ulong requestId);
