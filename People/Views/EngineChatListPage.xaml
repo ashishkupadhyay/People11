@@ -210,8 +210,8 @@
                         <TextBlock x:Uid="EngineArchivedTitle" Style="{ThemeResource TitleTextBlockStyle}" VerticalAlignment="Center" />
                     </StackPanel>
 
-                    <!-- REL-SYNC-04, UX-SHELL-18: connecting for 5 s or more. The old list's quiet bar, in its own row. -->
-                    <InfoBar x:Uid="OfflineBar" Severity="Informational" IsClosable="False"
+                    <!-- REL-SYNC-04, UX-SHELL-18: connecting for 5 s or more. The old list's quiet bar, in its own row; its words don't mention sending (C3a test). -->
+                    <InfoBar x:Uid="EngineOfflineBar" Severity="Informational" IsClosable="False"
                              IsOpen="{x:Bind ViewModel.ShowOfflineNotice, Mode=OneWay}">
                         <ProgressBar x:Uid="OfflineBarProgress" IsIndeterminate="True" Margin="0,0,0,8" />
                     </InfoBar>

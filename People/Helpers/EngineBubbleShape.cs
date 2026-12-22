@@ -25,6 +25,13 @@ public static class EngineBubbleShape
     /// <summary>Space inside the bubble; none around a picture that is its own bubble (UX-CHAT-37).</summary>
     public static Thickness Inside(bool frameless) => frameless ? new Thickness(0) : new Thickness(8, 6, 8, 6);
 
+    /// <summary>
+    /// In a bubble with a frame, a picture, a document's card or a link's preview reaches to 4 epx of
+    /// its edges, as on the phone (C3a test), while words keep the 8 epx inside.
+    /// </summary>
+    public static Thickness PictureInset(bool frameless) => frameless ? new Thickness(0) : new Thickness(-4, -2, -4, 0);
+
+    /// <summary>The corners inside the bubble's: its 8 less the 4 of the inset.</summary>
     public static CornerRadius Picture(bool mine, bool startsRun, bool endsRun, bool frameless) =>
-        frameless ? Corners(mine, startsRun, endsRun, frameless) : new CornerRadius(6);
+        frameless ? Corners(mine, startsRun, endsRun, frameless) : new CornerRadius(Joined);
 }

@@ -24,6 +24,14 @@ public sealed partial class MessageItemViewModel : ObservableObject
     private const double TallestRatio = 4.0 / 3.0;
     private const double WidestRatio = 9.0 / 16.0;
     private const double StickerSize = 160;
+    /// <summary>
+    /// A bubble with a picture, a card or a link preview is as wide as the picture and its 4 epx inset
+    /// (C3a test: their words made them wider than the picture, unlike the phone's); others up to 560.
+    /// </summary>
+    private const double CardBubbleWidth = PictureWidth + 8;
+    private const double BubbleWidth = 560;
+    /// <summary>A link's small picture this wide or wider shows across the top, as the phone shows a large preview.</summary>
+    private const int LinkPictureOnTopWidth = 200;
     /// <summary>The viewer decodes at most this many physical pixels on a picture's longer side (plan C3 budget: 3 pictures, about 25 MB).</summary>
     private const long ViewerSide = 1920;
 
@@ -125,6 +133,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowStickerPlaceholder))]
     public partial byte[]? Picture { get; private set; }
 
+    partial void OnPictureChanged(byte[]? value) => PlaceLinkPicture();
+
+    /// <summary>The widest a bubble grows (UX-CHAT-31, UX-CHAT-38).</summary>
+    [ObservableProperty] public partial double BubbleMaxWidth { get; private set; } = BubbleWidth;
+
     /// <summary>A video's glyph and length on the picture (UX-CHAT-35).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasVideoLength))]
@@ -137,6 +150,12 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [ObservableProperty] public partial string CardTitle { get; private set; } = string.Empty;
 
     [ObservableProperty] public partial string CardDetail { get; private set; } = string.Empty;
+
+    /// <summary>A card's glyph and words; a document has its own card with the file's state.</summary>
+    [ObservableProperty] public partial bool ShowCardText { get; private set; }
+
+    /// <summary>A place's map says what it is: no glyph beside its words, as on the phone.</summary>
+    [ObservableProperty] public partial bool ShowCardGlyph { get; private set; }
 
     [ObservableProperty] public partial string Body { get; private set; } = string.Empty;
 
@@ -190,7 +209,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     public bool HasReactions => Reactions.Length > 0;
 
-    /// <summary>Where the message's photo, video or sticker is.</summary>
+    /// <summary>Where the message's photo, video, sticker or document is.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPill), nameof(IsDownloading), nameof(ShowPlay), nameof(IsHere))]
     public partial FileShow File { get; private set; }
@@ -214,6 +233,9 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowSmallPicture))]
     public partial string? SharpPath { get; private set; }
+
+    /// <summary>A video that is here: its first frame replaces the message's small picture (C3a test).</summary>
+    [ObservableProperty] public partial string? VideoFramePath { get; private set; }
 
     /// <summary>A photo that is here but too large to decode in the app: the viewer offers "Save as" (SEC-FILE-08).</summary>
     [ObservableProperty] public partial bool IsTooLarge { get; private set; }
@@ -257,10 +279,22 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     [ObservableProperty] public partial bool HasLinkPicture { get; private set; }
 
+    /// <summary>A large enough link picture goes across the top, as the phone has it (C3a test).</summary>
+    [ObservableProperty] public partial bool LinkPictureOnTop { get; private set; }
+
+    /// <summary>A small one goes beside the words.</summary>
+    [ObservableProperty] public partial bool LinkPictureAside { get; private set; }
+
     /// <summary>A document's first page or a place's map: the small picture the sender attached.</summary>
     [ObservableProperty] public partial bool HasCardPicture { get; private set; }
 
-    /// <summary>A document's page shows its top; a map its middle.</summary>
+    /// <summary>A place's map, across the top of its bubble.</summary>
+    [ObservableProperty] public partial bool HasPlacePicture { get; private set; }
+
+    /// <summary>A document's first page, across the top of its card.</summary>
+    [ObservableProperty] public partial bool HasDocumentPicture { get; private set; }
+
+    /// <summary>A document: its card downloads it, then opens it (C3a test: nothing happened).</summary>
     [ObservableProperty] public partial bool IsDocument { get; private set; }
 
     /// <summary>A place opens on the map chosen in Settings (plan C3 decision 5).</summary>
@@ -278,7 +312,14 @@ public sealed partial class MessageItemViewModel : ObservableObject
         return false;
     }
 
-    /// <summary>The user asked for the file: the pill, or the viewer showing a photo.</summary>
+    /// <summary>A document that is here, to open: its path and the name to open it under.</summary>
+    public (string Path, string? Name)? DocumentToOpen =>
+        IsDocument && IsHere && FilePath is { } path ? (path, Row?.Media?.FileName) : null;
+
+    /// <summary>The document was opened: it counts as shown (plan C3 decision 6).</summary>
+    public void Opened() => Touch();
+
+    /// <summary>The user asked for the file: the pill, the document's card, or the viewer showing a photo.</summary>
     public void Download()
     {
         if (ShowPill) _ = DownloadAsync(asked: true);
@@ -362,10 +403,10 @@ public sealed partial class MessageItemViewModel : ObservableObject
     private void ShowFile(MessageRow row)
     {
         var media = row.Media;
-        if (!HasPicture || media is null)
+        if (!(HasPicture || IsDocument) || media is null)
         {
             File = FileShow.None;
-            FilePath = SharpPath = ViewerPath = null;
+            FilePath = SharpPath = ViewerPath = VideoFramePath = null;
             IsTooLarge = false;
             return;
         }
@@ -373,8 +414,9 @@ public sealed partial class MessageItemViewModel : ObservableObject
         if (path is not null && !System.IO.File.Exists(path)) path = null;
         FilePath = path;
         File = _downloading ? FileShow.Downloading : path is not null ? FileShow.Here : FileShow.Pill;
-        SharpPath = path is not null && !IsVideo && EngineMedia.MayDecode(media) ? path : null;
-        IsTooLarge = path is not null && !IsVideo && SharpPath is null;
+        SharpPath = path is not null && HasPicture && !IsVideo && EngineMedia.MayDecode(media) ? path : null;
+        IsTooLarge = path is not null && HasPicture && !IsVideo && SharpPath is null;
+        VideoFramePath = path is not null && IsVideo ? path : null;
         ViewerPath = _near ? SharpPath : null;
         if (media is { Width: > 0, Height: > 0 })
         {
@@ -383,11 +425,12 @@ public sealed partial class MessageItemViewModel : ObservableObject
             ViewerDecodeWidth = -(int)Math.Max(1, Math.Min(media.Width.Value, media.Width.Value * ViewerSide / longer));
         }
 
-        FileSize = media.Size is > 0 and var size ? MessageContent.FormatSize(size) : string.Empty;
+        FileSize = media.Size is > 0 and var size ? MessageText.Size(size) : string.Empty;
         // "Download photo, 116 KB" (UX-CHAT-40): the kind in lower case, as the download strings have it.
-        var kind = Text(row.Kind == MessageKind.Sticker ? "EngineKindSticker" : IsVideo ? "MediaKindVideo" : "MediaKindPhoto");
+        var kind = Text(row.Kind == MessageKind.Sticker ? "EngineKindSticker" : IsVideo ? "MediaKindVideo" : IsDocument ? "MediaKindFile" : "MediaKindPhoto");
         PictureAction = File switch
         {
+            FileShow.Here when IsDocument => string.Format(CultureInfo.CurrentCulture, Text("EngineOpenFile"), CardTitle),
             FileShow.Here when IsVideo => Text("EnginePlayVideo"),
             FileShow.Here when row.Kind == MessageKind.Sticker => MessageText.KindWord(row.Kind, Text),
             FileShow.Here => Text("EngineOpenPhoto"),
@@ -536,6 +579,21 @@ public sealed partial class MessageItemViewModel : ObservableObject
         IsPlace = Place is not null;
         CardAction = IsPlace ? string.Format(CultureInfo.CurrentCulture, Text("EngineOpenPlace"), CardTitle) : string.Empty;
         HasCardPicture = HasCard && row.HasThumbnail && row.Kind is MessageKind.Document or MessageKind.Location or MessageKind.LiveLocation;
+        HasPlacePicture = HasCardPicture && IsPlace;
+        HasDocumentPicture = HasCardPicture && IsDocument;
+        ShowCardText = HasCard && !IsDocument;
+        ShowCardGlyph = ShowCardText && !HasPlacePicture;
+    }
+
+    /// <summary>
+    /// A link's picture across the top when it is wide enough, else beside the words (C3a test). Its
+    /// size is read from the JPEG's header, so it is known once the picture is read.
+    /// </summary>
+    private void PlaceLinkPicture()
+    {
+        var wide = HasLinkPicture && JpegSize.Read(Picture) is { Width: >= LinkPictureOnTopWidth } size && size.Width >= size.Height;
+        LinkPictureOnTop = HasLinkPicture && wide;
+        LinkPictureAside = HasLinkPicture && Picture is not null && !wide;
     }
 
     private void ShowLink(MessageRow row)
@@ -548,6 +606,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         LinkDescription = link?.Description ?? string.Empty;
         LinkHost = link?.Host ?? string.Empty;
         LinkName = link is null ? string.Empty : string.Format(CultureInfo.CurrentCulture, Text("EngineOpenLink"), LinkTitle.Length > 0 ? LinkTitle : LinkHost, LinkHost);
+        PlaceLinkPicture();
+        BubbleMaxWidth = HasPicture || HasCard || HasLink ? CardBubbleWidth : BubbleWidth;
     }
 
     private static string Seed(PersonRow person) =>

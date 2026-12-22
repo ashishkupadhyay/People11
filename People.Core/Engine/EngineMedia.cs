@@ -50,7 +50,7 @@ public sealed class EngineMedia(IEngineClient engine, string folder)
 
     public bool Cancel(long message) => engine.CancelDownload(message);
 
-    /// <summary>How a failed download is told (UX-CHAT-34): only these three get the error bar.</summary>
+    /// <summary>How a failed download is told (UX-CHAT-34): these three, and no connection, get the error bar.</summary>
     public static MediaDownloadFailure FailureOf(EngineError error) => error switch
     {
         EngineError.Gone => MediaDownloadFailure.Unavailable,
@@ -73,6 +73,8 @@ public sealed class EngineMedia(IEngineClient engine, string folder)
             _ => MessageContentType.Document,
         }));
         var culture = System.Globalization.CultureInfo.CurrentCulture;
+        // C3a test: offline, the ring flashed and the button came back with no word of why.
+        if (error == EngineError.Network) return text("MediaDownloadNoConnection");
         switch (FailureOf(error))
         {
             case MediaDownloadFailure.Unavailable:

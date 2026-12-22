@@ -137,7 +137,10 @@ public static class EngineJson
             code,
             Number(element, "validMs"),
             phase == EnginePhase.Ended ? end : EngineEnd.None,
-            Number(element, "bannedForMs"));
+            Number(element, "bannedForMs"),
+            phase == EnginePhase.Ended && end == EngineEnd.LoggedOut && element.TryGetProperty("logoutCode", out _)
+                ? new EngineLogout(Number(element, "logoutCode"), Flag(element, "onConnect"), Flag(element, "deviceRemoved"))
+                : null);
     }
 
     private static DownloadProgress? ReadProgress(JsonElement element)
@@ -150,6 +153,9 @@ public static class EngineJson
 
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static bool Flag(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
     private static long Number(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.TryGetInt64(out var number) ? number : 0;

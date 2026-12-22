@@ -1,9 +1,13 @@
 using System;
 using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media.Imaging;
 using People.Core.Diagnostics;
+using Windows.Media.Editing;
+using Windows.Storage;
 
 namespace People.Helpers;
 
@@ -27,6 +31,19 @@ internal static class EnginePicture
     public static readonly DependencyProperty DecodeWidthProperty = DependencyProperty.RegisterAttached(
         "DecodeWidth", typeof(int), typeof(EnginePicture), new PropertyMetadata(0, OnDecodeWidthChanged));
 
+    /// <summary>
+    /// A video that is here: its first frame, decoded at the box's width (C3a test: the bubble kept the
+    /// message's small picture after the download). Windows.Media.Editing decodes it in the app, so no
+    /// copy of the frame goes to Explorer's thumbnail cache, as <c>StorageFile.GetThumbnailAsync</c>
+    /// would leave outside the app's folder (SEC-DATA-08). Null shows nothing.
+    /// </summary>
+    public static readonly DependencyProperty VideoPathProperty = DependencyProperty.RegisterAttached(
+        "VideoPath", typeof(string), typeof(EnginePicture), new PropertyMetadata(null, OnVideoPathChanged));
+
+    public static string? GetVideoPath(DependencyObject element) => (string?)element.GetValue(VideoPathProperty);
+
+    public static void SetVideoPath(DependencyObject element, string? value) => element.SetValue(VideoPathProperty, value);
+
     public static string? GetPath(DependencyObject element) => (string?)element.GetValue(PathProperty);
 
     public static void SetPath(DependencyObject element, string? value) => element.SetValue(PathProperty, value);
@@ -47,6 +64,37 @@ internal static class EnginePicture
     private static void OnPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is Image image) Show(image, e.NewValue as string);
+    }
+
+    private static async void OnVideoPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not Image image) return;
+        image.Source = null;
+        if (e.NewValue is not string path) return;
+        var asked = Stopwatch.GetTimestamp();
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            var clip = await MediaClip.CreateFromFileAsync(file);
+            var composition = new MediaComposition();
+            composition.Clips.Add(clip);
+            var scale = image.XamlRoot?.RasterizationScale ?? 1;
+            // The box's width, which x:Bind may set after the path; the bubble's width until then.
+            var box = GetDecodeWidth(image) is > 0 and var set ? set : 260;
+            var width = (int)Math.Ceiling(box * scale);
+            using var frame = await composition.GetThumbnailAsync(TimeSpan.Zero, width, 0, VideoFramePrecision.NearestKeyFrame);
+            // A recycled bubble may show another message by now.
+            if (!string.Equals(GetVideoPath(image), path, StringComparison.Ordinal)) return;
+            var bitmap = new BitmapImage();
+            await bitmap.SetSourceAsync(frame);
+            if (!string.Equals(GetVideoPath(image), path, StringComparison.Ordinal)) return;
+            image.Source = bitmap;
+            PerfLog.Stage("video-frame-shown", (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or COMException)
+        {
+            // A video Windows can't read keeps the small picture under it (SEC-FILE-08).
+        }
     }
 
     private static void Show(Image image, string? path)

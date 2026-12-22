@@ -66,6 +66,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     /// <summary>A download the user asked for failed: the error bar says why (UX-CHAT-34). Null text closes it.</summary>
     public event EventHandler<DownloadNotice>? DownloadNoticed;
 
+    /// <summary>For the view's file opening, which logs only the file's type (SEC-LOG-01).</summary>
+    public ILogger? Logger => _logger;
+
     /// <summary>The web link that shows <paramref name="item"/>'s place on the map chosen in Settings.</summary>
     public Uri? PlaceLink(MessageItemViewModel item) =>
         item.Place is { } place ? MapLinks.For(MapLinks.Parse(_settings?.GetValue<string>(MapLinks.SettingKey)), place.Latitude, place.Longitude) : null;
@@ -220,7 +223,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         if (!store.IsOpen) return;
 
         Subtitle = row.Kind == ChatKind.Person ? string.Empty
-            : string.Join(", ", store.Members.Select(member => MessageText.SenderName(member, Text)));
+            : MessageText.MemberLine(store.Members, Text);
         Items = new ObservableCollection<MessageItemViewModel>(Build(store).Select(NewItem));
         PerfLog.ChatOpenSource("engine", Items.Count);
         PerfLog.EndChatOpen();

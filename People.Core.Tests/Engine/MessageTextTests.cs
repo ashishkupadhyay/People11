@@ -34,6 +34,8 @@ public sealed class MessageTextTests
         [MessageText.Starred] = "starred",
         [MessageText.ViewOnce] = "{0}, view once",
         [MessageText.Pages] = "{0} pages",
+        [MessageText.OnePage] = "1 page",
+        [ChatRowText.KindKey(MessageKind.Location)] = "Location",
         [MessageText.Options] = "{0} options",
         [MessageText.Reactions] = "reactions {0}",
         [MessageText.YouObject] = "you",
@@ -98,7 +100,10 @@ public sealed class MessageTextTests
             Details = Json("""{"pages":3}"""),
             Media = new MediaRow(MediaState.Remote, false, "application/pdf", "notes.pdf", 2048, null, null, null, null, null),
         };
-        Assert.AreEqual(new MessageCard("\uE8A5", "notes.pdf", "3 pages · 2 KB · PDF"), MessageText.Card(document, Text));
+        Assert.AreEqual(new MessageCard("\uE8A5", "notes.pdf", "3 pages · 2.0 kB · PDF"), MessageText.Card(document, Text));
+        // C3a test: "1 pages".
+        var onePage = document with { Details = Json("""{"pages":1}""") };
+        StringAssert.StartsWith(MessageText.Card(onePage, Text).Detail, "1 page · ");
 
         var poll = Msg(1, 1, text: "Lunch?", kind: MessageKind.Poll) with { Details = Json("""{"options":["Pizza","Soup"],"choices":1}""") };
         Assert.AreEqual(new MessageCard("\uE9D2", "Lunch?", "2 options\nPizza\nSoup"), MessageText.Card(poll, Text));
@@ -111,6 +116,50 @@ public sealed class MessageTextTests
 
         var voice = Msg(1, 1, kind: MessageKind.Voice) with { Media = new MediaRow(MediaState.Here, false, null, null, null, null, null, 75_000, null, null) };
         Assert.AreEqual(new MessageCard("\uE720", "Voice message", "1:15"), MessageText.Card(voice, Text));
+    }
+
+    [TestMethod]
+    public void Card_PlaceShowsItsAddressAndOnlyAWebsitesHost()
+    {
+        var place = Msg(1, 1, kind: MessageKind.Location) with
+        {
+            Details = Json("""{"latitude":1.5,"longitude":2.5,"name":"Made-up Cafe","address":"1 Test Road","url":"https://example.test/menu?x=1"}"""),
+        };
+        Assert.AreEqual(new MessageCard("\uE707", "Made-up Cafe", "1 Test Road\nexample.test"), MessageText.Card(place, Text));
+
+        var notWeb = place with { Details = Json("""{"name":"Made-up Cafe","url":"file:///C:/x"}""") };
+        Assert.AreEqual(string.Empty, MessageText.Card(notWeb, Text).Detail, "only http and https (SEC-FILE-05)");
+
+        var addressOnly = place with { Details = Json("""{"address":"1 Test Road"}""") };
+        Assert.AreEqual(new MessageCard("\uE707", "1 Test Road", string.Empty), MessageText.Card(addressOnly, Text));
+    }
+
+    [TestMethod]
+    [DataRow(0L, "0 B")]
+    [DataRow(999L, "999 B")]
+    [DataRow(1000L, "1.0 kB")]
+    [DataRow(138_000L, "138 kB")]
+    [DataRow(141_312L, "141 kB")]
+    [DataRow(9_949L, "9.9 kB")]
+    [DataRow(9_950L, "10 kB")]
+    [DataRow(999_499L, "999 kB")]
+    [DataRow(999_950L, "1.0 MB")]
+    [DataRow(2_400_000L, "2.4 MB")]
+    [DataRow(12_400_000L, "12 MB")]
+    [DataRow(2_000_000_000L, "2.0 GB")]
+    public void Size_CountsInThousandsAsThePhoneDoes(long bytes, string expected)
+    {
+        Assert.AreEqual(expected, MessageText.Size(bytes, CultureInfo.InvariantCulture));
+    }
+
+    [TestMethod]
+    public void MemberLine_FirstNamesThenYou()
+    {
+        var cara = new PersonRow(7, "4933333@s.whatsapp.net", "Cara Lee", true);
+        // The core gives the user last; the line keeps "You" last whatever the order.
+        Assert.AreEqual("Ana, Cara, ~Ben, You", MessageText.MemberLine([Me, Ana, cara, Ben], Text));
+        Assert.AreEqual("Ana", MessageText.MemberLine([Ana], Text), "a group the user left");
+        Assert.AreEqual(string.Empty, MessageText.MemberLine([], Text));
     }
 
     [TestMethod]

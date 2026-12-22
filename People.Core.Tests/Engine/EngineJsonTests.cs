@@ -138,12 +138,13 @@ public sealed class EngineJsonTests
              {"type":"engineRev","rev":12},
              {"type":"engineStatus","catchingUp":240,"phase":"connected"},
              {"type":"engineStatus","catchingUp":0,"phase":"ended","end":"banned","bannedForMs":3000},
-             {"type":"engineStatus","catchingUp":0,"phase":"ended","end":"loggedOut"}]
+             {"type":"engineStatus","catchingUp":0,"phase":"ended","end":"loggedOut"},
+             {"type":"engineStatus","catchingUp":0,"phase":"ended","end":"loggedOut","logoutCode":516,"onConnect":false,"deviceRemoved":true}]
             """);
 
         var events = EngineJson.ReadEvents(batch);
 
-        Assert.HasCount(5, events);
+        Assert.HasCount(6, events);
         var linking = ((EngineEvent.StatusChanged)events[0]).Status;
         Assert.AreEqual(new EngineStatus(EnginePhase.Linking, 0, "made-up", 60000), linking);
         Assert.DoesNotContain("made-up", linking.ToString(), "the code never goes to a log");
@@ -151,6 +152,11 @@ public sealed class EngineJsonTests
         Assert.AreEqual(240, ((EngineEvent.StatusChanged)events[2]).Status.CatchingUp);
         Assert.AreEqual(new EngineStatus(EnginePhase.Ended, End: EngineEnd.Banned, BannedForMs: 3000), ((EngineEvent.StatusChanged)events[3]).Status);
         Assert.AreEqual(EngineEnd.LoggedOut, ((EngineEvent.StatusChanged)events[4]).Status.End);
+        Assert.IsNull(((EngineEvent.StatusChanged)events[4]).Status.Logout, "an older core gives no reason");
+        // C3a test: the reason goes to the log as numbers only.
+        var removed = ((EngineEvent.StatusChanged)events[5]).Status;
+        Assert.AreEqual(new EngineLogout(516, false, true), removed.Logout);
+        Assert.AreEqual("Ended (catching up 0, end LoggedOut, code 516, on connect False, device removed True)", removed.ToString());
     }
 
     [TestMethod]

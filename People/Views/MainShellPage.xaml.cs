@@ -25,6 +25,11 @@ public sealed partial class MainShellPage : Page
         ViewModel = App.Current.Services.GetRequiredService<MainWindowViewModel>();
         InitializeComponent();
 
+        // Before the first navigation: the destination sets the platform accent (theme-system rules). Attached
+        // after it, the first page never set it, so a fresh start showed the system accent until the user
+        // went to another page and back (C3a test; the old list sets it itself).
+        ContentFrame.Navigated += ContentFrame_Navigated;
+
         var navServiceCore = App.Current.Services.GetRequiredService<People.Core.Interfaces.INavigationService>();
         if (navServiceCore is People.Services.NavigationService navService)
         {
@@ -48,7 +53,6 @@ public sealed partial class MainShellPage : Page
             }
         }
 
-        ContentFrame.Navigated += ContentFrame_Navigated;
         NavView.SizeChanged += NavView_SizeChanged;
 
         this.Loaded += MainShellPage_Loaded;

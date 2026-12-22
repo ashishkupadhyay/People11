@@ -29,6 +29,7 @@ public static class MessageText
     public const string Starred = "EngineMsgStarred";
     public const string ViewOnce = "EngineMsgViewOnce";
     public const string Pages = "EngineMsgPages";
+    public const string OnePage = "EngineMsgOnePage";
     public const string Options = "EngineMsgPollOptions";
     public const string Invite = "EngineMsgInvite";
     public const string Reactions = "EngineMsgReactions";
@@ -57,6 +58,43 @@ public static class MessageText
     /// <summary>A sender's name in a bubble: the saved name, "~" and the name they chose, or their number (ADR-006).</summary>
     public static string SenderName(PersonRow person, Func<string, string> text) =>
         person.IsMe ? text(ChatRowText.You) : ChatRowText.PersonName(person) ?? text(ChatRowText.UnknownPerson);
+
+    /// <summary>
+    /// A group's header line, as the phone has it ("Ben, Ana, You"; C3a test): a saved contact by
+    /// first name (<see cref="ChatRowText.ShortName"/>), anyone else as a bubble names them, the user last.
+    /// </summary>
+    public static string MemberLine(IEnumerable<PersonRow> members, Func<string, string> text)
+    {
+        var names = new List<string>();
+        var withMe = false;
+        foreach (var member in members)
+        {
+            if (member.IsMe) withMe = true;
+            else names.Add(member.Saved && ChatRowText.ShortName(member) is { Length: > 0 } first ? first : SenderName(member, text));
+        }
+        if (withMe) names.Add(text(ChatRowText.You));
+        return string.Join(", ", names);
+    }
+
+    /// <summary>
+    /// A file's size as the phone shows it (C3a test: "138 kB" there, "135 KB" here): units of 1000, one
+    /// decimal below 10 ("2.4 MB"), none from 10 ("138 kB"), in the current culture's digits.
+    /// </summary>
+    public static string Size(long bytes, IFormatProvider? culture = null)
+    {
+        culture ??= CultureInfo.CurrentCulture;
+        if (bytes < 1000) return string.Format(culture, "{0} B", Math.Max(0, bytes));
+        string[] units = ["kB", "MB", "GB", "TB"];
+        var value = bytes / 1000d;
+        var unit = 0;
+        // Round first, so that 999,950 bytes reads "1.0 MB" and not "1000 kB".
+        while (unit < units.Length - 1 && Math.Round(value, value < 10 ? 1 : 0) >= 1000)
+        {
+            value /= 1000;
+            unit++;
+        }
+        return string.Format(culture, value < 9.95 ? "{0:0.0} {1}" : "{0:0} {1}", value, units[unit]);
+    }
 
     public static string Time(long ms, TimeZoneInfo zone) =>
         ms <= 0 ? string.Empty : TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(ms), zone).ToString("t", CultureInfo.CurrentCulture);
@@ -99,8 +137,8 @@ public static class MessageText
         {
             case MessageKind.Document:
                 var parts = new List<string>(3);
-                if (Number(row.Details, "pages") is > 0 and var pages) parts.Add(string.Format(CultureInfo.CurrentCulture, text(Pages), pages));
-                if (media?.Size is > 0 and var size) parts.Add(MessageContent.FormatSize(size));
+                if (Number(row.Details, "pages") is > 0 and var pages) parts.Add(pages == 1 ? text(OnePage) : string.Format(CultureInfo.CurrentCulture, text(Pages), pages));
+                if (media?.Size is > 0 and var size) parts.Add(Size(size));
                 if (Extension(media?.FileName) is { } extension) parts.Add(extension);
                 return new("\uE8A5", media?.FileName ?? kindWord, string.Join(" · ", parts));
             case MessageKind.Voice:
@@ -111,7 +149,11 @@ public static class MessageText
             case MessageKind.LiveLocation:
                 var name = Words(row.Details, "name");
                 var address = Words(row.Details, "address");
-                return new("\uE707", name ?? address ?? kindWord, name is null ? string.Empty : address ?? string.Empty);
+                // The place's website, as the phone shows it under the address (C3a test): only its host, and
+                // only a web one (SEC-FILE-05); the map opens on a click, not the website.
+                var site = Uri.TryCreate(Words(row.Details, "url"), UriKind.Absolute, out var web) && web.Scheme is "http" or "https" ? web.IdnHost : null;
+                var lines = new[] { name is null ? null : address, site }.Where(line => line is not null);
+                return new("\uE707", name ?? address ?? kindWord, string.Join("\n", lines));
             case MessageKind.Contacts:
                 var names = Names(row.Details);
                 return new("\uE77B", names.Count > 0 ? string.Join(", ", names) : kindWord, names.Count > 1 ? kindWord : string.Empty);

@@ -59,14 +59,16 @@ public sealed class EngineMediaTests
     }
 
     [TestMethod]
-    public void FailureText_TellsOnlyTheThreeFailuresWorthTelling()
+    public void FailureText_TellsTheFailuresWorthTelling()
     {
         var photo = Msg(1, 1, kind: MessageKind.Image);
 
         Assert.AreEqual("MediaDownloadPhoneDidNotAnswer:{0}", EngineMedia.FailureText(photo, false, EngineError.NoAnswer, Text));
         Assert.AreEqual("MediaDownloadCopyCantBeOpened:photo", EngineMedia.FailureText(photo, false, EngineError.Unreadable, Text));
         StringAssert.Contains(EngineMedia.FailureText(photo, true, EngineError.Gone, Text), "photo");
-        Assert.IsNull(EngineMedia.FailureText(photo, false, EngineError.Network, Text), "the button coming back says enough");
+        // C3a test: offline, the button came back too fast to read as an answer.
+        Assert.AreEqual("MediaDownloadNoConnection:{0}", EngineMedia.FailureText(photo, false, EngineError.Network, Text));
+        Assert.IsNull(EngineMedia.FailureText(photo, false, EngineError.Other, Text), "the button coming back says enough");
         Assert.IsNull(EngineMedia.FailureText(photo, false, EngineError.Cancelled, Text));
     }
 

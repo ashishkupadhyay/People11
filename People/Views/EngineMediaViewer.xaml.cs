@@ -33,16 +33,36 @@ public sealed partial class EngineMediaViewer : UserControl
     }
 
     /// <summary>Shows <paramref name="start"/> among <paramref name="items"/>; focus goes back to <paramref name="returnFocus"/> on closing.</summary>
+    /// <remarks>
+    /// C3a test: "sometimes clicking on one image opens the previous image". The selection was set while
+    /// the viewer was collapsed, before the FlipView had a size; its first layout then put its scroll
+    /// offset, and with it the selection, on another item. So the viewer shows first, the FlipView is
+    /// laid out, and the picture asked for is selected then, and again once the layout has settled.
+    /// </remarks>
     public void Open(IReadOnlyList<MessageItemViewModel> items, MessageItemViewModel start, Control? returnFocus)
     {
+        var index = IndexOf(items, start);
+        if (index < 0) return;
         _items = items;
         _returnFocus = returnFocus;
         _opening = true;
-        Pictures.ItemsSource = items;
-        Pictures.SelectedItem = start;
-        _opening = false;
-        if (Pictures.SelectedItem is not MessageItemViewModel shown) return;
         Visibility = Visibility.Visible;
+        Pictures.ItemsSource = items;
+        Pictures.UpdateLayout();
+        Pictures.SelectedIndex = index;
+        Pictures.UpdateLayout();
+        if (Pictures.SelectedIndex != index) Pictures.SelectedIndex = index;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (!ReferenceEquals(_items, items) || !_opening) return;
+            var moved = Pictures.SelectedIndex != index;
+            if (moved) Pictures.SelectedIndex = index;
+            _opening = false;
+            if (!moved) return;
+            Show(start);
+            if (start.IsVideo) Play(start);
+        });
+        var shown = start;
         if (ConnectedAnimationService.GetForCurrentView().GetAnimation(OpenAnimation) is { } animation)
         {
             // Forward: the default gravity configuration, as Microsoft Learn recommends.
@@ -54,8 +74,18 @@ public sealed partial class EngineMediaViewer : UserControl
         Pictures.Focus(FocusState.Programmatic);
     }
 
+    private static int IndexOf(IReadOnlyList<MessageItemViewModel> items, MessageItemViewModel item)
+    {
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (ReferenceEquals(items[i], item)) return i;
+        }
+        return -1;
+    }
+
     public void Close()
     {
+        _opening = false;
         StopVideo();
         foreach (var item in _near) item.SetNear(false);
         _near = [];
@@ -92,13 +122,16 @@ public sealed partial class EngineMediaViewer : UserControl
         SaveButton.IsEnabled = item?.FilePath is not null;
     }
 
-    /// <summary>The picture fills the space at zoom 1; zooming then enlarges it.</summary>
+    /// <summary>
+    /// At zoom 1 the picture is as large as fits, keeping its shape; zooming enlarges it. Setting the
+    /// content's Width and Height instead drew the picture at that box's top left (C3a test).
+    /// </summary>
     private void Zoom_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (sender is ScrollViewer { Content: FrameworkElement content })
         {
-            content.Width = e.NewSize.Width;
-            content.Height = e.NewSize.Height;
+            content.MaxWidth = e.NewSize.Width;
+            content.MaxHeight = e.NewSize.Height;
         }
     }
 

@@ -182,6 +182,80 @@ public sealed partial class EngineConversationView : UserControl
 
     private void CancelDownload_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.CancelDownload();
 
+    /// <summary>
+    /// A document's card (C3a test: nothing happened): it downloads, and once here it opens in its
+    /// app through <see cref="Helpers.ReceivedFileLauncher"/>: Mark-of-the-Web, TreatAsUntrusted and
+    /// never a dangerous type (SEC-FILE-01 to SEC-FILE-03).
+    /// </summary>
+    private async void Document_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is not { } item) return;
+        if (item.DocumentToOpen is not { } file)
+        {
+            item.Download();
+            return;
+        }
+        item.Opened();
+        switch (await Helpers.ReceivedFileLauncher.LaunchAsync(file.Path, ViewModel.Logger, file.Name))
+        {
+            case Helpers.ReceivedFileLaunchResult.Blocked:
+                await ShowBlockedAsync(file.Path, file.Name);
+                break;
+            case Helpers.ReceivedFileLaunchResult.Failed when item.Row is { } row:
+                // Not NotOpened: that is "Open with" closed without an app, the user's own choice.
+                OnDownloadNoticed(this, new DownloadNotice(row.Id,
+                    string.Format(System.Globalization.CultureInfo.CurrentCulture, Helpers.AppStrings.Get("FileOpenFailedTitle"), Helpers.AppStrings.Get("MediaKindFile")),
+                    Helpers.AppStrings.Get("FileFailedOther")));
+                break;
+        }
+    }
+
+    private bool _blockedOpen;
+
+    /// <summary>A dangerous type is never opened; the user may find it in its folder (SEC-FILE-03), as in today's chat.</summary>
+    private async System.Threading.Tasks.Task ShowBlockedAsync(string path, string? name)
+    {
+        if (_blockedOpen || XamlRoot is null) return;
+        _blockedOpen = true;
+        try
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                RequestedTheme = ActualTheme,
+                Title = Helpers.AppStrings.Get("BlockedFileDialogTitle"),
+                Content = new StackPanel
+                {
+                    Spacing = 8,
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = People.Core.Helpers.ReceivedFilePolicy.GetDisplayName(name ?? System.IO.Path.GetFileName(path)),
+                            Style = Application.Current.Resources["BodyStrongTextBlockStyle"] as Style,
+                            TextWrapping = TextWrapping.Wrap,
+                            IsTextSelectionEnabled = true,
+                        },
+                        new TextBlock { Text = Helpers.AppStrings.Get("BlockedFileDialogBody"), TextWrapping = TextWrapping.Wrap },
+                    },
+                },
+                PrimaryButtonText = Helpers.AppStrings.Get("BlockedFileDialogShowInFolder"),
+                CloseButtonText = Helpers.AppStrings.Get("BlockedFileDialogClose"),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary) await Helpers.ReceivedFileLauncher.ShowInFolderAsync(path, ViewModel.Logger);
+        }
+        catch (COMException)
+        {
+            // Another dialog is open on this window; the file stays unopened.
+        }
+        finally
+        {
+            _blockedOpen = false;
+        }
+    }
+
     /// <summary>A link's preview: only http and https got this far (SEC-FILE-05).</summary>
     private async void Link_Click(object sender, RoutedEventArgs e)
     {

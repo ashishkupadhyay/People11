@@ -40,9 +40,11 @@ public static class ReceivedFileLauncher
 
     /// <summary>
     /// Opens <paramref name="filePath"/> in its default app. Must run on the UI thread
-    /// (Launcher requirement) while the window is visible.
+    /// (Launcher requirement) while the window is visible. <paramref name="name"/> is the name the
+    /// copy gets, the sender's file name for a document the new core keeps as "id.ext"; it is
+    /// sanitised, and its type must be as safe as the file's (SEC-FILE-03, SEC-FILE-04).
     /// </summary>
-    public static async Task<ReceivedFileLaunchResult> LaunchAsync(string filePath, ILogger? logger)
+    public static async Task<ReceivedFileLaunchResult> LaunchAsync(string filePath, ILogger? logger, string? name = null)
     {
         var ownerWindow = GetMainWindowHandle();
         if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
@@ -50,7 +52,14 @@ public static class ReceivedFileLauncher
             return ReceivedFileLaunchResult.Failed;
         }
 
-        if (ReceivedFilePolicy.IsDangerous(filePath))
+        // The copy's name must keep the file's own type: a sender's name could claim another.
+        if (name is not null && !string.Equals(ReceivedFilePolicy.GetEffectiveExtension(name),
+                ReceivedFilePolicy.GetEffectiveExtension(filePath), StringComparison.OrdinalIgnoreCase))
+        {
+            name = null;
+        }
+
+        if (ReceivedFilePolicy.IsDangerous(filePath) || (name is not null && ReceivedFilePolicy.IsDangerous(name)))
         {
             logger?.LogWarning("Blocked opening a received file of a dangerous type ({Extension})",
                 ReceivedFilePolicy.GetEffectiveExtension(filePath));
@@ -63,7 +72,7 @@ public static class ReceivedFileLauncher
             // which Launcher needs.
             var (launchPath, marked) = await Task.Run(() =>
             {
-                var path = CopyForLaunch(filePath);
+                var path = CopyForLaunch(filePath, name);
                 return (path, MarkOfTheWeb.Apply(path));
             });
             if (!marked)
@@ -163,14 +172,14 @@ public static class ReceivedFileLauncher
         TryDeleteTree(Path.Combine(Path.GetTempPath(), "People", "Media"), logger);
     }
 
-    private static string CopyForLaunch(string sourcePath)
+    private static string CopyForLaunch(string sourcePath, string? name)
     {
         // A fresh sub-folder per launch keeps the original (sanitised) file name, so the
         // opening app shows the real name, and two files with the same name never collide.
         var folder = Path.Combine(SessionFolder, Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(folder);
-        var name = ReceivedFilePolicy.SanitizeFileName(Path.GetFileName(sourcePath));
-        var target = Path.Combine(folder, name);
+        var safe = ReceivedFilePolicy.SanitizeFileName(Path.GetFileName(name ?? sourcePath));
+        var target = Path.Combine(folder, safe);
         File.Copy(sourcePath, target, overwrite: false);
         return target;
     }

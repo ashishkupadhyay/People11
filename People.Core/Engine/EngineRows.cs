@@ -173,16 +173,23 @@ public enum EngineEnd
 /// <summary>The connection, as the core reports it.</summary>
 /// <param name="CatchingUp">Messages the server still holds for this device after a connect.</param>
 /// <param name="Code">The code to show as a QR code while <see cref="EnginePhase.Linking"/>. It goes to the screen only.</param>
+/// <param name="Logout">Why WhatsApp ended the link, for the log (C3a test): its code, while connecting or not, and whether this device was removed.</param>
 public sealed record EngineStatus(
     EnginePhase Phase,
     long CatchingUp = 0,
     string? Code = null,
     long ValidMs = 0,
     EngineEnd End = EngineEnd.None,
-    long BannedForMs = 0)
+    long BannedForMs = 0,
+    EngineLogout? Logout = null)
 {
     public static readonly EngineStatus Starting = new(EnginePhase.Connecting);
 
-    /// <summary>Hides the code from logs and records printed in tests (SEC-LOG-01).</summary>
-    public override string ToString() => $"{Phase} (catching up {CatchingUp}, end {End})";
+    /// <summary>Hides the code from logs and records printed in tests (SEC-LOG-01); the logout's numbers only.</summary>
+    public override string ToString() => Logout is { } why
+        ? $"{Phase} (catching up {CatchingUp}, end {End}, code {why.Code}, on connect {why.OnConnect}, device removed {why.DeviceRemoved})"
+        : $"{Phase} (catching up {CatchingUp}, end {End})";
 }
+
+/// <summary>The server's logout code, whether it came while connecting, and whether it said this device was removed.</summary>
+public sealed record EngineLogout(long Code, bool OnConnect, bool DeviceRemoved);
