@@ -86,12 +86,17 @@ public sealed partial class EngineConversationViewModel : ObservableObject
 
     /// <summary>Messages of others that came while the newest wasn't in view.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NewCountText), nameof(HasNewCount))]
+    [NotifyPropertyChangedFor(nameof(NewCountText), nameof(HasNewCount), nameof(JumpName))]
     public partial int NewCount { get; private set; }
 
     public bool HasNewCount => NewCount > 0;
 
     public string NewCountText => NewCount > 99 ? "99+" : NewCount.ToString(System.Globalization.CultureInfo.CurrentCulture);
+
+    /// <summary>The jump button's name, with the count, which Narrator can't get from the badge (UX-A11Y-01).</summary>
+    public string JumpName => HasNewCount
+        ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Text("EngineJumpNew"), NewCountText)
+        : Text("EngineJumpName");
 
     /// <summary>The newest message is in view: set by the view as it scrolls.</summary>
     [ObservableProperty]

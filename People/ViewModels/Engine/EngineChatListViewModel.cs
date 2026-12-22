@@ -367,6 +367,8 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         {
             _firstPageShown = true;
             PerfLog.Milestone("engine-first-chats", list.Count);
+            // The first chat opened would otherwise wait for this (C2 test).
+            _ = Task.Run(EngineJson.WarmUp);
         }
         ShowSyncLine(_engine.Status);
     }

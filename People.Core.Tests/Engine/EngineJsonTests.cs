@@ -71,6 +71,12 @@ public sealed class EngineJsonTests
         """;
 
     [TestMethod]
+    public void WarmUp_ReadsEveryPartOfItsSample()
+    {
+        Assert.IsTrue(EngineJson.WarmUp(), "a sample the reader can't read wouldn't warm it");
+    }
+
+    [TestMethod]
     public void ReadOpening_ReadsEveryField()
     {
         var opening = EngineJson.ReadOpening(Opening)!;

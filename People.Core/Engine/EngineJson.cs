@@ -21,6 +21,27 @@ public static class EngineJson
     public static ChatOpening? ReadOpening(string json) =>
         json.Length == 0 ? null : Read(json, EngineJsonContext.Default.ChatOpening);
 
+    /// <summary>
+    /// A made-up chat with one message of every part, read once in the background after the chat list
+    /// shows: the first read of messages in a run cost 100 to 190 ms of compiling (C2 test: the first
+    /// chat opened after a start took up to 235 ms, against 100 ms; a fresh test process takes as long).
+    /// </summary>
+    private const string WarmUpSample = """
+        {"rev":1,"read":{"tsMs":1,"id":1},"unread":0,"movedTo":null,"more":false,
+         "members":[{"id":1,"jid":"1@s.whatsapp.net","name":"A","saved":true,"firstName":"A"}],
+         "messages":[{"id":1,"waId":"W","tsMs":1,"tsSource":0,"kind":7,"text":"t","caption":null,
+          "details":{"type":"add","values":["1@s.whatsapp.net"]},"named":[null],"forwarded":0,"ack":2,"sendError":null,
+          "editedTsMs":0,"expiresMs":0,"revoked":false,"starred":false,"hasThumbnail":false,
+          "sender":{"id":1,"jid":null,"name":null,"saved":false,"firstName":null},
+          "quote":{"waId":"V","kind":1,"preview":"p","sender":{"id":1,"jid":null,"name":null,"saved":false,"firstName":null}},
+          "media":{"state":0,"hd":false,"mime":"audio/ogg","fileName":null,"size":1,"width":null,"height":null,"durationMs":1,"waveform":"AQ==","localPath":null},
+          "reactions":[{"emoji":"x","tsMs":1,"sender":{"id":1,"jid":null,"name":null,"saved":false,"firstName":null}}]}]}
+        """;
+
+    /// <summary>Reads <see cref="WarmUpSample"/>; true when every part of its message was read. Off the UI thread.</summary>
+    public static bool WarmUp() =>
+        ReadOpening(WarmUpSample) is { Messages: [{ Quote: not null, Media: not null, Reactions.Count: 1 }] };
+
     public static MessagePage ReadMessagePage(string json) => Read(json, EngineJsonContext.Default.MessagePage);
 
     public static MessageChanges ReadMessageChanges(string json) => Read(json, EngineJsonContext.Default.MessageChanges);

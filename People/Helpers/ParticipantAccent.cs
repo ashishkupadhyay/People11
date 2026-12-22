@@ -110,26 +110,72 @@ public static class ParticipantAccent
         RefreshElement(sender);
     }
 
-    private static void RefreshElement(FrameworkElement element)
+    private static void RefreshElement(FrameworkElement element) => RefreshElement(element, IsDark(element));
+
+    /// <summary>
+    /// The theme of the nearest element that sets one, which is what <c>ActualTheme</c> should say. An
+    /// element of a cached page that comes back into the tree can still report the old theme when its
+    /// <c>Loaded</c> comes, and would be painted with it again (UX-COLOR-15, plan-09 C2 retest).
+    /// </summary>
+    private static bool IsDark(FrameworkElement element)
+    {
+        for (DependencyObject? node = element; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is FrameworkElement { RequestedTheme: not ElementTheme.Default } themed)
+            {
+                return themed.RequestedTheme == ElementTheme.Dark;
+            }
+        }
+        return element.ActualTheme == ElementTheme.Dark;
+    }
+
+    private static void RefreshElement(FrameworkElement element, bool isDark)
     {
         if (element is PersonPicture pp)
         {
-            ApplyAvatar(pp, GetAvatarSeed(pp));
+            ApplyAvatar(pp, GetAvatarSeed(pp), isDark);
         }
         else if (element is TextBlock tb)
         {
             if (GetQuoteSenderSeed(tb) != null)
             {
-                ApplyQuoteSender(tb, GetQuoteSenderSeed(tb));
+                ApplyQuoteSender(tb, GetQuoteSenderSeed(tb), isDark);
             }
             else
             {
-                ApplyText(tb, GetTextSeed(tb));
+                ApplyText(tb, GetTextSeed(tb), isDark);
             }
         }
         else if (element is Border border)
         {
-            ApplyQuoteBorder(border, GetQuoteBorderSeed(border));
+            ApplyQuoteBorder(border, GetQuoteBorderSeed(border), isDark);
+        }
+    }
+
+    /// <summary>
+    /// Paints every element under <paramref name="root"/> that this helper colours for
+    /// <paramref name="theme"/>. Called by <see cref="CachedPageTheme"/> when it gives a cached page
+    /// its theme: the elements in a list's items kept the old theme's colours, because their own
+    /// <c>ActualThemeChanged</c> didn't come (plan-09 C2 retest, 2026-12-22: the chat list's
+    /// avatars stayed Light in Dark, while the open chat's header was right). Only on a theme change.
+    /// </summary>
+    public static void Refresh(DependencyObject root, ElementTheme theme)
+    {
+        bool isDark = theme == ElementTheme.Dark;
+        var pending = new System.Collections.Generic.Stack<DependencyObject>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (node is FrameworkElement element && (bool)element.GetValue(IsHookedProperty))
+            {
+                RefreshElement(element, isDark);
+            }
+            int count = VisualTreeHelper.GetChildrenCount(node);
+            for (int i = 0; i < count; i++)
+            {
+                pending.Push(VisualTreeHelper.GetChild(node, i));
+            }
         }
     }
 
@@ -138,7 +184,7 @@ public static class ParticipantAccent
         if (d is PersonPicture pp)
         {
             EnsureHooked(pp);
-            ApplyAvatar(pp, e.NewValue as string);
+            ApplyAvatar(pp, e.NewValue as string, pp.ActualTheme == ElementTheme.Dark);
         }
     }
 
@@ -147,7 +193,7 @@ public static class ParticipantAccent
         if (d is TextBlock tb)
         {
             EnsureHooked(tb);
-            ApplyText(tb, e.NewValue as string);
+            ApplyText(tb, e.NewValue as string, tb.ActualTheme == ElementTheme.Dark);
         }
     }
 
@@ -156,7 +202,7 @@ public static class ParticipantAccent
         if (d is Border border)
         {
             EnsureHooked(border);
-            ApplyQuoteBorder(border, e.NewValue as string);
+            ApplyQuoteBorder(border, e.NewValue as string, border.ActualTheme == ElementTheme.Dark);
         }
     }
 
@@ -165,11 +211,11 @@ public static class ParticipantAccent
         if (d is TextBlock tb)
         {
             EnsureHooked(tb);
-            ApplyQuoteSender(tb, e.NewValue as string);
+            ApplyQuoteSender(tb, e.NewValue as string, tb.ActualTheme == ElementTheme.Dark);
         }
     }
 
-    private static void ApplyAvatar(PersonPicture pp, string? seed)
+    private static void ApplyAvatar(PersonPicture pp, string? seed, bool isDark)
     {
         if (string.IsNullOrWhiteSpace(seed))
         {
@@ -178,13 +224,12 @@ public static class ParticipantAccent
             return;
         }
 
-        bool isDark = pp.ActualTheme == ElementTheme.Dark;
         int idx = ParticipantColorHelper.GetColorIndex(seed);
         pp.Background = (isDark ? DarkAvatarBgBrushes : LightAvatarBgBrushes)[idx];
         pp.Foreground = (isDark ? DarkAvatarFgBrushes : LightAvatarFgBrushes)[idx];
     }
 
-    private static void ApplyText(TextBlock tb, string? seed)
+    private static void ApplyText(TextBlock tb, string? seed, bool isDark)
     {
         if (string.IsNullOrWhiteSpace(seed))
         {
@@ -192,7 +237,6 @@ public static class ParticipantAccent
             return;
         }
 
-        bool isDark = tb.ActualTheme == ElementTheme.Dark;
         int idx = ParticipantColorHelper.GetColorIndex(seed);
         tb.Foreground = (isDark ? DarkNameTextBrushes : LightNameTextBrushes)[idx];
     }
@@ -212,7 +256,7 @@ public static class ParticipantAccent
         return true;
     }
 
-    private static void ApplyQuoteBorder(Border border, string? encodedSeed)
+    private static void ApplyQuoteBorder(Border border, string? encodedSeed, bool isDark)
     {
         if (!TryParseQuoteSeed(encodedSeed, out bool isOutgoing, out bool isGroup, out string seed))
         {
@@ -220,7 +264,6 @@ public static class ParticipantAccent
             return;
         }
 
-        bool isDark = border.ActualTheme == ElementTheme.Dark;
         if (!isOutgoing && isGroup && !string.IsNullOrWhiteSpace(seed))
         {
             int idx = ParticipantColorHelper.GetColorIndex(seed);
@@ -232,7 +275,7 @@ public static class ParticipantAccent
         border.BorderBrush = ResolveScopedBrush(border, key) ?? FallbackGrayBrush;
     }
 
-    private static void ApplyQuoteSender(TextBlock tb, string? encodedSeed)
+    private static void ApplyQuoteSender(TextBlock tb, string? encodedSeed, bool isDark)
     {
         if (!TryParseQuoteSeed(encodedSeed, out bool isOutgoing, out bool isGroup, out string seed))
         {
@@ -240,7 +283,6 @@ public static class ParticipantAccent
             return;
         }
 
-        bool isDark = tb.ActualTheme == ElementTheme.Dark;
         if (!isOutgoing && isGroup && !string.IsNullOrWhiteSpace(seed))
         {
             int idx = ParticipantColorHelper.GetColorIndex(seed);

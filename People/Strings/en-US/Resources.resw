@@ -441,7 +441,8 @@
   <data name="EngineChatRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Opening the chat</value></data>
   <data name="EngineOlderRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loading older messages</value></data>
   <data name="EngineMessagesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Messages</value></data>
-  <data name="EngineJumpButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Jump to the newest message</value></data>
+  <data name="EngineJumpName" xml:space="preserve"><value>Jump to the newest message</value></data>
+  <data name="EngineJumpNew" xml:space="preserve"><value>Jump to the newest message, {0} new</value></data>
   <data name="EngineJumpButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Jump to the newest message</value></data>
 </root>
 

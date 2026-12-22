@@ -426,21 +426,23 @@
         </ListView>
 
         <!-- Jump to the newest, with how many came meanwhile: on the in-app acrylic with a card stroke, as
-             today's chat has it, so that it stands out over bubbles (C2 test: it was hard to see). -->
-        <Button Grid.Row="1" x:Uid="EngineJumpButton" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,16"
-                Width="40" Height="40" Padding="0" CornerRadius="20"
-                Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                Visibility="{x:Bind ViewModel.ShowJump, Mode=OneWay}" Click="Jump_Click"
-                AutomationProperties.AutomationId="EngineJumpBtn">
-            <Grid>
+             today's chat has it, so that it stands out over bubbles (C2 test: it was hard to see). The count
+             sits beside the button, not in it: the button's rounded corners clip its content (C2 retest). -->
+        <Grid Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,16"
+              Visibility="{x:Bind ViewModel.ShowJump, Mode=OneWay}">
+            <Button x:Uid="EngineJumpButton" Width="40" Height="40" Padding="0" CornerRadius="20"
+                    Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                    Click="Jump_Click" AutomationProperties.AutomationId="EngineJumpBtn"
+                    AutomationProperties.Name="{x:Bind ViewModel.JumpName, Mode=OneWay}">
                 <FontIcon Glyph="&#xE70D;" FontSize="14" />
-                <InfoBadge Value="{x:Bind ViewModel.NewCount, Mode=OneWay}" Margin="0,-22,-22,0"
-                           HorizontalAlignment="Right" VerticalAlignment="Top"
-                           Background="{ThemeResource AppAccentBrush}" Foreground="{ThemeResource AppAccentForegroundBrush}"
-                           Visibility="{x:Bind ViewModel.HasNewCount, Mode=OneWay}" />
-            </Grid>
-        </Button>
+            </Button>
+            <InfoBadge Value="{x:Bind ViewModel.NewCount, Mode=OneWay}" Margin="0,-6,-6,0"
+                       HorizontalAlignment="Right" VerticalAlignment="Top" IsHitTestVisible="False"
+                       Background="{ThemeResource AppAccentBrush}" Foreground="{ThemeResource AppAccentForegroundBrush}"
+                       AutomationProperties.AccessibilityView="Raw"
+                       Visibility="{x:Bind ViewModel.HasNewCount, Mode=OneWay}" />
+        </Grid>
 
         <!-- No composer yet (plan C2 decision 1). -->
         <Border Grid.Row="2" Padding="16,12" Background="{ThemeResource LayerFillColorDefaultBrush}"

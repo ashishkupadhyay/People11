@@ -55,6 +55,8 @@ internal static class CachedPageTheme
         if (theme != ElementTheme.Default && page.RequestedTheme != theme)
         {
             page.RequestedTheme = theme;
+            // Colours set from code for a theme don't all follow by themselves (plan-09 C2 retest).
+            ParticipantAccent.Refresh(page, theme);
         }
     }
 }
