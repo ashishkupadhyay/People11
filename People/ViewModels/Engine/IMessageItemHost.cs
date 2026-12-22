@@ -1,0 +1,19 @@
+using System.Threading.Tasks;
+using People.Core.Engine;
+
+namespace People.ViewModels.Engine;
+
+/// <summary>What a message item asks of the open chat it is in (plan-09 C3a).</summary>
+public interface IMessageItemHost
+{
+    /// <summary>The small picture a message carries.</summary>
+    Task<byte[]?> ReadPictureAsync(long message);
+
+    EngineMedia Media { get; }
+
+    /// <summary>A download started; <paramref name="asked"/> when the user asked for it.</summary>
+    void DownloadStarted(MessageItemViewModel item, bool asked);
+
+    /// <summary>A download failed: the chat tells the user why when they asked for it (UX-CHAT-34).</summary>
+    void DownloadFailed(MessageItemViewModel item, EngineError error, bool asked);
+}

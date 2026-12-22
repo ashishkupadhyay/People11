@@ -68,6 +68,10 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool WhatsAppDoodleWallpaperEnabled { get; set; } = true;
 
+    /// <summary>Where shared places open (plan-09 C3 decision 5): 0 Google Maps, 1 Bing Maps, 2 OpenStreetMap.</summary>
+    [ObservableProperty]
+    public partial int MapServiceIndex { get; set; }
+
     [ObservableProperty]
     public partial bool EnterSendsMessage { get; set; } = true;
 
@@ -463,6 +467,7 @@ public partial class SettingsViewModel : ViewModelBase
         WhatsAppAutoDownloadVideos = _settingsService.GetValue<bool>("WhatsAppAutoDownloadVideos", false);
         WhatsAppAutoDownloadDocuments = _settingsService.GetValue<bool>("WhatsAppAutoDownloadDocuments", true);
         WhatsAppDoodleWallpaperEnabled = _settingsService.GetValue<bool>("WhatsAppDoodleWallpaper", true);
+        MapServiceIndex = (int)People.Core.Engine.MapLinks.Parse(_settingsService.GetValue<string>(People.Core.Engine.MapLinks.SettingKey));
         EnterSendsMessage = _settingsService.GetValue<bool>("EnterSendsMessage", true);
         IsFlyoutEnabled = _settingsService.GetValue<bool>("FlyoutEnabled", true);
         ShowUnreadBadge = _settingsService.GetValue<bool>("ShowUnreadBadge", true);
@@ -550,6 +555,14 @@ public partial class SettingsViewModel : ViewModelBase
 #if DEBUG
         if (!_isInitializing) _settingsService.SetValue("WhatsAppTestingMode", value);
 #endif
+    }
+
+    partial void OnMapServiceIndexChanged(int value)
+    {
+        if (!_isInitializing && Enum.IsDefined((People.Core.Engine.MapService)value))
+        {
+            _settingsService.SetValue(People.Core.Engine.MapLinks.SettingKey, ((People.Core.Engine.MapService)value).ToString());
+        }
     }
 
     partial void OnWhatsAppAutoDownloadPhotosChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("WhatsAppAutoDownloadPhotos", value); }

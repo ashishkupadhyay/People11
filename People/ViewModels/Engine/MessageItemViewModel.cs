@@ -11,7 +11,9 @@ namespace People.ViewModels.Engine;
 /// <summary>
 /// One item of an open chat of the new core (plan-09 C2): a date, the unread line, a notice or a
 /// bubble. It turns one <see cref="ConversationEntry"/> into words and shapes once, when the entry
-/// changes, not on every bind (UX-CHAT-12), and is replaced in place when its row changes.
+/// changes, not on every bind (UX-CHAT-12), and is replaced in place when its row changes. Since C3a
+/// it also follows its file: not here, downloading or here (UX-CHAT-40, UX-CHAT-34); plain values
+/// only, the view decodes the picture (ARCH-LAYER-02).
 /// </summary>
 public sealed partial class MessageItemViewModel : ObservableObject
 {
@@ -22,15 +24,22 @@ public sealed partial class MessageItemViewModel : ObservableObject
     private const double TallestRatio = 4.0 / 3.0;
     private const double WidestRatio = 9.0 / 16.0;
     private const double StickerSize = 160;
+    /// <summary>The viewer decodes at most this many physical pixels on a picture's longer side (plan C3 budget: 3 pictures, about 25 MB).</summary>
+    private const long ViewerSide = 1920;
 
-
-    private readonly Func<long, Task<byte[]?>> _readPicture;
+    private readonly IMessageItemHost _host;
     private bool _pictureAsked;
     private bool _shown;
+    private bool _autoAsked;
+    private bool _touched;
+    private bool _downloading;
+    private bool _near;
+    /// <summary>The file this item downloaded, until its row says it is here.</summary>
+    private string? _downloadedPath;
 
-    public MessageItemViewModel(ConversationEntry entry, ConversationContext context, Func<long, Task<byte[]?>> readPicture)
+    public MessageItemViewModel(ConversationEntry entry, ConversationContext context, IMessageItemHost host)
     {
-        _readPicture = readPicture;
+        _host = host;
         Kind = entry.Kind;
         Key = entry.Key;
         IsMine = entry.Row?.IsMine == true;
@@ -96,8 +105,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [ObservableProperty] public partial bool HasPicture { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotSticker), nameof(ShowStickerPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(IsNotSticker), nameof(ShowStickerPlaceholder), nameof(ShowSmallPicture))]
     public partial bool IsSticker { get; private set; }
+
+    /// <summary>The small picture under the sharp one; a sticker's would show through its clear parts.</summary>
+    public bool ShowSmallPicture => !IsSticker || SharpPath is null;
 
     /// <summary>Photos and videos have a placeholder and a shade; a sticker sits on the chat's background.</summary>
     public bool IsNotSticker => !IsSticker;
@@ -178,15 +190,221 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     public bool HasReactions => Reactions.Length > 0;
 
+    /// <summary>Where the message's photo, video or sticker is.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPill), nameof(IsDownloading), nameof(ShowPlay), nameof(IsHere))]
+    public partial FileShow File { get; private set; }
+
+    /// <summary>Not here: the pill with the download glyph and the size (UX-CHAT-40).</summary>
+    public bool ShowPill => File == FileShow.Pill;
+
+    public bool IsDownloading => File == FileShow.Downloading;
+
+    public bool IsHere => File == FileShow.Here;
+
+    /// <summary>A video that is here: the play glyph on its picture.</summary>
+    public bool ShowPlay => IsHere && IsVideo;
+
+    public bool IsVideo { get; private set; }
+
+    /// <summary>The file, when it is here.</summary>
+    [ObservableProperty] public partial string? FilePath { get; private set; }
+
+    /// <summary>The sharp picture over the small one: a photo or sticker that is here and may be decoded (SEC-FILE-08).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSmallPicture))]
+    public partial string? SharpPath { get; private set; }
+
+    /// <summary>A photo that is here but too large to decode in the app: the viewer offers "Save as" (SEC-FILE-08).</summary>
+    [ObservableProperty] public partial bool IsTooLarge { get; private set; }
+
+    /// <summary>The bubble decodes its picture at this width, in effective pixels, enough to fill its box (UX-CHAT-25).</summary>
+    [ObservableProperty] public partial int SharpDecodeWidth { get; private set; }
+
+    /// <summary>The picture in the viewer, only while it is shown or next to the one shown.</summary>
+    [ObservableProperty] public partial string? ViewerPath { get; private set; }
+
+    /// <summary>The viewer's decode width, in physical pixels (negative for <c>EnginePicture</c>).</summary>
+    public int ViewerDecodeWidth { get; private set; } = -(int)ViewerSide;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsProgressUnknown))]
+    public partial bool IsProgressKnown { get; private set; }
+
+    /// <summary>Before any bytes came, the ring turns without a value (UX-CHAT-34).</summary>
+    public bool IsProgressUnknown => !IsProgressKnown;
+
+    [ObservableProperty] public partial double DownloadPercent { get; private set; }
+
+    [ObservableProperty] public partial string FileSize { get; private set; } = string.Empty;
+
+    /// <summary>The picture's button: "Download photo, 116 KB", "Open photo" or "Play video".</summary>
+    [ObservableProperty] public partial string PictureAction { get; private set; } = string.Empty;
+
+    /// <summary>A link's preview, as the sender attached it (UX-CHAT-31).</summary>
+    [ObservableProperty] public partial bool HasLink { get; private set; }
+
+    [ObservableProperty] public partial string LinkTitle { get; private set; } = string.Empty;
+
+    [ObservableProperty] public partial string LinkDescription { get; private set; } = string.Empty;
+
+    /// <summary>The real host, shown in the preview and its tooltip (SEC-FILE-05).</summary>
+    [ObservableProperty] public partial string LinkHost { get; private set; } = string.Empty;
+
+    [ObservableProperty] public partial string LinkName { get; private set; } = string.Empty;
+
+    public Uri? LinkUri { get; private set; }
+
+    [ObservableProperty] public partial bool HasLinkPicture { get; private set; }
+
+    /// <summary>A document's first page or a place's map: the small picture the sender attached.</summary>
+    [ObservableProperty] public partial bool HasCardPicture { get; private set; }
+
+    /// <summary>A document's page shows its top; a map its middle.</summary>
+    [ObservableProperty] public partial bool IsDocument { get; private set; }
+
+    /// <summary>A place opens on the map chosen in Settings (plan C3 decision 5).</summary>
+    [ObservableProperty] public partial bool IsPlace { get; private set; }
+
+    public (double Latitude, double Longitude)? Place { get; private set; }
+
+    [ObservableProperty] public partial string CardAction { get; private set; } = string.Empty;
+
+    /// <summary>A click on the picture: true when it opens in the viewer; otherwise it downloads, if it can.</summary>
+    public bool Activate()
+    {
+        if (IsHere) return Row is { } row && EngineMedia.OpensInViewer(row.Kind);
+        Download();
+        return false;
+    }
+
+    /// <summary>The user asked for the file: the pill, or the viewer showing a photo.</summary>
+    public void Download()
+    {
+        if (ShowPill) _ = DownloadAsync(asked: true);
+    }
+
+    /// <summary>
+    /// The bubble came to rest in view, or the viewer shows it: photos and stickers download by
+    /// themselves (plan C3 decision 1), and a file that is here counts as shown, so the folder
+    /// limit drops the files shown longest ago first (plan C3 decision 6).
+    /// </summary>
+    public void CameIntoView()
+    {
+        if (IsHere)
+        {
+            Touch();
+            return;
+        }
+        if (_autoAsked || !ShowPill || Row is not { } row || !EngineMedia.DownloadsBySelf(row.Kind) || row.Media?.State == MediaState.Expired) return;
+        _autoAsked = true;
+        _ = DownloadAsync(asked: false);
+    }
+
+    /// <summary>Asking for a file that is here only marks it shown; the core writes that at most now and then.</summary>
+    private async void Touch()
+    {
+        if (_touched || Row is not { } row) return;
+        _touched = true;
+        try
+        {
+            await _host.Media.DownloadAsync(row.Id);
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
+        {
+            // Nothing to show for it: the file stays as it is.
+        }
+    }
+
+    public void CancelDownload()
+    {
+        if (IsDownloading && Row is { } row) _host.Media.Cancel(row.Id);
+    }
+
+    /// <summary>How far its download got; the ring fills once and doesn't start again (UX-CHAT-34).</summary>
+    public void SetProgress(long written, long total)
+    {
+        if (!IsDownloading || total <= 0) return;
+        DownloadPercent = Math.Max(DownloadPercent, Math.Clamp(100.0 * written / total, 0, 100));
+        IsProgressKnown = true;
+    }
+
+    /// <summary>The viewer shows this item or one next to it: only then is its full picture decoded.</summary>
+    public void SetNear(bool near)
+    {
+        _near = near;
+        ViewerPath = near ? SharpPath : null;
+    }
+
+    private async Task DownloadAsync(bool asked)
+    {
+        if (_downloading || Row is not { } row) return;
+        _downloading = true;
+        DownloadPercent = 0;
+        IsProgressKnown = false;
+        ShowFile(row);
+        _host.DownloadStarted(this, asked);
+        try
+        {
+            _downloadedPath = await _host.Media.DownloadAsync(row.Id);
+        }
+        catch (EngineException ex)
+        {
+            if (ex.Error != EngineError.Cancelled) _host.DownloadFailed(this, ex.Error, asked);
+        }
+        finally
+        {
+            _downloading = false;
+            if (Row is { } now) ShowFile(now);
+        }
+    }
+
+    private void ShowFile(MessageRow row)
+    {
+        var media = row.Media;
+        if (!HasPicture || media is null)
+        {
+            File = FileShow.None;
+            FilePath = SharpPath = ViewerPath = null;
+            IsTooLarge = false;
+            return;
+        }
+        var path = _host.Media.PathOf(media) ?? (media.State == MediaState.Here ? null : _downloadedPath);
+        if (path is not null && !System.IO.File.Exists(path)) path = null;
+        FilePath = path;
+        File = _downloading ? FileShow.Downloading : path is not null ? FileShow.Here : FileShow.Pill;
+        SharpPath = path is not null && !IsVideo && EngineMedia.MayDecode(media) ? path : null;
+        IsTooLarge = path is not null && !IsVideo && SharpPath is null;
+        ViewerPath = _near ? SharpPath : null;
+        if (media is { Width: > 0, Height: > 0 })
+        {
+            // The longer side at most ViewerSide physical pixels.
+            var longer = Math.Max(media.Width.Value, media.Height.Value);
+            ViewerDecodeWidth = -(int)Math.Max(1, Math.Min(media.Width.Value, media.Width.Value * ViewerSide / longer));
+        }
+
+        FileSize = media.Size is > 0 and var size ? MessageContent.FormatSize(size) : string.Empty;
+        // "Download photo, 116 KB" (UX-CHAT-40): the kind in lower case, as the download strings have it.
+        var kind = Text(row.Kind == MessageKind.Sticker ? "EngineKindSticker" : IsVideo ? "MediaKindVideo" : "MediaKindPhoto");
+        PictureAction = File switch
+        {
+            FileShow.Here when IsVideo => Text("EnginePlayVideo"),
+            FileShow.Here when row.Kind == MessageKind.Sticker => MessageText.KindWord(row.Kind, Text),
+            FileShow.Here => Text("EngineOpenPhoto"),
+            FileShow.Downloading => string.Format(CultureInfo.CurrentCulture, Text("EngineDownloading"), kind),
+            _ => FileSize.Length > 0 ? string.Format(CultureInfo.CurrentCulture, Text("EngineDownloadSized"), kind, FileSize) : string.Format(CultureInfo.CurrentCulture, Text("EngineDownload"), kind),
+        };
+    }
+
     /// <summary>Reads the stored small picture the first time the item shows (plan C2 decision 3).</summary>
     public async void ShowPicture()
     {
         _shown = true;
-        if (_pictureAsked || Picture is not null || !HasPicture || Row is not { HasThumbnail: true } row) return;
+        if (_pictureAsked || Picture is not null || !(HasPicture || HasCardPicture || HasLinkPicture) || Row is not { HasThumbnail: true } row) return;
         _pictureAsked = true;
         try
         {
-            Picture = await _readPicture(row.Id);
+            Picture = await _host.ReadPictureAsync(row.Id);
         }
         catch (EngineException)
         {
@@ -241,6 +459,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         }
 
         ShowMedia(row);
+        ShowFile(row);
+        ShowLink(row);
         IsRevoked = row.Revoked;
         IsBodyNote = row.Revoked || row.Kind is MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing;
         // A card already says a poll's question, an event's name and an invite's words; a caption shows below the rest.
@@ -283,6 +503,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         var picture = !row.Revoked && row.Kind is MessageKind.Image or MessageKind.Video or MessageKind.Gif or MessageKind.Sticker or MessageKind.VideoNote;
         HasPicture = picture;
         IsSticker = picture && row.Kind == MessageKind.Sticker;
+        IsVideo = picture && EngineMedia.IsVideo(row.Kind);
+        var media = row.Media;
         HasCard = !picture && !row.Revoked && row.Kind is not (MessageKind.Text or MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing);
         if (picture)
         {
@@ -293,11 +515,13 @@ public sealed partial class MessageItemViewModel : ObservableObject
             else
             {
                 // UX-CHAT-38: the media's shape within limits; square when the message has none.
-                var media = row.Media;
                 var ratio = media is { Width: > 0, Height: > 0 } ? (double)media.Height!.Value / media.Width!.Value : 1;
                 PictureBoxWidth = PictureWidth;
                 PictureBoxHeight = PictureWidth * Math.Clamp(ratio, WidestRatio, TallestRatio);
             }
+            // Filling the box crops the longer way: a wide picture needs more width than the box's.
+            var fill = media is { Width: > 0, Height: > 0 } ? Math.Max(PictureBoxWidth, PictureBoxHeight * media.Width!.Value / media.Height!.Value) : PictureBoxWidth;
+            SharpDecodeWidth = (int)Math.Ceiling(media is { Width: > 0 } ? Math.Min(fill, media.Width!.Value) : fill);
             VideoLength = row.Kind is MessageKind.Video or MessageKind.VideoNote ? MessageText.Duration(row.Media?.DurationMs) : string.Empty;
         }
         if (HasCard)
@@ -307,10 +531,38 @@ public sealed partial class MessageItemViewModel : ObservableObject
             CardTitle = card.Title;
             CardDetail = card.Detail;
         }
+        IsDocument = HasCard && row.Kind == MessageKind.Document;
+        Place = HasCard ? MessageText.Place(row) : null;
+        IsPlace = Place is not null;
+        CardAction = IsPlace ? string.Format(CultureInfo.CurrentCulture, Text("EngineOpenPlace"), CardTitle) : string.Empty;
+        HasCardPicture = HasCard && row.HasThumbnail && row.Kind is MessageKind.Document or MessageKind.Location or MessageKind.LiveLocation;
+    }
+
+    private void ShowLink(MessageRow row)
+    {
+        var link = MessageText.Link(row);
+        HasLink = link is not null;
+        LinkUri = link?.Link;
+        HasLinkPicture = link is not null && row.HasThumbnail;
+        LinkTitle = link?.Title ?? string.Empty;
+        LinkDescription = link?.Description ?? string.Empty;
+        LinkHost = link?.Host ?? string.Empty;
+        LinkName = link is null ? string.Empty : string.Format(CultureInfo.CurrentCulture, Text("EngineOpenLink"), LinkTitle.Length > 0 ? LinkTitle : LinkHost, LinkHost);
     }
 
     private static string Seed(PersonRow person) =>
         person.Jid ?? person.Id.ToString(CultureInfo.InvariantCulture);
+}
+
+/// <summary>Where a message's photo, video or sticker is, for the bubble.</summary>
+public enum FileShow
+{
+    /// <summary>The message has none.</summary>
+    None,
+    /// <summary>Not here: the pill (UX-CHAT-40), also after a failure or a cancel (UX-CHAT-34).</summary>
+    Pill,
+    Downloading,
+    Here,
 }
 
 /// <summary>What every item of one open chat needs to know.</summary>

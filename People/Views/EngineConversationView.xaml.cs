@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using People.ViewModels.Engine;
 
 namespace People.Views;
@@ -13,6 +14,8 @@ namespace People.Views;
 /// An open chat of the new core (plan-09 C2). View-only code: it tells the view model whether the
 /// newest message is in view and whether the window is active (UX-CHAT-13), reads older pages near
 /// the top (UX-CHAT-11), scrolls when a chat opens, and passes new messages to Narrator (UX-A11Y-06).
+/// Since C3a: photos and stickers download once they rest in view (plan C3 decision 1), the picture
+/// button, links and places open, the error bar (UX-CHAT-34), and the viewer (UX-CHAT-26).
 /// </summary>
 public sealed partial class EngineConversationView : UserControl
 {
@@ -23,6 +26,9 @@ public sealed partial class EngineConversationView : UserControl
 
     private ScrollViewer? _scroller;
     private InputActivationListener? _activation;
+    private Helpers.InfoBarAutoDismiss? _errorBar;
+    private long _errorMessage;
+    private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
 
     public EngineConversationView()
     {
@@ -41,6 +47,7 @@ public sealed partial class EngineConversationView : UserControl
     {
         ViewModel.ScrollRequested += OnScrollRequested;
         ViewModel.Announced += OnAnnounced;
+        ViewModel.DownloadNoticed += OnDownloadNoticed;
         EnsureScroller();
         WatchWindow();
     }
@@ -49,6 +56,7 @@ public sealed partial class EngineConversationView : UserControl
     {
         ViewModel.ScrollRequested -= OnScrollRequested;
         ViewModel.Announced -= OnAnnounced;
+        ViewModel.DownloadNoticed -= OnDownloadNoticed;
         if (_activation is not null)
         {
             _activation.InputActivationChanged -= OnActivationChanged;
@@ -83,6 +91,7 @@ public sealed partial class EngineConversationView : UserControl
     {
         if (_scroller is null) return;
         UpdateAtBottom();
+        if (!e.IsIntermediate) DownloadInView();
         if (!e.IsIntermediate && _scroller.VerticalOffset < _scroller.ViewportHeight * ScreensLeftToLoad)
         {
             _ = ViewModel.LoadOlderAsync();
@@ -105,7 +114,11 @@ public sealed partial class EngineConversationView : UserControl
                 MessagesList.ScrollIntoView(items[^1], ScrollIntoViewAlignment.Leading);
             }
             // A chat that fits on screen doesn't scroll, so look once the list has settled.
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateAtBottom);
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                UpdateAtBottom();
+                DownloadInView();
+            });
         });
     }
 
@@ -143,6 +156,66 @@ public sealed partial class EngineConversationView : UserControl
     private void MessagesList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (!args.InRecycleQueue && args.Item is MessageItemViewModel item) item.ShowPicture();
+    }
+
+    /// <summary>Photos and stickers that rest in view download by themselves (plan C3 decision 1).</summary>
+    private void DownloadInView()
+    {
+        if (MessagesList.ItemsPanelRoot is not ItemsStackPanel { FirstVisibleIndex: >= 0 } panel) return;
+        var items = ViewModel.Items;
+        for (var i = panel.FirstVisibleIndex; i <= panel.LastVisibleIndex && i < items.Count; i++) items[i].CameIntoView();
+    }
+
+    private static MessageItemViewModel? ItemOf(object sender) => (sender as FrameworkElement)?.DataContext as MessageItemViewModel;
+
+    private void Picture_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is not { } item || !item.Activate()) return;
+        // UX-CHAT-26: from the bubble into the viewer, unless Windows' animation effects are off (UX-MOTION-05).
+        if (_uiSettings.AnimationsEnabled && sender is UIElement picture)
+        {
+            ConnectedAnimationService.GetForCurrentView().PrepareToAnimate(EngineMediaViewer.OpenAnimation, picture);
+        }
+        if (Viewer is null) FindName(nameof(Viewer));
+        Viewer?.Open(ViewModel.ViewerItems(), item, sender as Control);
+    }
+
+    private void CancelDownload_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.CancelDownload();
+
+    /// <summary>A link's preview: only http and https got this far (SEC-FILE-05).</summary>
+    private async void Link_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender)?.LinkUri is { Scheme: "http" or "https" } uri) await Windows.System.Launcher.LaunchUriAsync(uri);
+    }
+
+    /// <summary>A shared place, on the map chosen in Settings (plan C3 decision 5).</summary>
+    private async void Place_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is { } item && ViewModel.PlaceLink(item) is { } uri) await Windows.System.Launcher.LaunchUriAsync(uri);
+    }
+
+    /// <summary>
+    /// "Couldn't download" and why, in the Error InfoBar above the bottom bar (UX-CHAT-34). The same
+    /// words again restart its time instead of flashing it; new words close and open it, so Narrator reads them.
+    /// </summary>
+    private void OnDownloadNoticed(object? sender, DownloadNotice notice)
+    {
+        if (notice.Title is null || notice.Text is null)
+        {
+            if (DownloadErrorBar.IsOpen && notice.Message == _errorMessage) DownloadErrorBar.IsOpen = false;
+            return;
+        }
+        _errorBar ??= new Helpers.InfoBarAutoDismiss(DownloadErrorBar, DownloadErrorBarEntrance);
+        _errorMessage = notice.Message;
+        if (DownloadErrorBar.IsOpen && DownloadErrorBar.Title == notice.Title && DownloadErrorBar.Message == notice.Text)
+        {
+            _errorBar.RestartCountdown();
+            return;
+        }
+        if (DownloadErrorBar.IsOpen) DownloadErrorBar.IsOpen = false;
+        DownloadErrorBar.Title = notice.Title;
+        DownloadErrorBar.Message = notice.Text;
+        _errorBar.Open();
     }
 
     private void OnAnnounced(object? sender, string words)

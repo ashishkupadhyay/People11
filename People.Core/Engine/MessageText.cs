@@ -9,6 +9,10 @@ namespace People.Core.Engine;
 /// <param name="Glyph">A Segoe Fluent Icons code point.</param>
 public sealed record MessageCard(string Glyph, string Title, string Detail);
 
+/// <summary>The preview a sender attached to a link (UX-CHAT-31): nothing is fetched for it (SEC-FILE-09).</summary>
+/// <param name="Host">The real host, in its ASCII form, so a look-alike name shows as what it is (SEC-FILE-05).</param>
+public sealed record LinkPreview(Uri Link, string? Title, string? Description, string Host);
+
 /// <summary>
 /// The words of an open chat's messages (plan-09 stage C2): bodies, cards, notices, days, ticks and
 /// the name Narrator reads. Pure, like <see cref="ChatRowText"/>. <c>text</c> looks a key up in the
@@ -209,6 +213,22 @@ public static class MessageText
         return count;
     }
 
+    /// <summary>A text's link preview, for a web link only (SEC-FILE-05).</summary>
+    public static LinkPreview? Link(MessageRow row)
+    {
+        if (row.Kind != MessageKind.Text || row.Revoked || Words(row.Details, "link") is not { } link) return null;
+        var address = link.Contains("://", StringComparison.Ordinal) ? link : "https://" + link;
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.IdnHost.Length == 0) return null;
+        return new LinkPreview(uri, Words(row.Details, "title"), Words(row.Details, "description"), uri.IdnHost);
+    }
+
+    /// <summary>Where a shared place is; null when the message has no numbers for it.</summary>
+    public static (double Latitude, double Longitude)? Place(MessageRow row) =>
+        row.Kind is MessageKind.Location or MessageKind.LiveLocation && !row.Revoked
+        && Degrees(row.Details, "latitude") is { } latitude && Degrees(row.Details, "longitude") is { } longitude
+            ? (latitude, longitude)
+            : null;
+
     public static string Duration(long? ms)
     {
         var seconds = Math.Max(0, (ms ?? 0) / 1000);
@@ -265,6 +285,11 @@ public static class MessageText
 
     private static long? Number(JsonElement? details, string name) =>
         details is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty(name, out var value) && value.TryGetInt64(out var number)
+            ? number
+            : null;
+
+    private static double? Degrees(JsonElement? details, string name) =>
+        details is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var number)
             ? number
             : null;
 

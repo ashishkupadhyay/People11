@@ -1,0 +1,185 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media.Animation;
+using People.Core.Helpers;
+using People.ViewModels.Engine;
+using Windows.Media.Core;
+using Windows.Storage.Pickers;
+
+namespace People.Views;
+
+/// <summary>
+/// The open chat's photos and videos (plan-09 C3a, UX-CHAT-26). View-only: it tells each item when it
+/// is shown or next to the one shown, so only those three are decoded (PERF-IMG-01), plays the
+/// video shown in one player, and saves a copy with Mark-of-the-Web (SEC-FILE-11).
+/// </summary>
+public sealed partial class EngineMediaViewer : UserControl
+{
+    /// <summary>The connected animation from the bubble (UX-CHAT-26), prepared by the chat.</summary>
+    public const string OpenAnimation = "EngineViewerOpen";
+
+    private IReadOnlyList<MessageItemViewModel> _items = [];
+    private HashSet<MessageItemViewModel> _near = [];
+    private Control? _returnFocus;
+    private bool _opening;
+
+    public EngineMediaViewer()
+    {
+        InitializeComponent();
+    }
+
+    /// <summary>Shows <paramref name="start"/> among <paramref name="items"/>; focus goes back to <paramref name="returnFocus"/> on closing.</summary>
+    public void Open(IReadOnlyList<MessageItemViewModel> items, MessageItemViewModel start, Control? returnFocus)
+    {
+        _items = items;
+        _returnFocus = returnFocus;
+        _opening = true;
+        Pictures.ItemsSource = items;
+        Pictures.SelectedItem = start;
+        _opening = false;
+        if (Pictures.SelectedItem is not MessageItemViewModel shown) return;
+        Visibility = Visibility.Visible;
+        if (ConnectedAnimationService.GetForCurrentView().GetAnimation(OpenAnimation) is { } animation)
+        {
+            // Forward: the default gravity configuration, as Microsoft Learn recommends.
+            // After the viewer's first layout; an animation not started soon ends by itself.
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => animation.TryStart(Pictures));
+        }
+        Show(shown);
+        if (shown.IsVideo) Play(shown);
+        Pictures.Focus(FocusState.Programmatic);
+    }
+
+    public void Close()
+    {
+        StopVideo();
+        foreach (var item in _near) item.SetNear(false);
+        _near = [];
+        Pictures.ItemsSource = null;
+        _items = [];
+        Visibility = Visibility.Collapsed;
+        _returnFocus?.Focus(FocusState.Programmatic);
+        _returnFocus = null;
+    }
+
+    private void Pictures_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_opening && Visibility == Visibility.Visible) Show(Pictures.SelectedItem as MessageItemViewModel);
+    }
+
+    private void Show(MessageItemViewModel? item)
+    {
+        StopVideo();
+        var index = Pictures.SelectedIndex;
+        var near = new HashSet<MessageItemViewModel>();
+        if (index >= 0)
+        {
+            for (var i = Math.Max(0, index - 1); i <= Math.Min(_items.Count - 1, index + 1); i++) near.Add(_items[i]);
+        }
+        foreach (var old in _near)
+        {
+            if (!near.Contains(old)) old.SetNear(false);
+        }
+        foreach (var now in near) now.SetNear(true);
+        _near = near;
+        item?.CameIntoView();
+        SenderText.Text = item?.SenderName ?? string.Empty;
+        TimeText.Text = item?.Time ?? string.Empty;
+        SaveButton.IsEnabled = item?.FilePath is not null;
+    }
+
+    /// <summary>The picture fills the space at zoom 1; zooming then enlarges it.</summary>
+    private void Zoom_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (sender is ScrollViewer { Content: FrameworkElement content })
+        {
+            content.Width = e.NewSize.Width;
+            content.Height = e.NewSize.Height;
+        }
+    }
+
+    private void Play_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MessageItemViewModel item) Play(item);
+    }
+
+    private void Play(MessageItemViewModel item)
+    {
+        if (item.FilePath is not { } path || !File.Exists(path)) return;
+        if (Player is null) FindName(nameof(Player));
+        if (Player is null) return;
+        Player.Source = MediaSource.CreateFromUri(new Uri(path));
+        Player.Visibility = Visibility.Visible;
+    }
+
+    private void StopVideo()
+    {
+        if (Player is null) return;
+        if (Player.Source is MediaSource source)
+        {
+            Player.Source = null;
+            source.Dispose();
+        }
+        Player.Visibility = Visibility.Collapsed;
+    }
+
+    private void Close_Click(object sender, RoutedEventArgs e) => Close();
+
+    private void Close_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Visibility != Visibility.Visible) return;
+        args.Handled = true;
+        Close();
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e) => SaveCopy();
+
+    private void Save_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Visibility != Visibility.Visible) return;
+        args.Handled = true;
+        SaveCopy();
+    }
+
+    /// <summary>"Save as": a copy where the user picks, marked as from the internet (SEC-FILE-11).</summary>
+    private async void SaveCopy()
+    {
+        if (Pictures.SelectedItem is not MessageItemViewModel { FilePath: { } path } item || !File.Exists(path)
+            || XamlRoot?.ContentIslandEnvironment is not { } environment)
+        {
+            return;
+        }
+        var extension = Path.GetExtension(path) is { Length: > 1 } found ? found : ".bin";
+        var sent = item.Row?.Media?.FileName;
+        var picker = new FileSavePicker
+        {
+            SuggestedStartLocation = PickerLocationId.Downloads,
+            SuggestedFileName = Path.GetFileNameWithoutExtension(string.IsNullOrWhiteSpace(sent) ? path : sent),
+        };
+        picker.FileTypeChoices.Add(extension.TrimStart('.').ToUpperInvariant(), [extension]);
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, Microsoft.UI.Win32Interop.GetWindowFromWindowId(environment.AppWindowId));
+        var target = await picker.PickSaveFileAsync();
+        if (target is null) return;
+        try
+        {
+            using (var input = File.OpenRead(path))
+            using (var output = await target.OpenStreamForWriteAsync())
+            {
+                output.SetLength(0);
+                await input.CopyToAsync(output);
+            }
+            MarkOfTheWeb.Apply(target.Path);
+        }
+        catch (IOException)
+        {
+            // The picked place couldn't be written; nothing was saved.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
+}

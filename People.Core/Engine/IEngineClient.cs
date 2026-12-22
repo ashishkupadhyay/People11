@@ -51,6 +51,21 @@ public interface IEngineClient
     /// </summary>
     Task<bool> MarkReadAsync(long chat, MessagePlace upTo, CancellationToken ct = default);
 
+    /// <summary>
+    /// The full path of message <paramref name="message"/>'s file in <paramref name="folder"/>, downloaded
+    /// first when it isn't there (plan-09 C3a). Three download at once, the one asked last first; two
+    /// asks for one file share its download. Throws <see cref="EngineException"/>: <see cref="EngineError.Gone"/>,
+    /// <see cref="EngineError.NoAnswer"/>, <see cref="EngineError.Unreadable"/>, <see cref="EngineError.Cancelled"/>,
+    /// <see cref="EngineError.Network"/> or <see cref="EngineError.Io"/>.
+    /// </summary>
+    Task<string> DownloadAsync(long message, string folder, CancellationToken ct = default);
+
+    /// <summary>Stops message <paramref name="message"/>'s download, waiting or running. False when none was running.</summary>
+    bool CancelDownload(long message);
+
+    /// <summary>How far a download got.</summary>
+    event EventHandler<DownloadProgress>? DownloadProgressed;
+
     /// <summary>Tries to connect now: the network is back, or the PC woke up.</summary>
     void ReconnectNow();
 
@@ -77,8 +92,21 @@ public enum EngineError
     InvalidResponse,
     /// <summary>The bridge isn't there or speaks another version (ARCH-FFI-13).</summary>
     BridgeMissing,
+    /// <summary>WhatsApp no longer has the file and the sender's phone couldn't give it again (UX-CHAT-34).</summary>
+    Gone,
+    /// <summary>The user's phone, asked to upload the file again, didn't answer: it is off or offline.</summary>
+    NoAnswer,
+    /// <summary>The phone's new copy of the file can't be opened with the message's key.</summary>
+    Unreadable,
+    /// <summary>The connection broke or isn't there: another try can work.</summary>
+    Network,
+    /// <summary>Stopped by the user or a sign-out.</summary>
+    Cancelled,
     Other,
 }
+
+/// <summary><paramref name="Written"/> of <paramref name="Total"/> bytes of message <paramref name="Message"/>'s file; Total is 0 while unknown.</summary>
+public readonly record struct DownloadProgress(long Message, long Written, long Total);
 
 /// <summary>A call to the new core failed. Its message holds no names or content (SEC-LOG-01).</summary>
 public sealed class EngineException(EngineError error, string? detail = null)

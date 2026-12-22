@@ -106,6 +106,34 @@ internal sealed partial class FakeEngine
     public Task<byte[]?> ReadThumbnailAsync(long message, CancellationToken ct = default) =>
         Task.FromResult<byte[]?>(message % 2 == 0 ? [1, 2, 3] : null);
 
+    public event EventHandler<DownloadProgress>? DownloadProgressed;
+
+    /// <summary>Downloads asked for: the message and the folder.</summary>
+    public List<(long Message, string Folder)> Downloads { get; } = [];
+
+    public List<long> Cancelled { get; } = [];
+
+    /// <summary>What the next download ends with: an error, or a file named after the message.</summary>
+    public EngineError? FailNextDownload { get; set; }
+
+    public Task<string> DownloadAsync(long message, string folder, CancellationToken ct = default)
+    {
+        Downloads.Add((message, folder));
+        if (FailNextDownload is { } error)
+        {
+            FailNextDownload = null;
+            return Task.FromException<string>(new EngineException(error));
+        }
+        DownloadProgressed?.Invoke(this, new DownloadProgress(message, 1, 2));
+        return Task.FromResult(Path.Combine(folder, $"{message}.jpg"));
+    }
+
+    public bool CancelDownload(long message)
+    {
+        Cancelled.Add(message);
+        return true;
+    }
+
     public Task<bool> MarkReadAsync(long chat, MessagePlace upTo, CancellationToken ct = default)
     {
         lock (_chats)

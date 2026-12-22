@@ -4,7 +4,7 @@ namespace People.Interop.Engine;
 
 /// <summary>
 /// The new core's exports in <c>whatsapp_bridge.dll</c> (<c>engine/ffi/mod.rs</c> and <c>messages.rs</c>,
-/// plan-09 stages C1 and C2).
+/// plan-09 stages C1 to C3).
 /// They follow the bridge's conventions: a request export returns <see cref="BridgeStatus.Ok"/> and
 /// later completes through <see cref="BridgeRequests"/>, or returns the error and never completes.
 /// </summary>
@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 3;
+    public const uint ExpectedAbiVersion = 4;
 
     static EngineNative()
     {
@@ -55,6 +55,14 @@ internal static unsafe partial class EngineNative
 
     [LibraryImport(DllName)]
     public static partial int pe_mark_read(EngineHandle engine, long chat, long tsMs, long id, ulong requestId);
+
+    /// <summary><paramref name="folder"/>: the media folder, absolute. Answers <c>{"path": …}</c>.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_download(EngineHandle engine, long message, string folder, ulong requestId);
+
+    /// <summary>Not a request: OK, or NotFound when no download of the message was running.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_cancel_download(EngineHandle engine, long message);
 
     [LibraryImport(DllName)]
     public static partial int pe_reconnect_now(EngineHandle engine);

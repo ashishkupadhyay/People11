@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -444,6 +444,28 @@
   <data name="EngineJumpName" xml:space="preserve"><value>Jump to the newest message</value></data>
   <data name="EngineJumpNew" xml:space="preserve"><value>Jump to the newest message, {0} new</value></data>
   <data name="EngineJumpButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Jump to the newest message</value></data>
+  <data name="EngineDownload" xml:space="preserve"><value>Download {0}</value></data>
+  <data name="EngineDownloadSized" xml:space="preserve"><value>Download {0}, {1}</value></data>
+  <data name="EngineDownloading" xml:space="preserve"><value>Downloading {0}</value></data>
+  <data name="EngineOpenPhoto" xml:space="preserve"><value>Open photo</value></data>
+  <data name="EnginePlayVideo" xml:space="preserve"><value>Play video</value></data>
+  <data name="EngineOpenPlace" xml:space="preserve"><value>{0}. Open in maps</value></data>
+  <data name="EngineOpenLink" xml:space="preserve"><value>{0}, link to {1}</value></data>
+  <data name="MapServiceCard.Header" xml:space="preserve"><value>Open shared places in</value></data>
+  <data name="MapServiceCard.Description" xml:space="preserve"><value>The map that opens when you select a location in a chat</value></data>
+  <data name="MapServiceBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Map service</value></data>
+  <data name="MapServiceGoogle.Content" xml:space="preserve"><value>Google Maps</value></data>
+  <data name="MapServiceBing.Content" xml:space="preserve"><value>Bing Maps</value></data>
+  <data name="MapServiceOsm.Content" xml:space="preserve"><value>OpenStreetMap</value></data>
+  <data name="EngineViewerSave.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Save as</value></data>
+  <data name="EngineViewerSave.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Save as (Ctrl+S)</value></data>
+  <data name="EngineViewerClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close</value></data>
+  <data name="EngineViewerClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Close (Esc)</value></data>
+  <data name="EngineViewerPictures.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Photos and videos</value></data>
+  <data name="EngineViewerPlay.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Play video</value></data>
+  <data name="EngineViewerPlay.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Play video</value></data>
+  <data name="EngineViewerTooLarge.Text" xml:space="preserve"><value>This photo is too large to show here. Save a copy to open it in another app.</value></data>
+  <data name="EngineKindSticker" xml:space="preserve"><value>sticker</value></data>
 </root>
 
 

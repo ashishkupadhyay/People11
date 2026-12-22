@@ -1,0 +1,99 @@
+using People.Core.Helpers;
+using People.Core.Models;
+
+namespace People.Core.Engine;
+
+/// <summary>
+/// The new core's received files (plan-09 C3a): the folder they are kept in, which kinds download by
+/// themselves, and what a failed download tells the user. The core downloads into <see cref="Folder"/>
+/// (<c>LocalCache\media</c>, ADR-P3), three at once, with Mark-of-the-Web (SEC-FILE-01), and keeps the
+/// folder under 5 GB (plan C3 decision 6) by dropping the files viewed longest ago (ARCH-DATA-16).
+/// </summary>
+public sealed class EngineMedia(IEngineClient engine, string folder)
+{
+    /// <summary>
+    /// Larger photos and stickers aren't decoded in the app (SEC-FILE-08): the bubble keeps its small
+    /// picture, and the viewer offers "Save as". Their pixel sides come from the message.
+    /// </summary>
+    public const long MaxPictureBytes = 64L * 1024 * 1024;
+    public const long MaxPictureSide = 16_384;
+
+    public string Folder { get; } = folder;
+
+    public IEngineClient Engine => engine;
+
+    /// <summary>
+    /// Kinds that download when they come into view in the open chat (plan C3 decision 1). Videos,
+    /// audio and documents wait for a click. Voice notes join in C3b.
+    /// </summary>
+    public static bool DownloadsBySelf(MessageKind kind) => kind is MessageKind.Image or MessageKind.Sticker;
+
+    /// <summary>Photos and videos open in the viewer (UX-CHAT-26).</summary>
+    public static bool OpensInViewer(MessageKind kind) => kind is MessageKind.Image or MessageKind.Video or MessageKind.Gif or MessageKind.VideoNote;
+
+    public static bool IsVideo(MessageKind kind) => kind is MessageKind.Video or MessageKind.Gif or MessageKind.VideoNote;
+
+    /// <summary>The file's full path when the core has it; the core stores only its plain name (SEC-FILE-04).</summary>
+    public string? PathOf(MediaRow? media) =>
+        media is { State: MediaState.Here, LocalPath: { Length: > 0 } name } && Path.GetFileName(name) == name
+            ? Path.Combine(Folder, name)
+            : null;
+
+    /// <summary>Whether a picture of <paramref name="media"/>'s size may be decoded (SEC-FILE-08).</summary>
+    public static bool MayDecode(MediaRow? media) =>
+        media is not null
+        && (media.Size ?? 0) <= MaxPictureBytes
+        && (media.Width ?? 0) <= MaxPictureSide
+        && (media.Height ?? 0) <= MaxPictureSide;
+
+    public Task<string> DownloadAsync(long message) => engine.DownloadAsync(message, Folder);
+
+    public bool Cancel(long message) => engine.CancelDownload(message);
+
+    /// <summary>How a failed download is told (UX-CHAT-34): only these three get the error bar.</summary>
+    public static MediaDownloadFailure FailureOf(EngineError error) => error switch
+    {
+        EngineError.Gone => MediaDownloadFailure.Unavailable,
+        EngineError.NoAnswer => MediaDownloadFailure.PhoneDidNotAnswer,
+        EngineError.Unreadable => MediaDownloadFailure.CopyCantBeOpened,
+        _ => MediaDownloadFailure.TryAgain,
+    };
+
+    /// <summary>
+    /// The error bar's words for a failed download, or <see langword="null"/> when the bubble's
+    /// download button is enough (UX-CHAT-34). Strings come from <c>.resw</c> through <paramref name="text"/>.
+    /// </summary>
+    public static string? FailureText(MessageRow row, bool isGroup, EngineError error, Func<string, string> text)
+    {
+        var kind = text(MediaDownloadStrings.KindKey(row.Kind switch
+        {
+            MessageKind.Image or MessageKind.Sticker => MessageContentType.Image,
+            MessageKind.Video or MessageKind.Gif or MessageKind.VideoNote => MessageContentType.Video,
+            MessageKind.Audio or MessageKind.Voice => MessageContentType.Audio,
+            _ => MessageContentType.Document,
+        }));
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        switch (FailureOf(error))
+        {
+            case MediaDownloadFailure.Unavailable:
+                var name = row.Sender.Name is { Length: > 0 } ? MessageText.SenderName(row.Sender, text) : null;
+                var key = MediaDownloadStrings.UnavailableTextKey(row.IsMine, isGroup, name is not null);
+                return string.Format(culture, text(key), kind, name);
+            case MediaDownloadFailure.PhoneDidNotAnswer:
+                return text("MediaDownloadPhoneDidNotAnswer");
+            case MediaDownloadFailure.CopyCantBeOpened:
+                return string.Format(culture, text("MediaDownloadCopyCantBeOpened"), kind);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Deletes the media folder: on linking again, with the account's other files (ARCH-DATA-18,
+    /// SEC-DATA-14). Only once the core is shut down, so nothing is downloading into it.
+    /// </summary>
+    public void DeleteAll()
+    {
+        if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true);
+    }
+}

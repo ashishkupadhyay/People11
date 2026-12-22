@@ -6,7 +6,7 @@ using People.Core.Engine;
 namespace People.Interop.Engine;
 
 /// <summary>
-/// Runs the new core in <c>whatsapp_bridge.dll</c> (plan-09 stages C1 and C2). Calls become tasks through
+/// Runs the new core in <c>whatsapp_bridge.dll</c> (plan-09 stages C1 to C3). Calls become tasks through
 /// <see cref="BridgeRequests"/>; their JSON is decoded on the thread pool (ARCH-THREAD-01). The
 /// core's events come on the bridge's event stream, so this class is the stream's sink while the
 /// preview is on (the old provider isn't made then).
@@ -31,6 +31,7 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
 
     public event EventHandler<EngineStatus>? StatusChanged;
     public event EventHandler<long>? RevisionChanged;
+    public event EventHandler<DownloadProgress>? DownloadProgressed;
 
     public async Task StartAsync(string folder, CancellationToken ct = default)
     {
@@ -103,6 +104,29 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         var result = await BridgeRequests.StartAsync(
             id => EngineNative.pe_mark_read(handle, chat, upTo.TsMs, upTo.Id, id), ct).ConfigureAwait(false);
         return EngineJson.ReadMarked(Payload(result, "mark read"));
+    }
+
+    public async Task<string> DownloadAsync(long message, string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_download(handle, message, folder, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDownloaded(Payload(result, "download"));
+    }
+
+    public bool CancelDownload(long message)
+    {
+        EngineHandle? handle;
+        lock (_lock) handle = _handle;
+        if (handle is null) return false;
+        try
+        {
+            return EngineNative.pe_cancel_download(handle, message) == (int)BridgeStatus.Ok;
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
     }
 
     public void ReconnectNow()
@@ -185,6 +209,9 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
                         }
                         if (newer) RevisionChanged?.Invoke(this, revision.Rev);
                         break;
+                    case EngineEvent.Download download:
+                        DownloadProgressed?.Invoke(this, download.Progress);
+                        break;
                 }
             }
         }
@@ -263,6 +290,11 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
             BridgeStatus.TooNew => EngineError.TooNew,
             BridgeStatus.Io => EngineError.Io,
             BridgeStatus.InvalidResponse => EngineError.InvalidResponse,
+            BridgeStatus.NotFound => EngineError.Gone,
+            BridgeStatus.Timeout => EngineError.NoAnswer,
+            BridgeStatus.Remote => EngineError.Unreadable,
+            BridgeStatus.Network or BridgeStatus.NotConnected => EngineError.Network,
+            BridgeStatus.Cancelled => EngineError.Cancelled,
             _ => EngineError.Other,
         },
         $"{what}: {status}");

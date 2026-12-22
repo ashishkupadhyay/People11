@@ -34,6 +34,18 @@
         </ResourceDictionary.ThemeDictionaries>
 
         <converters:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
+
+        <!-- The error bar's entrance: a fade and a short rise (UX-CHAT-34); it doesn't run with animations off. -->
+        <Storyboard x:Name="DownloadErrorBarEntrance">
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="DownloadErrorBar" Storyboard.TargetProperty="Opacity">
+                <DiscreteDoubleKeyFrame KeyTime="0" Value="0" />
+                <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFastAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="1" />
+            </DoubleAnimationUsingKeyFrames>
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="DownloadErrorBarOffset" Storyboard.TargetProperty="Y">
+                <DiscreteDoubleKeyFrame KeyTime="0" Value="8" />
+                <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFastAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="0" />
+            </DoubleAnimationUsingKeyFrames>
+        </Storyboard>
         <converters:StringToVisibilityConverter x:Key="StringToVisibility" />
         <converters:MessageStatusSendingVisibilityConverter x:Key="MessageStatusSendingVisibilityConverter" />
         <converters:MessageStatusSentVisibilityConverter x:Key="MessageStatusSentVisibilityConverter" />
@@ -70,6 +82,125 @@
                 <TextBlock Text="{x:Bind Line, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Border>
+        </DataTemplate>
+
+        <!-- A picture or preview that is a button: no frame or fill of its own, the system focus rect. -->
+        <Style x:Key="EnginePictureButtonStyle" TargetType="Button">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- A message's photo, video or sticker, the same on both sides (UX-CHAT-25, UX-CHAT-38). -->
+        <DataTemplate x:Key="PictureTemplate" x:DataType="engine:MessageItemViewModel">
+            <Grid Width="{x:Bind PictureBoxWidth, Mode=OneWay}" Height="{x:Bind PictureBoxHeight, Mode=OneWay}"
+                  CornerRadius="{x:Bind helpers:EngineBubbleShape.Picture(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}">
+                <!-- The picture is one button: it downloads, opens the viewer or plays (UX-CHAT-26, UX-CHAT-40). -->
+                <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Picture_Click"
+                        AutomationProperties.Name="{x:Bind PictureAction, Mode=OneWay}">
+                    <Grid>
+                        <!-- A placeholder until the picture is read; a sticker has none, and a quiet glyph while it has no picture. -->
+                        <Border Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
+                        <FontIcon Glyph="&#xE76E;" FontSize="48" Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                                  Visibility="{x:Bind ShowStickerPlaceholder, Mode=OneWay}" />
+                        <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                               Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
+                               Visibility="{x:Bind ShowSmallPicture, Mode=OneWay}" />
+                        <!-- The file itself, decoded at the box's size (UX-CHAT-25); a sticker's first frame (plan C3 decision 3). -->
+                        <Image helpers:EnginePicture.DecodeWidth="{x:Bind SharpDecodeWidth, Mode=OneWay}"
+                               helpers:EnginePicture.Path="{x:Bind SharpPath, Mode=OneWay}"
+                               Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </Button>
+                <!-- Not here: the download glyph and the size (UX-CHAT-40). -->
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16" Padding="12,6" IsHitTestVisible="False"
+                        Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind ShowPill, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE896;" FontSize="14" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                        <TextBlock Text="{x:Bind FileSize, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                   Visibility="{x:Bind FileSize, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    </StackPanel>
+                </Border>
+                <Border Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                        Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind ShowPlay, Mode=OneWay}">
+                    <FontIcon Glyph="&#xE768;" FontSize="20" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                </Border>
+                <!-- Downloading: the ring fills once, and the cross in it cancels (UX-CHAT-34). Made only while it runs. -->
+                <Grid x:Name="DownloadRing" x:Load="{x:Bind IsDownloading, Mode=OneWay}" Width="48" Height="48"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border CornerRadius="24" Background="{ThemeResource EnginePictureShadeSolidBrush}" />
+                    <ProgressRing Width="44" Height="44" IsActive="True" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                  IsIndeterminate="{x:Bind IsProgressUnknown, Mode=OneWay}" Value="{x:Bind DownloadPercent, Mode=OneWay}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                    <Button x:Uid="MediaCancelDownloadButton" Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                            Width="48" Height="48" CornerRadius="24">
+                        <FontIcon Glyph="&#xE711;" FontSize="14" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                    </Button>
+                </Grid>
+                <!-- On the picture: a video's length and "HD" at the left (UX-CHAT-35); without words, also the
+                     time and ticks at the right (UX-CHAT-39), on a shade that a contrast theme makes solid. -->
+                <Grid VerticalAlignment="Bottom" Padding="4,10,4,4" IsHitTestVisible="False"
+                      Visibility="{x:Bind ShowShade, Mode=OneWay}">
+                    <Border Margin="-4,-10,-4,-4" Background="{ThemeResource EnginePictureShadeBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="4,0">
+                        <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                  Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                   Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
+                        <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                   Visibility="{x:Bind IsHd, Mode=OneWay}" />
+                    </StackPanel>
+                    <!-- A sticker has no picture under its time: a small pill instead of the shade, as the phone has. -->
+                    <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{x:Bind IsFrameless, Mode=OneWay}">
+                    <Border CornerRadius="8" Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind IsSticker, Mode=OneWay}" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" Padding="6,1">
+                        <TextBlock Text="{x:Bind Time, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                        <Grid VerticalAlignment="Center" Visibility="{x:Bind IsMine}">
+                            <FontIcon Glyph="&#xE916;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                      Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSendingVisibilityConverter}}" />
+                            <FontIcon Glyph="&#xE73E;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                      Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSentVisibilityConverter}}" />
+                            <Viewbox Width="14" Height="10"
+                                     Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusDoubleCheckVisibilityConverter}}">
+                                <Grid>
+                                    <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource ReadTickBrush}"
+                                          Visibility="{x:Bind helpers:EngineTicks.IsRead(Status), Mode=OneWay}" />
+                                    <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource EnginePictureTextBrush}"
+                                          Visibility="{x:Bind helpers:EngineTicks.IsNotRead(Status), Mode=OneWay}" />
+                                </Grid>
+                            </Viewbox>
+                        </Grid>
+                    </StackPanel>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </DataTemplate>
+
+        <!-- A document's first page or a shared place's map, as the sender attached it. A place opens on the map chosen in Settings. -->
+        <DataTemplate x:Key="CardPictureTemplate" x:DataType="engine:MessageItemViewModel">
+            <Grid>
+                <Button x:Name="PlacePicture" x:Load="{x:Bind IsPlace, Mode=OneWay}" Style="{StaticResource EnginePictureButtonStyle}"
+                        Click="Place_Click" AutomationProperties.Name="{x:Bind CardAction, Mode=OneWay}">
+                    <Grid Width="260" Height="130" CornerRadius="4">
+                        <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                               Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </Button>
+                <Grid x:Name="DocumentPicture" x:Load="{x:Bind IsDocument, Mode=OneWay}" Width="260" Height="130" CornerRadius="4">
+                    <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                           Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw" />
+                </Grid>
+            </Grid>
         </DataTemplate>
 
         <!-- Someone else's message: left, IncomingBubbleBrush, the sender's name in a group (UX-CHAT-14). -->
@@ -109,53 +240,8 @@
                                            Foreground="{ThemeResource QuotedIncomingTextBrush}" />
                             </StackPanel>
                         </Border>
-                        <!-- Only the stored small picture until C3 (plan C2 decision 3); its box keeps the media's shape (UX-CHAT-38). -->
-                        <Grid Width="{x:Bind PictureBoxWidth, Mode=OneWay}" Height="{x:Bind PictureBoxHeight, Mode=OneWay}"
-                              CornerRadius="{x:Bind helpers:EngineBubbleShape.Picture(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}"
-                              Visibility="{x:Bind HasPicture, Mode=OneWay}">
-                            <!-- A placeholder until the picture is read; a sticker has none, and a quiet glyph while it has no picture. -->
-                            <Border Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
-                            <FontIcon Glyph="&#xE76E;" FontSize="48" Foreground="{ThemeResource TextFillColorDisabledBrush}"
-                                      Visibility="{x:Bind ShowStickerPlaceholder, Mode=OneWay}" />
-                            <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
-                                   Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
-                            <!-- On the picture: a video's length and "HD" at the left (UX-CHAT-35); without words, also the
-                                 time and ticks at the right (UX-CHAT-39), on a shade that a contrast theme makes solid. -->
-                            <Grid VerticalAlignment="Bottom" Padding="4,10,4,4"
-                                  Visibility="{x:Bind ShowShade, Mode=OneWay}" x:Phase="1">
-                                <Border Margin="-4,-10,-4,-4" Background="{ThemeResource EnginePictureShadeBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
-                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="4,0">
-                                    <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                              Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
-                                    <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                               Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
-                                    <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                               Visibility="{x:Bind IsHd, Mode=OneWay}" />
-                                </StackPanel>
-                                <!-- A sticker has no picture under its time: a small pill instead of the shade, as the phone has. -->
-                                <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{x:Bind IsFrameless, Mode=OneWay}">
-                                <Border CornerRadius="8" Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind IsSticker, Mode=OneWay}" />
-                                <StackPanel Orientation="Horizontal" Spacing="4" Padding="6,1">
-                                    <TextBlock Text="{x:Bind Time, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" />
-                                    <Grid VerticalAlignment="Center" Visibility="{x:Bind IsMine}">
-                                        <FontIcon Glyph="&#xE916;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                                  Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSendingVisibilityConverter}}" />
-                                        <FontIcon Glyph="&#xE73E;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                                  Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSentVisibilityConverter}}" />
-                                        <Viewbox Width="14" Height="10"
-                                                 Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusDoubleCheckVisibilityConverter}}">
-                                            <Grid>
-                                                <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource ReadTickBrush}"
-                                                      Visibility="{x:Bind helpers:EngineTicks.IsRead(Status), Mode=OneWay}" />
-                                                <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource EnginePictureTextBrush}"
-                                                      Visibility="{x:Bind helpers:EngineTicks.IsNotRead(Status), Mode=OneWay}" />
-                                            </Grid>
-                                        </Viewbox>
-                                    </Grid>
-                                </StackPanel>
-                                </Grid>
-                            </Grid>
-                        </Grid>
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" Visibility="{x:Bind HasPicture, Mode=OneWay}" />
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" Visibility="{x:Bind HasCardPicture, Mode=OneWay}" />
                         <Grid ColumnSpacing="10" Visibility="{x:Bind HasCard, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -171,6 +257,30 @@
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
                         </Grid>
+                        <!-- A link's preview as the sender attached it; it opens only http and https and shows the real host (UX-CHAT-31, SEC-FILE-05). -->
+                        <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Link_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Visibility="{x:Bind HasLink, Mode=OneWay}" AutomationProperties.Name="{x:Bind LinkName, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind LinkHost, Mode=OneWay}">
+                            <Grid Background="{ThemeResource QuotedIncomingBackgroundBrush}" CornerRadius="4" MaxWidth="400">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Image Width="72" Height="72" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
+                                       Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                                       Visibility="{x:Bind HasLinkPicture, Mode=OneWay}" />
+                                <StackPanel Grid.Column="1" Margin="8,6" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind LinkTitle, Mode=OneWay}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" MaxLines="2"
+                                               TextTrimming="CharacterEllipsis" Foreground="{ThemeResource IncomingBubbleTextBrush}"
+                                               Visibility="{x:Bind LinkTitle, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                                    <TextBlock Text="{x:Bind LinkDescription, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" MaxLines="2"
+                                               TextTrimming="CharacterEllipsis" Foreground="{ThemeResource QuotedIncomingTextBrush}"
+                                               Visibility="{x:Bind LinkDescription, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                                    <TextBlock Text="{x:Bind LinkHost, Mode=OneWay}" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
                         <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind IsBodyNote, Mode=OneWay}">
                             <FontIcon Glyph="&#xF140;" FontSize="14" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                       Visibility="{x:Bind IsRevoked, Mode=OneWay}" />
@@ -235,52 +345,8 @@
                                            Foreground="{ThemeResource QuotedOutgoingTextBrush}" />
                             </StackPanel>
                         </Border>
-                        <Grid Width="{x:Bind PictureBoxWidth, Mode=OneWay}" Height="{x:Bind PictureBoxHeight, Mode=OneWay}"
-                              CornerRadius="{x:Bind helpers:EngineBubbleShape.Picture(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}"
-                              Visibility="{x:Bind HasPicture, Mode=OneWay}">
-                            <!-- A placeholder until the picture is read; a sticker has none, and a quiet glyph while it has no picture. -->
-                            <Border Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
-                            <FontIcon Glyph="&#xE76E;" FontSize="48" Foreground="{ThemeResource TextFillColorDisabledBrush}"
-                                      Visibility="{x:Bind ShowStickerPlaceholder, Mode=OneWay}" />
-                            <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
-                                   Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
-                            <!-- On the picture: a video's length and "HD" at the left (UX-CHAT-35); without words, also the
-                                 time and ticks at the right (UX-CHAT-39), on a shade that a contrast theme makes solid. -->
-                            <Grid VerticalAlignment="Bottom" Padding="4,10,4,4"
-                                  Visibility="{x:Bind ShowShade, Mode=OneWay}" x:Phase="1">
-                                <Border Margin="-4,-10,-4,-4" Background="{ThemeResource EnginePictureShadeBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
-                                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="4,0">
-                                    <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                              Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
-                                    <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                               Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
-                                    <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                               Visibility="{x:Bind IsHd, Mode=OneWay}" />
-                                </StackPanel>
-                                <!-- A sticker has no picture under its time: a small pill instead of the shade, as the phone has. -->
-                                <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{x:Bind IsFrameless, Mode=OneWay}">
-                                <Border CornerRadius="8" Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind IsSticker, Mode=OneWay}" />
-                                <StackPanel Orientation="Horizontal" Spacing="4" Padding="6,1">
-                                    <TextBlock Text="{x:Bind Time, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" />
-                                    <Grid VerticalAlignment="Center" Visibility="{x:Bind IsMine}">
-                                        <FontIcon Glyph="&#xE916;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                                  Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSendingVisibilityConverter}}" />
-                                        <FontIcon Glyph="&#xE73E;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                                  Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSentVisibilityConverter}}" />
-                                        <Viewbox Width="14" Height="10"
-                                                 Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusDoubleCheckVisibilityConverter}}">
-                                            <Grid>
-                                                <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource ReadTickBrush}"
-                                                      Visibility="{x:Bind helpers:EngineTicks.IsRead(Status), Mode=OneWay}" />
-                                                <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource EnginePictureTextBrush}"
-                                                      Visibility="{x:Bind helpers:EngineTicks.IsNotRead(Status), Mode=OneWay}" />
-                                            </Grid>
-                                        </Viewbox>
-                                    </Grid>
-                                </StackPanel>
-                                </Grid>
-                            </Grid>
-                        </Grid>
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" Visibility="{x:Bind HasPicture, Mode=OneWay}" />
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" Visibility="{x:Bind HasCardPicture, Mode=OneWay}" />
                         <Grid ColumnSpacing="10" Visibility="{x:Bind HasCard, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
@@ -296,6 +362,30 @@
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
                         </Grid>
+                        <!-- A link's preview as the sender attached it; it opens only http and https and shows the real host (UX-CHAT-31, SEC-FILE-05). -->
+                        <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Link_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                Visibility="{x:Bind HasLink, Mode=OneWay}" AutomationProperties.Name="{x:Bind LinkName, Mode=OneWay}"
+                                ToolTipService.ToolTip="{x:Bind LinkHost, Mode=OneWay}">
+                            <Grid Background="{ThemeResource QuotedOutgoingBackgroundBrush}" CornerRadius="4" MaxWidth="400">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Image Width="72" Height="72" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
+                                       Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                                       Visibility="{x:Bind HasLinkPicture, Mode=OneWay}" />
+                                <StackPanel Grid.Column="1" Margin="8,6" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind LinkTitle, Mode=OneWay}" FontWeight="SemiBold" FontSize="13" TextWrapping="Wrap" MaxLines="2"
+                                               TextTrimming="CharacterEllipsis" Foreground="{ThemeResource OutgoingBubbleTextBrush}"
+                                               Visibility="{x:Bind LinkTitle, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                                    <TextBlock Text="{x:Bind LinkDescription, Mode=OneWay}" FontSize="12" TextWrapping="Wrap" MaxLines="2"
+                                               TextTrimming="CharacterEllipsis" Foreground="{ThemeResource QuotedOutgoingTextBrush}"
+                                               Visibility="{x:Bind LinkDescription, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                                    <TextBlock Text="{x:Bind LinkHost, Mode=OneWay}" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                               Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
+                                </StackPanel>
+                            </Grid>
+                        </Button>
                         <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind IsBodyNote, Mode=OneWay}">
                             <FontIcon Glyph="&#xF140;" FontSize="14" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                       Visibility="{x:Bind IsRevoked, Mode=OneWay}" />
@@ -358,6 +448,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
@@ -444,15 +535,27 @@
                        Visibility="{x:Bind ViewModel.HasNewCount, Mode=OneWay}" />
         </Grid>
 
+        <!-- A download the user asked for that failed in a way worth telling (UX-CHAT-34): above the bottom bar,
+             it never takes focus and closes by itself (InfoBarAutoDismiss). -->
+        <InfoBar x:Name="DownloadErrorBar" Grid.Row="2" Margin="16,0,16,8" Severity="Error" IsClosable="True"
+                 IsOpen="False" Visibility="Collapsed" AutomationProperties.AutomationId="EngineDownloadErrorBar">
+            <InfoBar.RenderTransform>
+                <TranslateTransform x:Name="DownloadErrorBarOffset" />
+            </InfoBar.RenderTransform>
+        </InfoBar>
+
         <!-- No composer yet (plan C2 decision 1). -->
-        <Border Grid.Row="2" Padding="16,12" Background="{ThemeResource LayerFillColorDefaultBrush}"
+        <Border Grid.Row="3" Padding="16,12" Background="{ThemeResource LayerFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
             <TextBlock x:Uid="EngineNoSending" HorizontalAlignment="Center" TextWrapping="Wrap"
                        Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </Border>
 
         <!-- Narrator hears new messages here (UX-A11Y-06). -->
-        <TextBlock x:Name="Announcer" Grid.Row="2" Opacity="0" IsHitTestVisible="False" Width="1" Height="1"
+        <TextBlock x:Name="Announcer" Grid.Row="3" Opacity="0" IsHitTestVisible="False" Width="1" Height="1"
                    AutomationProperties.LiveSetting="Polite" />
+
+        <!-- Photos and videos, over the whole chat (UX-CHAT-26); made the first time one opens. -->
+        <views:EngineMediaViewer x:Name="Viewer" x:Load="False" Grid.RowSpan="4" />
     </Grid>
 </UserControl>

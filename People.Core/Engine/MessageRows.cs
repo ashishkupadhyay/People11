@@ -154,3 +154,5 @@ public sealed record MessageChanges(
 internal sealed record ThumbnailAnswer(byte[]? Data);
 
 internal sealed record MarkedAnswer(bool Marked);
+
+internal sealed record DownloadAnswer(string Path);

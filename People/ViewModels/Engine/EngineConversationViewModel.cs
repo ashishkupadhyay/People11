@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -18,9 +19,11 @@ namespace People.ViewModels.Engine;
 /// The open chat of the new core (plan-09 C2): its header, its messages, older pages, "jump to
 /// latest" and marking read. Reads come from <see cref="ConversationStore"/>; this class only puts
 /// their snapshots on screen, at most once per UI turn (ARCH-THREAD-06). The last few chats stay
-/// open, so going back to one is instant (PERF-MEM-01). UI thread, except the store's events.
+/// open, so going back to one is instant (PERF-MEM-01). Since C3a it also hosts its items' downloads:
+/// progress at most once per UI turn, and the error bar for downloads the user asked for (UX-CHAT-34).
+/// UI thread, except the store's and the core's events.
 /// </summary>
-public sealed partial class EngineConversationViewModel : ObservableObject
+public sealed partial class EngineConversationViewModel : ObservableObject, IMessageItemHost
 {
     /// <summary>How many chats stay open (PERF-MEM-01).</summary>
     private const int KeptOpen = 5;
@@ -32,6 +35,12 @@ public sealed partial class EngineConversationViewModel : ObservableObject
     private readonly IEngineClient _engine;
     private readonly IDispatcherService _dispatcher;
     private readonly ILogger<EngineConversationViewModel>? _logger;
+    private readonly ISettingsService? _settings;
+    /// <summary>Items downloading now, by message ID. UI thread.</summary>
+    private readonly Dictionary<long, MessageItemViewModel> _downloading = [];
+    /// <summary>The newest progress of each download since the last flush, from the core's thread.</summary>
+    private readonly ConcurrentDictionary<long, DownloadProgress> _progress = new();
+    private int _progressQueued;
     /// <summary>The open chats, the one on screen last.</summary>
     private readonly List<ConversationStore> _open = [];
     private ConversationStore? _store;
@@ -41,11 +50,67 @@ public sealed partial class EngineConversationViewModel : ObservableObject
     private bool _marking;
     private bool _memoryNoted;
 
-    public EngineConversationViewModel(IEngineClient engine, IDispatcherService dispatcher, ILogger<EngineConversationViewModel>? logger = null)
+    public EngineConversationViewModel(IEngineClient engine, IDispatcherService dispatcher, EngineMedia media,
+        ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null)
     {
         _engine = engine;
         _dispatcher = dispatcher;
+        Media = media;
         _logger = logger;
+        _settings = settings;
+        _engine.DownloadProgressed += OnDownloadProgressed;
+    }
+
+    public EngineMedia Media { get; }
+
+    /// <summary>A download the user asked for failed: the error bar says why (UX-CHAT-34). Null text closes it.</summary>
+    public event EventHandler<DownloadNotice>? DownloadNoticed;
+
+    /// <summary>The web link that shows <paramref name="item"/>'s place on the map chosen in Settings.</summary>
+    public Uri? PlaceLink(MessageItemViewModel item) =>
+        item.Place is { } place ? MapLinks.For(MapLinks.Parse(_settings?.GetValue<string>(MapLinks.SettingKey)), place.Latitude, place.Longitude) : null;
+
+    /// <summary>The chat's photos and videos that are here, oldest first, for the viewer (UX-CHAT-26).</summary>
+    public IReadOnlyList<MessageItemViewModel> ViewerItems() =>
+        Items.Where(item => item.IsHere && item.Row is { } row && EngineMedia.OpensInViewer(row.Kind)).ToList();
+
+    Task<byte[]?> IMessageItemHost.ReadPictureAsync(long message) => _engine.ReadThumbnailAsync(message);
+
+    void IMessageItemHost.DownloadStarted(MessageItemViewModel item, bool asked)
+    {
+        if (item.Row is not { } row) return;
+        _downloading[row.Id] = item;
+        // A new try of the file the bar is about closes the bar.
+        if (asked) DownloadNoticed?.Invoke(this, new DownloadNotice(row.Id, null, null));
+    }
+
+    void IMessageItemHost.DownloadFailed(MessageItemViewModel item, EngineError error, bool asked)
+    {
+        if (item.Row is not { } row) return;
+        _downloading.Remove(row.Id);
+        _logger?.LogInformation("A download failed: {Error}, asked {Asked}", error, asked);
+        if (!asked || !Items.Contains(item)) return;
+        if (EngineMedia.FailureText(row, IsGroup, error, Text) is { } words)
+        {
+            DownloadNoticed?.Invoke(this, new DownloadNotice(row.Id, Text("MediaDownloadUnavailableTitle"), words));
+        }
+    }
+
+    // The core's thread: keeps the newest numbers and flushes them once per UI turn.
+    private void OnDownloadProgressed(object? sender, DownloadProgress progress)
+    {
+        _progress[progress.Message] = progress;
+        if (Interlocked.Exchange(ref _progressQueued, 1) == 1) return;
+        _dispatcher.Enqueue(() =>
+        {
+            Volatile.Write(ref _progressQueued, 0);
+            foreach (var id in _progress.Keys)
+            {
+                if (!_progress.TryRemove(id, out var latest) || !_downloading.TryGetValue(id, out var item)) continue;
+                if (item.IsDownloading) item.SetProgress(latest.Written, latest.Total);
+                else _downloading.Remove(id);
+            }
+        });
     }
 
     /// <summary>The open chat became part of another one; the list opens that one (its ID).</summary>
@@ -132,6 +197,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject
         // Read only once the view says the newest is in view (UX-CHAT-13), after it scrolled.
         IsAtBottom = false;
         Items = [];
+        _downloading.Clear();
         _context = new ConversationContext(chat.IsGroup, TimeZoneInfo.Local, DateOnly.FromDateTime(DateTime.Now));
 
         _store?.SetActive(false);
@@ -315,5 +381,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject
     private IReadOnlyList<ConversationEntry> Build(ConversationStore store) =>
         ConversationLayout.Build(store.Rows(), store.ReadAtOpen, store.UnreadAtOpen, !store.HasOlder, _context.Zone);
 
-    private MessageItemViewModel NewItem(ConversationEntry entry) => new(entry, _context, id => _engine.ReadThumbnailAsync(id));
+    private MessageItemViewModel NewItem(ConversationEntry entry) => new(entry, _context, this);
 }
+
+/// <summary>What the error bar says about a download, or null words to close it (UX-CHAT-34).</summary>
+public sealed record DownloadNotice(long Message, string? Title, string? Text);

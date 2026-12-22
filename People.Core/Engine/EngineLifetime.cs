@@ -16,7 +16,8 @@ public sealed record CoreChoice(bool UseEngine)
 /// Starts and stops the new core for the app: once, in its own folder (<c>LocalState\engine</c>,
 /// plan-09 C1 decision 1), and links again after the phone removed this device.
 /// </summary>
-public sealed class EngineLifetime(IEngineClient engine, ChatListStore store, string folder, ILogger<EngineLifetime>? logger = null)
+/// <param name="media">Its received files, deleted when it links again (ARCH-DATA-18).</param>
+public sealed class EngineLifetime(IEngineClient engine, ChatListStore store, string folder, ILogger<EngineLifetime>? logger = null, EngineMedia? media = null)
 {
     private readonly Lock _lock = new();
     private Task? _starting;
@@ -57,16 +58,30 @@ public sealed class EngineLifetime(IEngineClient engine, ChatListStore store, st
 
     /// <summary>
     /// After the phone removed this device, or the store's key was lost: deletes the account's files
-    /// (SEC-DATA-04) and starts again, which shows a new code.
+    /// (SEC-DATA-04) and its received files, and starts again, which shows a new code.
     /// </summary>
     public async Task LinkAgainAsync()
     {
         logger?.LogInformation("The new core links again: its account files are deleted.");
         await engine.ShutDownAsync().ConfigureAwait(false);
         await engine.ForgetAsync(folder).ConfigureAwait(false);
+        DeleteMedia();
         store.Clear();
         lock (_lock) _starting = null;
         await StartAsync().ConfigureAwait(false);
+    }
+
+    private void DeleteMedia()
+    {
+        try
+        {
+            media?.DeleteAll();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The files stay until the next link again or "clear local data"; the new account never names them.
+            logger?.LogWarning("The new core's media folder couldn't be deleted: {Kind}", ex.GetType().Name);
+        }
     }
 
     private async Task StartOnceAsync()

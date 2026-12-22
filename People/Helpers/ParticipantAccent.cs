@@ -161,7 +161,9 @@ public static class ParticipantAccent
     /// </summary>
     public static void Refresh(DependencyObject root, ElementTheme theme)
     {
+        long started = People.Core.Diagnostics.PerfLog.Now;
         bool isDark = theme == ElementTheme.Dark;
+        int painted = 0;
         var pending = new System.Collections.Generic.Stack<DependencyObject>();
         pending.Push(root);
         while (pending.Count > 0)
@@ -170,6 +172,7 @@ public static class ParticipantAccent
             if (node is FrameworkElement element && (bool)element.GetValue(IsHookedProperty))
             {
                 RefreshElement(element, isDark);
+                painted++;
             }
             int count = VisualTreeHelper.GetChildrenCount(node);
             for (int i = 0; i < count; i++)
@@ -177,6 +180,7 @@ public static class ParticipantAccent
                 pending.Push(VisualTreeHelper.GetChild(node, i));
             }
         }
+        People.Core.Diagnostics.PerfLog.Stage("theme-repaint", People.Core.Diagnostics.PerfLog.Now - started, painted);
     }
 
     private static void OnAvatarSeedChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

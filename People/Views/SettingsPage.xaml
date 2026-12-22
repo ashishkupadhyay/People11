@@ -120,6 +120,17 @@
                                               AutomationProperties.AutomationId="WhatsAppDoodleToggle" />
                             </ui:SettingsCard>
 
+                            <!-- Where a shared place opens (plan-09 C3 decision 5, Ashish 2026-12-22). -->
+                            <ui:SettingsCard x:Uid="MapServiceCard">
+                                <ComboBox x:Uid="MapServiceBox" MinWidth="180"
+                                          SelectedIndex="{x:Bind ViewModel.MapServiceIndex, Mode=TwoWay}"
+                                          AutomationProperties.AutomationId="MapServiceBox">
+                                    <ComboBoxItem x:Uid="MapServiceGoogle" />
+                                    <ComboBoxItem x:Uid="MapServiceBing" />
+                                    <ComboBoxItem x:Uid="MapServiceOsm" />
+                                </ComboBox>
+                            </ui:SettingsCard>
+
                             <ui:SettingsCard x:Uid="WhatsAppColorCard">
                                 <ComboBox MinWidth="180"
                                           SelectedIndex="{x:Bind ViewModel.WhatsAppBubbleColorIndex, Mode=TwoWay}"

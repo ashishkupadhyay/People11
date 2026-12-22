@@ -180,11 +180,15 @@ public partial class App : Application
         services.AddSingleton<People.Interop.Engine.EngineClient>();
         services.AddSingleton<People.Core.Engine.IEngineClient>(sp => sp.GetRequiredService<People.Interop.Engine.EngineClient>());
         services.AddSingleton<People.Core.Engine.ChatListStore>();
+        // Received files: a rebuildable cache, so LocalCache (ARCH-DATA-15, plan C3 decision 2).
+        var media = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "media");
+        services.AddSingleton(sp => new People.Core.Engine.EngineMedia(sp.GetRequiredService<People.Core.Engine.IEngineClient>(), media));
         services.AddSingleton(sp => new People.Core.Engine.EngineLifetime(
             sp.GetRequiredService<People.Core.Engine.IEngineClient>(),
             sp.GetRequiredService<People.Core.Engine.ChatListStore>(),
             folder,
-            sp.GetService<ILogger<People.Core.Engine.EngineLifetime>>()));
+            sp.GetService<ILogger<People.Core.Engine.EngineLifetime>>(),
+            sp.GetRequiredService<People.Core.Engine.EngineMedia>()));
         services.AddSingleton<People.ViewModels.Engine.EngineConversationViewModel>();
         services.AddSingleton<People.ViewModels.Engine.EngineChatListViewModel>();
     }

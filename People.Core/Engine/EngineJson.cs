@@ -50,6 +50,12 @@ public static class EngineJson
 
     public static bool ReadMarked(string json) => Read(json, EngineJsonContext.Default.MarkedAnswer).Marked;
 
+    /// <summary>A downloaded file's full path.</summary>
+    public static string ReadDownloaded(string json) =>
+        Read(json, EngineJsonContext.Default.DownloadAnswer).Path is { Length: > 0 } path && System.IO.Path.IsPathFullyQualified(path)
+            ? path
+            : throw new EngineException(EngineError.InvalidResponse, "download");
+
     /// <summary>
     /// The new core's events in one batch of the bridge's event stream. The batch can hold the old
     /// core's events too; they are skipped. A malformed event is skipped, not the batch.
@@ -76,6 +82,10 @@ public static class EngineJson
                     break;
                 case "engineStatus" when ReadStatus(element) is { } status:
                     events.Add(new EngineEvent.StatusChanged(status));
+                    break;
+                // The old core's event, which the new one sends too, with the store's ID as text.
+                case "downloadProgress" when ReadProgress(element) is { } progress:
+                    events.Add(new EngineEvent.Download(progress));
                     break;
             }
         }
@@ -130,6 +140,14 @@ public static class EngineJson
             Number(element, "bannedForMs"));
     }
 
+    private static DownloadProgress? ReadProgress(JsonElement element)
+    {
+        if (!long.TryParse(Text(element, "messageId"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return null;
+        var written = Number(element, "written");
+        var total = Number(element, "total");
+        return written < 0 || total < 0 ? null : new DownloadProgress(id, written, total);
+    }
+
     private static string? Text(JsonElement element, string name) =>
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
@@ -158,6 +176,8 @@ public abstract record EngineEvent
     public sealed record Revision(long Rev) : EngineEvent;
 
     public sealed record StatusChanged(EngineStatus Status) : EngineEvent;
+
+    public sealed record Download(DownloadProgress Progress) : EngineEvent;
 }
 
 [JsonSourceGenerationOptions(
@@ -172,4 +192,5 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(MessageChanges))]
 [JsonSerializable(typeof(ThumbnailAnswer))]
 [JsonSerializable(typeof(MarkedAnswer))]
+[JsonSerializable(typeof(DownloadAnswer))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;
