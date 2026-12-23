@@ -60,6 +60,11 @@ public sealed class ChatRowTextTests
         Assert.AreEqual(PhoneNumberHelper.FormatPhoneNumber("4915123456789"), ChatRowText.Title(Row(person: Unsaved), Text));
         Assert.AreEqual("Unknown", ChatRowText.Title(Row(person: new PersonRow(5, "71111@lid", null, false)), Text));
         Assert.AreEqual("~Ben", ChatRowText.Title(Row(person: Ben), Text), "a name Ben chose, not saved");
+        // C3b retest 3: a hidden number is no chosen name, so no "~", and only when no number is known.
+        var hidden = new PersonRow(7, "72222@lid", null, false, HiddenNumber: "+49 ••••22");
+        Assert.AreEqual("+49 ••••22", ChatRowText.Title(Row(person: hidden), Text));
+        Assert.AreEqual("+49 ••••22", ChatRowText.PersonName(hidden));
+        Assert.AreEqual(ChatRowText.PersonName(Unsaved), ChatRowText.PersonName(Unsaved with { HiddenNumber = "+49 ••••89" }), "the real number first");
         Assert.AreEqual("Book club", ChatRowText.Title(Row(ChatKind.Group, title: "Book club"), Text));
         Assert.AreEqual("Group", ChatRowText.Title(Row(ChatKind.Group, title: " "), Text));
     }

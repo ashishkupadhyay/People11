@@ -445,6 +445,7 @@
   <data name="EngineNotice_not_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings so all members can send messages</value><comment>{0} who</comment></data>
   <data name="EngineNotice_create" xml:space="preserve"><value>{0} created this group</value><comment>{0} who</comment></data>
   <data name="EngineNotice_ephemeral" xml:space="preserve"><value>{0} turned on disappearing messages: {1}</value><comment>{0} who, {1} how long</comment></data>
+  <data name="EngineDownloadTryAgain.Content" xml:space="preserve"><value>Try again</value><comment>UX-CHAT-34: the download error bar's button. Asks the sender's phone for the file once more, even one it said it no longer has or whose copy couldn't be opened (C3b retest 3).</comment></data>
   <data name="EngineNoSending.Text" xml:space="preserve"><value>Sending comes in a later preview.</value><comment>Instead of the message box in the new core&apos;s preview (plan-09 C2 decision 1)</comment></data>
   <data name="EngineChatBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back to chats</value></data>
   <data name="EngineChatBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to chats</value></data>

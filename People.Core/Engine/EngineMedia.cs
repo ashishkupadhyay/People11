@@ -49,7 +49,17 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
         && (media.Width ?? 0) <= MaxPictureSide
         && (media.Height ?? 0) <= MaxPictureSide;
 
-    public Task<string> DownloadAsync(long message) => engine.DownloadAsync(message, Folder);
+    /// <summary><paramref name="again"/>: the user's "Try again" of a file that failed for good.</summary>
+    public Task<string> DownloadAsync(long message, bool again = false) => engine.DownloadAsync(message, Folder, again);
+
+    /// <summary>
+    /// The core remembers that the phone no longer has the file, or that its copy can't be opened
+    /// (C3b retest 3): it never downloads by itself, and a click says so at once.
+    /// </summary>
+    public static bool FailedForGood(MediaRow? media) => media?.State is MediaState.Expired or MediaState.Unreadable;
+
+    /// <summary>The error bar offers "Try again" (UX-CHAT-34): the phone may answer this time.</summary>
+    public static bool MayTryAgain(EngineError error) => error is EngineError.Gone or EngineError.Unreadable or EngineError.NoAnswer;
 
     public bool Cancel(long message) => engine.CancelDownload(message);
 

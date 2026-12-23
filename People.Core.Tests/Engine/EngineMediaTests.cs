@@ -26,6 +26,33 @@ public sealed class EngineMediaTests
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     [TestMethod]
+    public void FailedForGood_OnlyTheTwoTheCoreRemembers_AndTryAgainForTheThreeTheBarExplains()
+    {
+        Assert.IsTrue(EngineMedia.FailedForGood(Media(MediaState.Expired)));
+        Assert.IsTrue(EngineMedia.FailedForGood(Media(MediaState.Unreadable)), "C3b retest 3: never tried by itself");
+        Assert.IsFalse(EngineMedia.FailedForGood(Media(MediaState.Failed)), "a failed network passes");
+        Assert.IsFalse(EngineMedia.FailedForGood(Media(MediaState.Remote)));
+        Assert.IsFalse(EngineMedia.FailedForGood(null));
+
+        Assert.IsTrue(EngineMedia.MayTryAgain(EngineError.Gone));
+        Assert.IsTrue(EngineMedia.MayTryAgain(EngineError.Unreadable));
+        Assert.IsTrue(EngineMedia.MayTryAgain(EngineError.NoAnswer));
+        Assert.IsFalse(EngineMedia.MayTryAgain(EngineError.Network), "its words say to try again once connected");
+    }
+
+    [TestMethod]
+    public async Task DownloadAsync_PassesTheUsersTryAgainToTheCore()
+    {
+        var engine = new FakeEngine();
+        var media = new EngineMedia(engine, Folder);
+
+        await media.DownloadAsync(5);
+        await media.DownloadAsync(6, again: true);
+
+        CollectionAssert.AreEqual(new long[] { 6 }, engine.AskedAgain);
+    }
+
+    [TestMethod]
     public void PathOf_GivesAFullPathOnlyForAPlainNameThatIsHere()
     {
         var media = new EngineMedia(new FakeEngine(), Folder);

@@ -59,7 +59,11 @@ public enum MessageAck
 /// <summary>A person. Id 0 is the user.</summary>
 /// <param name="Saved">The name is from the phone's contacts; otherwise the person chose it (ADR-006).</param>
 /// <param name="FirstName">The first name in the phone's contacts, only beside a saved name: group previews use it.</param>
-public sealed record PersonRow(long Id, string? Jid, string? Name, bool Saved, string? FirstName = null)
+/// <param name="HiddenNumber">
+/// The partly hidden number WhatsApp's server shows for someone whose number is hidden ("+91 ••••61"),
+/// only when they have no name: shown, without "~", when the app knows no number either (C3b retest 3).
+/// </param>
+public sealed record PersonRow(long Id, string? Jid, string? Name, bool Saved, string? FirstName = null, string? HiddenNumber = null)
 {
     public bool IsMe => Id == 0;
 }

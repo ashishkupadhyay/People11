@@ -349,7 +349,14 @@ public sealed partial class EngineConversationView : UserControl
         if (DownloadErrorBar.IsOpen) DownloadErrorBar.IsOpen = false;
         DownloadErrorBar.Title = notice.Title;
         DownloadErrorBar.Message = notice.Text;
+        DownloadTryAgainButton.Visibility = notice.MayTryAgain ? Visibility.Visible : Visibility.Collapsed;
         _errorBar.Open();
+    }
+
+    private void OnDownloadTryAgain(object sender, RoutedEventArgs e)
+    {
+        DownloadErrorBar.IsOpen = false;
+        ViewModel.TryDownloadAgain(_errorMessage);
     }
 
     private void OnAnnounced(object? sender, string words)

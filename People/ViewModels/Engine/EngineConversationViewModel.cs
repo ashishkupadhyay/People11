@@ -195,9 +195,12 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         if (!asked || !Items.Contains(item)) return;
         if (EngineMedia.FailureText(row, IsGroup, error, Text) is { } words)
         {
-            DownloadNoticed?.Invoke(this, new DownloadNotice(row.Id, Text("MediaDownloadUnavailableTitle"), words));
+            DownloadNoticed?.Invoke(this, new DownloadNotice(row.Id, Text("MediaDownloadUnavailableTitle"), words, EngineMedia.MayTryAgain(error)));
         }
     }
+
+    /// <summary>The error bar's "Try again" for message <paramref name="message"/>, if it is still in the chat.</summary>
+    public void TryDownloadAgain(long message) => Items.FirstOrDefault(item => item.Row?.Id == message)?.TryAgain();
 
     // The core's thread: keeps the newest numbers and flushes them once per UI turn.
     private void OnDownloadProgressed(object? sender, DownloadProgress progress)
@@ -526,5 +529,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     private MessageItemViewModel NewItem(ConversationEntry entry) => new(entry, _context, this);
 }
 
-/// <summary>What the error bar says about a download, or null words to close it (UX-CHAT-34).</summary>
-public sealed record DownloadNotice(long Message, string? Title, string? Text);
+/// <summary>
+/// What the error bar says about a download, or null words to close it (UX-CHAT-34), and whether it
+/// offers "Try again".
+/// </summary>
+public sealed record DownloadNotice(long Message, string? Title, string? Text, bool MayTryAgain = false);

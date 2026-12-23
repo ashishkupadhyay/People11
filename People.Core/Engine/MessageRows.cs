@@ -42,6 +42,8 @@ public enum MediaState
     Failed = 3,
     /// <summary>WhatsApp no longer has it.</summary>
     Expired = 4,
+    /// <summary>The sender's phone sent it again, but its copy can't be opened (C3b retest 3).</summary>
+    Unreadable = 5,
 }
 
 /// <summary>Where the time of a message comes from.</summary>

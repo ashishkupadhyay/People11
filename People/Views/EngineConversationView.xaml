@@ -863,6 +863,11 @@
             <InfoBar.RenderTransform>
                 <TranslateTransform x:Name="DownloadErrorBarOffset" />
             </InfoBar.RenderTransform>
+            <!-- C3b retest 3: the core remembers a file that failed for good; this asks the phone again. -->
+            <InfoBar.ActionButton>
+                <Button x:Name="DownloadTryAgainButton" x:Uid="EngineDownloadTryAgain" Click="OnDownloadTryAgain"
+                        AutomationProperties.AutomationId="EngineDownloadTryAgain" />
+            </InfoBar.ActionButton>
         </InfoBar>
 
         <!-- No composer yet (plan C2 decision 1). -->

@@ -116,9 +116,13 @@ internal sealed partial class FakeEngine
     /// <summary>What the next download ends with: an error, or a file named after the message.</summary>
     public EngineError? FailNextDownload { get; set; }
 
-    public Task<string> DownloadAsync(long message, string folder, CancellationToken ct = default)
+    /// <summary>Downloads the user asked to try again, by message.</summary>
+    public List<long> AskedAgain { get; } = [];
+
+    public Task<string> DownloadAsync(long message, string folder, bool again = false, CancellationToken ct = default)
     {
         Downloads.Add((message, folder));
+        if (again) AskedAgain.Add(message);
         if (FailNextDownload is { } error)
         {
             FailNextDownload = null;

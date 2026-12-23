@@ -33,7 +33,8 @@ public static class ChatRowText
         }
         // The chat with oneself: "Personal notes", as WhatsApp names it on the phone (Ashish, 2026-12-23).
         if (row.Person is { IsMe: true }) return text(SelfTitle);
-        return PersonName(row.Person) ?? Number(row.Jid) ?? text(UnknownPerson);
+        if (row.Person is { Name: { } name } person && !string.IsNullOrWhiteSpace(name)) return PersonName(person)!;
+        return Number(row.Person?.Jid) ?? Number(row.Jid) ?? Hidden(row.Person) ?? text(UnknownPerson);
     }
 
     /// <summary>The user's own name in the chat with oneself: their profile name, else their number. <see langword="null"/> for any other chat.</summary>
@@ -99,7 +100,6 @@ public static class ChatRowText
         return local.ToString("d", CultureInfo.CurrentCulture);
     }
 
-    /// <summary>A person's name (ADR-006): the saved one, "~" and the one they chose, or their number.</summary>
     /// <summary>
     /// A saved contact as group previews name them, as the phone does ("Ana: hi", UX-CHAT-51):
     /// the first name from the phone's contacts when it is shorter than the saved name, or else the
@@ -114,17 +114,21 @@ public static class ChatRowText
         return space > 0 ? name[..space] : name;
     }
 
+    /// <summary>A person's name (ADR-006): the saved one, "~" and the one they chose, or their number.</summary>
     public static string? PersonName(PersonRow? person)
     {
         if (person is null) return null;
         // ADR-006: a name the person chose shows as "~Name", as in today's list (C1 retest, 2026-12-21).
         if (!string.IsNullOrWhiteSpace(person.Name)) return person.Saved ? person.Name : ContactNameHelper.FormatPushName(person.Name);
-        return Number(person.Jid);
+        return Number(person.Jid) ?? Hidden(person);
     }
+
+    /// <summary>A hidden number is no name: never "~" (C3b retest 3).</summary>
+    private static string? Hidden(PersonRow? person) => OneLine(person?.HiddenNumber);
 
     /// <summary>The name without the "~" of a name the person chose, else the number: for initials and the user's own name.</summary>
     public static string? PlainName(PersonRow? person) =>
-        person is null ? null : !string.IsNullOrWhiteSpace(person.Name) ? person.Name.Trim() : Number(person.Jid);
+        person is null ? null : !string.IsNullOrWhiteSpace(person.Name) ? person.Name.Trim() : Number(person.Jid) ?? Hidden(person);
 
     /// <summary>The phone number of a phone-number ID; <see langword="null"/> for a LID or a group.</summary>
     private static string? Number(string? jid)

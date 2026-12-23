@@ -113,11 +113,11 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadMarked(Payload(result, "mark played"));
     }
 
-    public async Task<string> DownloadAsync(long message, string folder, CancellationToken ct = default)
+    public async Task<string> DownloadAsync(long message, string folder, bool again = false, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         var handle = Handle();
-        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_download(handle, message, folder, id), ct).ConfigureAwait(false);
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_download(handle, message, folder, again ? 1 : 0, id), ct).ConfigureAwait(false);
         return EngineJson.ReadDownloaded(Payload(result, "download"));
     }
 

@@ -63,9 +63,11 @@ public interface IEngineClient
     /// first when it isn't there (plan-09 C3a). Three download at once, the one asked last first; two
     /// asks for one file share its download. Throws <see cref="EngineException"/>: <see cref="EngineError.Gone"/>,
     /// <see cref="EngineError.NoAnswer"/>, <see cref="EngineError.Unreadable"/>, <see cref="EngineError.Cancelled"/>,
-    /// <see cref="EngineError.Network"/> or <see cref="EngineError.Io"/>.
+    /// <see cref="EngineError.Network"/> or <see cref="EngineError.Io"/>. The core remembers Gone and
+    /// Unreadable: they come again at once, after a restart too, until <paramref name="again"/> (the
+    /// user's "Try again") asks the phone once more (C3b retest 3).
     /// </summary>
-    Task<string> DownloadAsync(long message, string folder, CancellationToken ct = default);
+    Task<string> DownloadAsync(long message, string folder, bool again = false, CancellationToken ct = default);
 
     /// <summary>
     /// Message <paramref name="message"/>'s larger preview, a link's picture or a document's first

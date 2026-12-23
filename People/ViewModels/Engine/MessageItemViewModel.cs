@@ -127,9 +127,10 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     /// <summary>
     /// A photo or video with no small picture and no file yet (an old message): a quiet photo or video
-    /// glyph above the pill, so the box doesn't read as a hole (C3b retest).
+    /// glyph above the pill, so the box doesn't read as a hole (C3b retest). Hidden while the ring
+    /// shows: it sat over the cancel button (C3b retest 3).
     /// </summary>
-    public bool ShowPicturePlaceholder => !IsSticker && Picture is null && SharpPath is null && VideoFramePath is null;
+    public bool ShowPicturePlaceholder => !IsSticker && Picture is null && SharpPath is null && VideoFramePath is null && !IsDownloading;
 
     public string PicturePlaceholderGlyph => IsVideo ? "\uE714" : "\uE91B";
 
@@ -228,7 +229,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     /// <summary>Where the message's photo, video, sticker or document is.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPill), nameof(IsDownloading), nameof(ShowPlay), nameof(IsHere))]
+    [NotifyPropertyChangedFor(nameof(ShowPill), nameof(IsDownloading), nameof(ShowPlay), nameof(IsHere), nameof(ShowPicturePlaceholder))]
     public partial FileShow File { get; private set; }
 
     /// <summary>Not here: the pill with the download glyph and the size (UX-CHAT-40).</summary>
@@ -361,6 +362,17 @@ public sealed partial class MessageItemViewModel : ObservableObject
     }
 
     /// <summary>
+    /// The error bar's "Try again" (UX-CHAT-34): asks the phone once more even for a file it said it
+    /// no longer has or whose copy couldn't be opened. The core sends it no sooner than 30 s after the
+    /// phone's last answer (C3b retest 3); the ring turns meanwhile and can be cancelled.
+    /// </summary>
+    public void TryAgain()
+    {
+        Recheck();
+        if (ShowPill) _ = DownloadAsync(asked: true, again: true);
+    }
+
+    /// <summary>
     /// A file shown as here that has gone from the folder (Free up space, the folder limit, or
     /// deleted outside the app) shows its pill again before the click is acted on (C3b retest:
     /// a download right after Free up space did nothing until the chat was opened again).
@@ -387,7 +399,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
             Touch();
             return;
         }
-        if (_autoAsked || !ShowPill || Row is not { } row || !EngineMedia.DownloadsBySelf(row.Kind) || row.Media?.State == MediaState.Expired) return;
+        if (_autoAsked || !ShowPill || Row is not { } row || !EngineMedia.DownloadsBySelf(row.Kind) || EngineMedia.FailedForGood(row.Media)) return;
         _autoAsked = true;
         _ = DownloadAsync(asked: false);
     }
@@ -412,10 +424,19 @@ public sealed partial class MessageItemViewModel : ObservableObject
         if (IsDownloading && Row is { } row) _host.Media.Cancel(row.Id);
     }
 
-    /// <summary>How far its download got; the ring fills once and doesn't start again (UX-CHAT-34).</summary>
+    /// <summary>
+    /// How far its download got; the ring fills once and doesn't start again (UX-CHAT-34). No bytes
+    /// yet, or none again while the phone is asked to upload the file again (the core sends 0 then),
+    /// turns the ring without a value: C3b retest 3 found it empty and still for 35 s.
+    /// </summary>
     public void SetProgress(long written, long total)
     {
         if (!IsDownloading || total <= 0) return;
+        if (written <= 0)
+        {
+            IsProgressKnown = false;
+            return;
+        }
         DownloadPercent = Math.Max(DownloadPercent, Math.Clamp(100.0 * written / total, 0, 100));
         IsProgressKnown = true;
     }
@@ -427,7 +448,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         ViewerPath = near ? SharpPath : null;
     }
 
-    private async Task DownloadAsync(bool asked)
+    private async Task DownloadAsync(bool asked, bool again = false)
     {
         if (_downloading || Row is not { } row) return;
         _downloading = true;
@@ -438,7 +459,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         _host.DownloadStarted(this, asked);
         try
         {
-            _downloadedPath = await _host.Media.DownloadAsync(row.Id);
+            _downloadedPath = await _host.Media.DownloadAsync(row.Id, again);
         }
         catch (EngineException ex)
         {
