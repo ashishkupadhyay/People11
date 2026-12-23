@@ -186,6 +186,9 @@ public sealed partial class EngineConversationView : UserControl
 
     private void VoiceSpeed_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.NextVoiceSpeed();
 
+    // voice-start was 380 to 1086 ms in the C3b retest, nearly all of it Windows opening the file.
+    private void Voice_Prepare(object sender, RoutedEventArgs e) => ItemOf(sender)?.PrepareVoice();
+
     /// <summary>
     /// A document's card (C3a test: nothing happened): it downloads, and once here it opens in its
     /// app through <see cref="Helpers.ReceivedFileLauncher"/>: Mark-of-the-Web, TreatAsUntrusted and

@@ -19,6 +19,7 @@ public sealed class ChatRowTextTests
         [ChatRowText.Deleted] = "This message was deleted",
         [ChatRowText.VoiceFormat] = "Voice message {0}",
         [ChatRowText.Yesterday] = "Yesterday",
+        [ChatRowText.SelfFormat] = "{0} (You)",
         [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
         [ChatRowText.KindKey(MessageKind.Document)] = "Document",
         [ChatRowText.KindKey(MessageKind.Undecryptable)] = "Waiting for this message",
@@ -37,6 +38,14 @@ public sealed class ChatRowTextTests
 
     private static PreviewRow Message(MessageKind kind, PersonRow sender, string? text = null, string? file = null, long? ms = null, bool revoked = false) =>
         new(9, kind, text, file, ms, revoked, MessageAck.Server, null, sender);
+
+    [TestMethod]
+    public void Title_OfTheChatWithOneself_IsTheOwnNameAndYou()
+    {
+        Assert.AreEqual("Sam Lee (You)", ChatRowText.Title(Row(person: Me with { Name = "Sam Lee" }), Text));
+        Assert.AreEqual("You", ChatRowText.Title(Row(person: Me), Text), "no name known: just You");
+        Assert.AreEqual("Sam (You)", ChatRowText.Title(Row(person: Me with { Name = " Sam " }), Text), "the name the user chose, without the ~");
+    }
 
     [TestMethod]
     public void Title_FollowsTheNameRules()

@@ -25,6 +25,12 @@ public interface IVoicePlayer
     /// <summary>Plays <paramref name="path"/> from <paramref name="from"/>; another note stops.</summary>
     void Play(long message, string path, TimeSpan from);
 
+    /// <summary>
+    /// The pointer or focus is on a note's play button: Windows opens it now, which takes about 370 ms,
+    /// so the click starts it at once. Nothing happens while a note is the player's (C3b retest).
+    /// </summary>
+    void Prepare(long message, string path);
+
     void Pause();
 
     /// <summary>Goes on with <see cref="Current"/> after a pause.</summary>

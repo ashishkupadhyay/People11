@@ -17,6 +17,12 @@ public interface IMessageItemHost
     /// <summary>A download failed: the chat tells the user why when they asked for it (UX-CHAT-34).</summary>
     void DownloadFailed(MessageItemViewModel item, EngineError error, bool asked);
 
+    /// <summary>
+    /// The photo beside a voice note (C3b retest, as on the phone): the user's own for theirs, the
+    /// chat's in a chat of two, none in a group (senders' photos come later) so the initials show.
+    /// </summary>
+    string? VoicePicture(bool mine);
+
     /// <summary>The app's one voice player (C3b); null where there is none, as in tests.</summary>
     IVoicePlayer? Voice { get; }
 

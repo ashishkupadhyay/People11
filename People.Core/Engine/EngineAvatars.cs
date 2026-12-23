@@ -16,6 +16,18 @@ public sealed class EngineAvatars(IEngineClient engine, string folder, ILogger<E
 
     public string Folder { get; } = folder;
 
+    /// <summary>
+    /// The user's own photo: the one of the chat with themselves, as the chat list last read it. A
+    /// voice note of theirs shows it, as on the phone (C3b retest). Null until that chat is read.
+    /// </summary>
+    public string? OwnPath { get; private set; }
+
+    /// <summary>The chat list read <paramref name="row"/>: the user's own chat gives their photo.</summary>
+    public void Read(ChatRow row)
+    {
+        if (row.Kind == ChatKind.Person && row.Person is { IsMe: true }) OwnPath = PathOf(row);
+    }
+
     /// <summary>The photo's full path, or null; a name that isn't a plain file name is ignored.</summary>
     public string? PathOf(ChatRow row) =>
         row.Picture is { Length: > 0 } name && name == Path.GetFileName(name) && !name.Contains("..", StringComparison.Ordinal)

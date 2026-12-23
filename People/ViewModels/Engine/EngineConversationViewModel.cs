@@ -35,6 +35,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     private readonly IEngineClient _engine;
     private readonly IDispatcherService _dispatcher;
     private readonly ILogger<EngineConversationViewModel>? _logger;
+    private readonly EngineAvatars? _avatars;
     private readonly ISettingsService? _settings;
     /// <summary>Items downloading now, by message ID. UI thread.</summary>
     private readonly Dictionary<long, MessageItemViewModel> _downloading = [];
@@ -53,8 +54,10 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     private MessageItemViewModel? _voiceItem;
 
     public EngineConversationViewModel(IEngineClient engine, IDispatcherService dispatcher, EngineMedia media,
-        ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null, IVoicePlayer? voice = null)
+        ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null, IVoicePlayer? voice = null,
+        EngineAvatars? avatars = null)
     {
+        _avatars = avatars;
         _engine = engine;
         _dispatcher = dispatcher;
         Media = media;
@@ -174,6 +177,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     Task<byte[]?> IMessageItemHost.ReadPictureAsync(long message) => _engine.ReadThumbnailAsync(message);
 
+    string? IMessageItemHost.VoicePicture(bool mine) => mine ? _avatars?.OwnPath : IsGroup ? null : PicturePath;
+
     void IMessageItemHost.DownloadStarted(MessageItemViewModel item, bool asked)
     {
         if (item.Row is not { } row) return;
@@ -241,7 +246,12 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     [ObservableProperty] public partial string ColorSeed { get; private set; } = string.Empty;
 
     /// <summary>The chat's profile photo, as its row in the list has it (C3b).</summary>
-    [ObservableProperty] public partial string? PicturePath { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsGroupGlyph))]
+    public partial string? PicturePath { get; private set; }
+
+    /// <summary>The group glyph only without a photo: PersonPicture prefers the glyph (C3b retest).</summary>
+    public bool ShowsGroupGlyph => IsGroup && PicturePath is null;
 
     private ChatItemViewModel? _followed;
 
@@ -259,7 +269,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         if (e.PropertyName == nameof(ChatItemViewModel.PicturePath)) PicturePath = _followed?.PicturePath;
     }
 
-    [ObservableProperty] public partial bool IsGroup { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsGroupGlyph))]
+    public partial bool IsGroup { get; private set; }
 
     /// <summary>Reading the first page has taken longer than 500 ms (UX-CHAT-28).</summary>
     [ObservableProperty] public partial bool ShowRing { get; private set; }

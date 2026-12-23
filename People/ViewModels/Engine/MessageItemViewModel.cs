@@ -30,6 +30,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// </summary>
     private const double CardBubbleWidth = PictureWidth + 8;
     private const double BubbleWidth = 560;
+    /// <summary>A voice note's row as on the phone: photo 44, play 32, the waveform and its thumb 209, 6 between.</summary>
+    private const double VoiceBubbleWidth = 316;
     /// <summary>A link's picture across the top: its shape within these, 136 epx high when unknown (C3a retest).</summary>
     private const double LinkPictureHeightDefault = 136;
     private const double LinkWidestRatio = 1.0 / 2.0;
@@ -43,6 +45,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
     private bool _autoAsked;
     private bool _touched;
     private bool _downloading;
+    /// <summary>The user asked for the running download: by a click, or a click while it ran by itself.</summary>
+    private bool _asked;
     private bool _near;
     private bool _previewAsked;
     /// <summary>The larger preview didn't come: the card goes on with the small picture or none.</summary>
@@ -118,8 +122,16 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [ObservableProperty] public partial bool HasPicture { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNotSticker), nameof(ShowStickerPlaceholder), nameof(ShowSmallPicture))]
+    [NotifyPropertyChangedFor(nameof(IsNotSticker), nameof(ShowStickerPlaceholder), nameof(ShowSmallPicture), nameof(ShowPicturePlaceholder))]
     public partial bool IsSticker { get; private set; }
+
+    /// <summary>
+    /// A photo or video with no small picture and no file yet (an old message): a quiet photo or video
+    /// glyph above the pill, so the box doesn't read as a hole (C3b retest).
+    /// </summary>
+    public bool ShowPicturePlaceholder => !IsSticker && Picture is null && SharpPath is null && VideoFramePath is null;
+
+    public string PicturePlaceholderGlyph => IsVideo ? "\uE714" : "\uE91B";
 
     /// <summary>The small picture under the sharp one; a sticker's would show through its clear parts.</summary>
     public bool ShowSmallPicture => !IsSticker || SharpPath is null;
@@ -135,7 +147,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [ObservableProperty] public partial double PictureBoxHeight { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowStickerPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(ShowStickerPlaceholder), nameof(ShowPicturePlaceholder))]
     public partial byte[]? Picture { get; private set; }
 
     partial void OnPictureChanged(byte[]? value) => PlaceLinkPicture();
@@ -236,11 +248,13 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     /// <summary>The sharp picture over the small one: a photo or sticker that is here and may be decoded (SEC-FILE-08).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowSmallPicture))]
+    [NotifyPropertyChangedFor(nameof(ShowSmallPicture), nameof(ShowPicturePlaceholder))]
     public partial string? SharpPath { get; private set; }
 
     /// <summary>A video that is here: its first frame replaces the message's small picture (C3a test).</summary>
-    [ObservableProperty] public partial string? VideoFramePath { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowPicturePlaceholder))]
+    public partial string? VideoFramePath { get; private set; }
 
     /// <summary>A photo that is here but too large to decode in the app: the viewer offers "Save as" (SEC-FILE-08).</summary>
     [ObservableProperty] public partial bool IsTooLarge { get; private set; }
@@ -323,6 +337,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>A click on the picture: true when it opens in the viewer; otherwise it downloads, if it can.</summary>
     public bool Activate()
     {
+        Recheck();
         if (IsHere) return Row is { } row && EngineMedia.OpensInViewer(row.Kind);
         Download();
         return false;
@@ -338,7 +353,26 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>The user asked for the file: the pill, the document's card, or the viewer showing a photo.</summary>
     public void Download()
     {
+        Recheck();
         if (ShowPill) _ = DownloadAsync(asked: true);
+        // C3b retest: a click on a photo that was downloading by itself did nothing, and when it then
+        // failed nothing said why. The click makes it asked for: a failure shows the error bar.
+        else if (IsDownloading) _asked = true;
+    }
+
+    /// <summary>
+    /// A file shown as here that has gone from the folder (Free up space, the folder limit, or
+    /// deleted outside the app) shows its pill again before the click is acted on (C3b retest:
+    /// a download right after Free up space did nothing until the chat was opened again).
+    /// </summary>
+    private void Recheck()
+    {
+        if (IsHere && FilePath is { } path && !System.IO.File.Exists(path) && Row is { } row)
+        {
+            _downloadedPath = null;
+            _touched = false;
+            ShowFile(row);
+        }
     }
 
     /// <summary>
@@ -397,6 +431,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     {
         if (_downloading || Row is not { } row) return;
         _downloading = true;
+        _asked = asked;
         DownloadPercent = 0;
         IsProgressKnown = false;
         ShowFile(row);
@@ -407,7 +442,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         }
         catch (EngineException ex)
         {
-            if (ex.Error != EngineError.Cancelled) _host.DownloadFailed(this, ex.Error, asked);
+            if (ex.Error != EngineError.Cancelled) _host.DownloadFailed(this, ex.Error, _asked);
         }
         finally
         {
@@ -455,6 +490,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         };
         if (IsVoice)
         {
+            ShowVoicePerson(row);
             ShowVoice(_host.Voice);
             PlayIfAsked();
         }
@@ -500,14 +536,23 @@ public sealed partial class MessageItemViewModel : ObservableObject
             {
                 HasLinkPicture = false;
                 HasDocumentPicture = false;
-                PlaceLinkPicture();
             }
+            // C3b retest: a card kept the place across the top meant for the larger preview; the small
+            // picture goes beside the words now unless it is wide enough itself.
+            PlaceLinkPicture();
         }
     }
 
     public void Update(ConversationEntry entry, ConversationContext context)
     {
         var row = entry.Row;
+        // The file left this PC (Free up space, the folder limit): the path a download gave this item
+        // is no longer the file, and a later download is noted as shown again.
+        if (Row?.Media is { State: MediaState.Here } && row?.Media is { State: not MediaState.Here })
+        {
+            _downloadedPath = null;
+            _touched = false;
+        }
         Row = row;
         switch (Kind)
         {
@@ -599,6 +644,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         HasPicture = picture;
         IsSticker = picture && row.Kind == MessageKind.Sticker;
         IsVideo = picture && EngineMedia.IsVideo(row.Kind);
+        OnPropertyChanged(nameof(PicturePlaceholderGlyph));
+        OnPropertyChanged(nameof(ShowPicturePlaceholder));
         var media = row.Media;
         HasCard = !picture && !row.Revoked && row.Kind is not (MessageKind.Text or MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing);
         if (picture)
@@ -669,7 +716,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         LinkHost = link?.Host ?? string.Empty;
         LinkName = link is null ? string.Empty : string.Format(CultureInfo.CurrentCulture, Text("EngineOpenLink"), LinkTitle.Length > 0 ? LinkTitle : LinkHost, LinkHost);
         PlaceLinkPicture();
-        BubbleMaxWidth = HasPicture || HasCard || HasLink ? CardBubbleWidth : BubbleWidth;
+        BubbleMaxWidth = IsVoice ? VoiceBubbleWidth : HasPicture || HasCard || HasLink ? CardBubbleWidth : BubbleWidth;
     }
 
     private static string Seed(PersonRow person) =>

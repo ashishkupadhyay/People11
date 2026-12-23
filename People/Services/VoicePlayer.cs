@@ -12,18 +12,38 @@ namespace People.Services;
 /// PERF-IMG-03). It is made on the first play, so a session without one costs nothing. The player's
 /// events come on its own threads; <see cref="Changed"/> goes out on the UI thread, at most once per
 /// UI turn. It logs how long a note took to start after the click (<c>voice-start</c>, budget 200 ms).
+/// <para>
+/// Speeds (C3b retest): Windows' Ogg source plays WhatsApp's notes at 1× only; it takes another rate
+/// and ignores it. So at 1.5× or 2× the note is decoded once (<see cref="VoiceDecoder"/>, about a
+/// twentieth of its length) and played stretched from memory (<see cref="VoiceStretch"/>: faster, the
+/// voice as high as it was). Until the decoding is done the note goes on at 1×. Positions and lengths
+/// are the note's own, whatever the speed. At 1× nothing is decoded.
+/// </para>
 /// </summary>
 public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<VoicePlayer>? logger = null) : IVoicePlayer, IDisposable
 {
     private readonly Lock _lock = new();
     private MediaPlayer? _player;
+    private MediaSource? _source;
     private long? _current;
+    private string? _path;
     private bool _playing;
     private TimeSpan _position;
     private TimeSpan _duration;
     private double _speed = 1;
+    /// <summary>How much faster than the note the source plays: 1 for the file itself.</summary>
+    private double _sourceSpeed = 1;
     private long _asked;
+    private long _speedAsked;
+    /// <summary>The note opened ahead of its click, while no note is the player's.</summary>
+    private long? _prepared;
     private int _queued;
+
+    /// <summary>The current note's samples once decoded, and its stretched copies by speed.</summary>
+    private float[]? _samples;
+    private long? _samplesOf;
+    private readonly Dictionary<double, byte[]> _stretched = [];
+    private CancellationTokenSource? _decoding;
 
     public long? Current { get { lock (_lock) return _current; } }
 
@@ -39,7 +59,12 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
         set
         {
             lock (_lock) _speed = value;
-            if (_player is { } player) player.PlaybackSession.PlaybackRate = value;
+            _speedAsked = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (Current is { } current && _path is { } path)
+            {
+                if (_samples is null && _decoding is null && !IsOne(value)) Decode(current, path);
+                SwitchIfReady();
+            }
             Raise();
         }
     }
@@ -49,20 +74,39 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
     public void Play(long message, string path, TimeSpan from)
     {
         var player = _player ??= Make();
+        if (_samplesOf != message) Forget();
         lock (_lock)
         {
             _current = message;
+            _path = path;
             _position = from;
             _duration = TimeSpan.Zero;
             _playing = false;
             _asked = System.Diagnostics.Stopwatch.GetTimestamp();
         }
-        // The file is already checked and marked by the core (SEC-FILE-01); Windows decodes it.
-        player.Source = MediaSource.CreateFromUri(new Uri(path));
-        player.PlaybackSession.Position = from;
-        player.PlaybackSession.PlaybackRate = Speed;
+        var speed = Speed;
+        var wav = Stretched(speed);
+        if (_prepared == message && wav is null && IsOne(speed) && _source is not null)
+        {
+            player.PlaybackSession.Position = from;
+            lock (_lock) _duration = player.PlaybackSession.NaturalDuration;
+        }
+        else Open(wav is null ? 1 : speed, from, wav);
+        _prepared = null;
         player.Play();
+        if (_samples is null && !IsOne(speed)) Decode(message, path);
         Raise();
+    }
+
+    public void Prepare(long message, string path)
+    {
+        // At another speed the decoding is the wait; a note that is the player's stays as it is.
+        if (Current is not null || _prepared == message || !IsOne(Speed)) return;
+        _player ??= Make();
+        Forget();
+        _prepared = message;
+        _path = path;
+        Open(1, TimeSpan.Zero, null);
     }
 
     public void Pause()
@@ -79,7 +123,7 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
     public void Seek(TimeSpan to)
     {
         if (_player is not { } player || Current is null) return;
-        player.PlaybackSession.Position = to;
+        player.PlaybackSession.Position = to / _sourceSpeed;
         lock (_lock) _position = to;
         Raise();
     }
@@ -91,6 +135,10 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
             player.Pause();
             player.Source = null;
         }
+        _source?.Dispose();
+        _source = null;
+        _prepared = null;
+        Forget();
         lock (_lock)
         {
             if (_current is null) return;
@@ -103,8 +151,103 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
 
     public void Dispose()
     {
+        Forget();
+        _source?.Dispose();
         _player?.Dispose();
         _player = null;
+    }
+
+    private static bool IsOne(double speed) => Math.Abs(speed - 1) < 0.01;
+
+    /// <summary>Plays the file itself (<paramref name="wav"/> null) or a stretched copy, from the note's <paramref name="at"/>.</summary>
+    private void Open(double sourceSpeed, TimeSpan at, byte[]? wav)
+    {
+        if (_player is not { } player || _path is not { } path) return;
+        var old = _source;
+        // The file is already checked and marked by the core (SEC-FILE-01); Windows decodes it. The
+        // stretched copy is in memory only.
+        _source = wav is null
+            ? MediaSource.CreateFromUri(new Uri(path))
+            : MediaSource.CreateFromStream(new MemoryStream(wav, writable: false).AsRandomAccessStream(), "audio/wav");
+        _sourceSpeed = sourceSpeed;
+        player.Source = _source;
+        player.PlaybackSession.Position = at / sourceSpeed;
+        old?.Dispose();
+    }
+
+    /// <summary>The note stretched to <paramref name="speed"/>, once its samples are here; null at 1×.</summary>
+    private byte[]? Stretched(double speed)
+    {
+        if (IsOne(speed) || _samples is not { } samples) return null;
+        if (!_stretched.TryGetValue(speed, out var wav))
+        {
+            wav = VoiceStretch.Wav(VoiceStretch.Stretch(samples, VoiceDecoder.Rate, speed), VoiceDecoder.Rate);
+            _stretched[speed] = wav;
+        }
+        return wav;
+    }
+
+    /// <summary>After a speed change or the decoding: the player goes on at the speed asked for, from where it is.</summary>
+    private void SwitchIfReady()
+    {
+        var speed = Speed;
+        var wav = Stretched(speed);
+        var wanted = wav is null ? 1 : speed;
+        if (Math.Abs(wanted - _sourceSpeed) < 0.01) return;
+        bool playing;
+        TimeSpan at;
+        lock (_lock)
+        {
+            playing = _playing;
+            at = _position;
+        }
+        Open(wanted, at, wav);
+        if (playing) _player?.Play();
+        if (_speedAsked != 0) PerfLog.Stage("voice-speed", (long)System.Diagnostics.Stopwatch.GetElapsedTime(_speedAsked).TotalMilliseconds);
+        _speedAsked = 0;
+    }
+
+    /// <summary>Decodes the note off the UI thread; when it is done, the player takes the speed asked for.</summary>
+    private void Decode(long message, string path)
+    {
+        _decoding?.Cancel();
+        var cancel = _decoding = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var started = System.Diagnostics.Stopwatch.GetTimestamp();
+                var samples = await VoiceDecoder.DecodeAsync(path, cancel.Token);
+                PerfLog.Stage("voice-decode", (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+                if (samples is null) logger?.LogInformation("A voice note couldn't be decoded for another speed");
+                if (samples is null || cancel.IsCancellationRequested) return;
+                dispatcher.Enqueue(() =>
+                {
+                    if (cancel.IsCancellationRequested || Current != message) return;
+                    _samples = samples;
+                    _samplesOf = message;
+                    SwitchIfReady();
+                });
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+            {
+                // Stopped, or another note: nothing to keep.
+            }
+            catch (Exception ex)
+            {
+                // The kind only (SEC-LOG-01). The note still plays at 1×.
+                logger?.LogInformation("Decoding a voice note failed: {Kind}", ex.GetType().Name);
+            }
+        }, cancel.Token);
+    }
+
+    private void Forget()
+    {
+        _decoding?.Cancel();
+        _decoding = null;
+        _samples = null;
+        _samplesOf = null;
+        _stretched.Clear();
     }
 
     private MediaPlayer Make()
@@ -115,12 +258,13 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
         player.PlaybackSession.PlaybackStateChanged += (session, _) => OnState(session);
         player.PlaybackSession.PositionChanged += (session, _) =>
         {
-            lock (_lock) _position = session.Position;
+            lock (_lock) _position = session.Position * _sourceSpeed;
             Raise();
         };
         player.MediaOpened += (sender, _) =>
         {
-            lock (_lock) _duration = sender.PlaybackSession.NaturalDuration;
+            // A note opened ahead (Prepare) gets its length again when it plays.
+            lock (_lock) _duration = sender.PlaybackSession.NaturalDuration * _sourceSpeed;
             Raise();
         };
         player.MediaEnded += (_, _) =>
@@ -138,14 +282,17 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
         {
             // The error's kind only (SEC-LOG-01).
             logger?.LogWarning("A voice note didn't play: {Error}", args.Error);
-            Stop();
+            dispatcher.Enqueue(Stop);
         };
         return player;
     }
 
     private void OnState(MediaPlaybackSession session)
     {
-        var playing = session.PlaybackState == MediaPlaybackState.Playing;
+        var state = session.PlaybackState;
+        // A change of speed opens the note again: that isn't a pause.
+        if (state is MediaPlaybackState.Opening or MediaPlaybackState.Buffering) return;
+        var playing = state == MediaPlaybackState.Playing;
         long asked;
         lock (_lock)
         {

@@ -140,7 +140,8 @@ internal static class EnginePicture
     {
         if (path is null || !Uri.TryCreate(path, UriKind.Absolute, out var uri) || !uri.IsFile)
         {
-            image.Source = null;
+            // Its pixels and its hold on the file go now: Free up space may be deleting it.
+            Release(image);
             return;
         }
 

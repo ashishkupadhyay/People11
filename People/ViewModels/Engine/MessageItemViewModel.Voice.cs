@@ -60,12 +60,34 @@ public sealed partial class MessageItemViewModel
 
     [ObservableProperty] public partial bool ShowVoiceMic { get; private set; }
 
+    /// <summary>An audio file, not a voice note: a music glyph where a note has its sender's photo.</summary>
+    [ObservableProperty] public partial bool ShowAudioGlyph { get; private set; }
+
+    /// <summary>The photo beside a voice note (C3b retest, as on the phone): see <see cref="IMessageItemHost.VoicePicture"/>.</summary>
+    [ObservableProperty] public partial string? VoicePicturePath { get; private set; }
+
+    [ObservableProperty] public partial string VoicePersonName { get; private set; } = string.Empty;
+
+    [ObservableProperty] public partial string VoiceInitials { get; private set; } = string.Empty;
+
+    [ObservableProperty] public partial string VoiceSeed { get; private set; } = string.Empty;
+
+    private void ShowVoicePerson(MessageRow row)
+    {
+        VoicePicturePath = _host.VoicePicture(row.IsMine);
+        // The person's own name for the initials, also the user's: "You" would give "Y".
+        VoicePersonName = ChatRowText.PlainName(row.Sender) ?? MessageText.SenderName(row.Sender, Text);
+        VoiceInitials = People.Core.Models.Chat.ExtractInitials(VoicePersonName);
+        VoiceSeed = Seed(row.Sender);
+    }
+
     public long VoiceDurationMs => Row?.Media?.DurationMs ?? 0;
 
     /// <summary>The play button: plays, pauses, goes on; a note not here downloads, then plays.</summary>
     public void PlayVoice()
     {
         if (!IsVoice) return;
+        Recheck();
         if (IsHere)
         {
             _host.PlayVoice(this, _voiceFrom);
@@ -76,6 +98,12 @@ public sealed partial class MessageItemViewModel
     }
 
     public void NextVoiceSpeed() => _host.NextVoiceSpeed();
+
+    /// <summary>The pointer or focus came to the play button: the note opens now, so the click plays at once.</summary>
+    public void PrepareVoice()
+    {
+        if (IsVoice && IsHere && !IsVoiceCurrent && Row is { } row && FilePath is { } path) _host.Voice?.Prepare(row.Id, path);
+    }
 
     partial void OnVoicePercentChanged(double value)
     {
@@ -118,6 +146,7 @@ public sealed partial class MessageItemViewModel
             : string.Format(CultureInfo.CurrentCulture, Text("EngineVoiceName"), kind, lengthText);
         IsVoicePlayed = row.Ack == MessageAck.Played;
         ShowVoiceMic = !current && row.Kind == MessageKind.Voice;
+        ShowAudioGlyph = !current && row.Kind != MessageKind.Voice;
     }
 
     /// <summary>The note's file came after a click on play: it plays now.</summary>

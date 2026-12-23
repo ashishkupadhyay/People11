@@ -27,7 +27,14 @@ public sealed partial class ChatItemViewModel : ObservableObject
 
     /// <summary>The profile photo in the avatars folder, or null: the initials show (C3b).</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsGroupGlyph))]
     public partial string? PicturePath { get; private set; }
+
+    /// <summary>
+    /// A group without a photo shows the group glyph. PersonPicture shows that glyph whenever IsGroup
+    /// is set, a photo or not, so it is set only without one (C3b retest: groups showed no photo).
+    /// </summary>
+    public bool ShowsGroupGlyph => IsGroup && PicturePath is null;
 
     /// <summary>The row came on the screen: its photo is asked for when due (C3b).</summary>
     public void Shown()
@@ -105,6 +112,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
     {
         var row = Row;
         PicturePath = _avatars?.PathOf(row);
+        _avatars?.Read(row);
         Title = ChatRowText.Title(row, Text);
         Initials = IsGroup ? string.Empty : People.Core.Models.Chat.ExtractInitials(Title);
 

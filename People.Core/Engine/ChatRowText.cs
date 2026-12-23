@@ -18,6 +18,7 @@ public static class ChatRowText
     public const string Deleted = "MessageRowDeleted";
     public const string VoiceFormat = "EnginePreviewVoice";
     public const string Yesterday = "EngineYesterday";
+    public const string SelfFormat = "EngineSelfChatTitle";
 
     /// <summary>The key of each kind's word, when the message has no text of its own to show.</summary>
     public static string KindKey(MessageKind kind) => $"EnginePreview{kind}";
@@ -28,6 +29,11 @@ public static class ChatRowText
         if (row.Kind != ChatKind.Person)
         {
             return string.IsNullOrWhiteSpace(row.Title) ? text(UnnamedGroup) : row.Title;
+        }
+        // The chat with oneself: the user's name and "(You)", as on the phone (C2 open item, C3b retest).
+        if (row.Person is { IsMe: true } me)
+        {
+            return PlainName(me) is { } own ? string.Format(CultureInfo.CurrentCulture, text(SelfFormat), own) : text(You);
         }
         return PersonName(row.Person) ?? Number(row.Jid) ?? text(UnknownPerson);
     }
@@ -103,6 +109,10 @@ public static class ChatRowText
         if (!string.IsNullOrWhiteSpace(person.Name)) return person.Saved ? person.Name : ContactNameHelper.FormatPushName(person.Name);
         return Number(person.Jid);
     }
+
+    /// <summary>The name without the "~" of a name the person chose, else the number: for initials and the user's own name.</summary>
+    public static string? PlainName(PersonRow? person) =>
+        person is null ? null : !string.IsNullOrWhiteSpace(person.Name) ? person.Name.Trim() : Number(person.Jid);
 
     /// <summary>The phone number of a phone-number ID; <see langword="null"/> for a LID or a group.</summary>
     private static string? Number(string? jid)

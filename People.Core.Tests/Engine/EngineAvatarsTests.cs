@@ -20,6 +20,21 @@ public sealed class EngineAvatarsTests
     }
 
     [TestMethod]
+    public void Read_TakesTheOwnPhotoOnlyFromTheChatWithOneself()
+    {
+        var avatars = new EngineAvatars(new FakeEngine(), Folder);
+        var other = FakeEngine.Chat(1, 0) with { Picture = "3-1.jpg" };
+        var mine = FakeEngine.Chat(2, 0) with { Picture = "0-2.jpg", Person = new PersonRow(0, null, "Sam", false) };
+
+        avatars.Read(other);
+        Assert.IsNull(avatars.OwnPath, "another person's chat isn't the user's photo");
+        avatars.Read(mine);
+        Assert.AreEqual(Path.Combine(Folder, "0-2.jpg"), avatars.OwnPath);
+        avatars.Read(mine with { Picture = null });
+        Assert.IsNull(avatars.OwnPath, "the user removed theirs");
+    }
+
+    [TestMethod]
     public void Shown_AsksOncePerPhotoAndOnlyWhenDue()
     {
         var engine = new FakeEngine();

@@ -34,7 +34,7 @@
                 </Grid.ColumnDefinitions>
 
                 <PersonPicture Width="48" Height="48" Margin="0,0,12,0"
-                               IsGroup="{x:Bind IsGroup}"
+                               IsGroup="{x:Bind ShowsGroupGlyph, Mode=OneWay}"
                                Initials="{x:Bind Initials, Mode=OneWay}"
                                DisplayName="{x:Bind Title, Mode=OneWay}"
                                helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed}"
