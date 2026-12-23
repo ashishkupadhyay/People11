@@ -14,6 +14,12 @@ public static class EngineAvatar
     public static readonly DependencyProperty PathProperty = DependencyProperty.RegisterAttached(
         "Path", typeof(string), typeof(EngineAvatar), new PropertyMetadata(null, OnPathChanged));
 
+    /// <summary>
+    /// The name a <see cref="PersonPicture"/> makes initials from: none for a number, hidden or not,
+    /// so someone without a name gets the person glyph, not digits (C3c retest, 2026-12-23).
+    /// </summary>
+    public static string? Name(string? shown) => People.Core.Helpers.PhoneNumberHelper.IsPhoneNumber(shown) ? null : shown;
+
     public static string? GetPath(DependencyObject obj) => (string?)obj.GetValue(PathProperty);
 
     public static void SetPath(DependencyObject obj, string? value) => obj.SetValue(PathProperty, value);

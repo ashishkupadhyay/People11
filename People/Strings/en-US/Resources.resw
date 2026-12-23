@@ -498,6 +498,14 @@
   <data name="EngineBackToChat" xml:space="preserve"><value>Back to the previous chat</value><comment>The same button after a contact card's "Message" opened this chat (UX-CHAT-60)</comment></data>
   <data name="EngineBusinessAccount" xml:space="preserve"><value>Business Account</value><comment>UX-CHAT-61: under a verified business's name in the chat's header, as the phone shows it</comment></data>
   <data name="EngineVerifiedBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Verified business</value><comment>UX-CHAT-61: Narrator's name for the blue badge after a business's name</comment></data>
+  <data name="EngineAccountWhatsApp" xml:space="preserve">
+    <value>WhatsApp</value>
+    <comment>The title of WhatsApp's own announcements chat, as the phone names it (a product name)</comment>
+  </data>
+  <data name="EngineAccountMetaAi" xml:space="preserve">
+    <value>Meta AI</value>
+    <comment>The title of the chat with Meta AI, as the phone names it (a product name)</comment>
+  </data>
 </root>
 
 

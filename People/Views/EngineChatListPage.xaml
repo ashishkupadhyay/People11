@@ -36,7 +36,7 @@
                 <PersonPicture Width="48" Height="48" Margin="0,0,12,0"
                                IsGroup="{x:Bind ShowsGroupGlyph, Mode=OneWay}"
                                Initials="{x:Bind Initials, Mode=OneWay}"
-                               DisplayName="{x:Bind Title, Mode=OneWay}"
+                               DisplayName="{x:Bind helpers:EngineAvatar.Name(Title), Mode=OneWay}"
                                helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed}"
                                helpers:EngineAvatar.Path="{x:Bind PicturePath, Mode=OneWay}"
                                AutomationProperties.AccessibilityView="Raw" />
@@ -66,11 +66,25 @@
                             </Viewbox>
                         </Grid>
                         <!-- The sender, the icon of a photo, video, voice note and the like, then the words (UX-CHAT-62).
-                             The runs stay on one line: a line break between them would show as a space. -->
-                        <TextBlock Grid.Column="1"
-                                   Visibility="{x:Bind IsDeleted, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextTrimming="CharacterEllipsis" MaxLines="1"><Run Text="{x:Bind PreviewSender, Mode=OneWay}" /><Run Text="{x:Bind helpers:EnginePreviewGlyph.Of(PreviewKind), Mode=OneWay}" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="12" /><Run Text="{x:Bind PreviewBody, Mode=OneWay}" /></TextBlock>
+                             The icon is centred on the line and 1 epx lower, by eye, as the deleted row's is
+                             (C3c retest, 2026-12-23: as a run of the symbol font it sat too high). -->
+                        <Grid Grid.Column="1"
+                              Visibility="{x:Bind IsDeleted, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind helpers:EnginePreviewGlyph.Sender(PreviewSender), Mode=OneWay}" MaxWidth="160"
+                                       Visibility="{x:Bind PreviewSender, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"
+                                       Margin="0,0,4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <FontIcon x:Name="PreviewIcon" x:Load="{x:Bind helpers:EnginePreviewGlyph.Has(PreviewKind), Mode=OneWay}" Grid.Column="1"
+                                      Glyph="{x:Bind helpers:EnginePreviewGlyph.Of(PreviewKind), Mode=OneWay}" FontSize="12" Margin="0,2,4,0"
+                                      VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="2" Text="{x:Bind PreviewBody, Mode=OneWay}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </Grid>
                         <!-- A deleted message, with the values Ashish set by eye (UX-CHAT-02). -->
                         <Grid Grid.Column="1" Visibility="{x:Bind IsDeleted, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Grid.ColumnDefinitions>

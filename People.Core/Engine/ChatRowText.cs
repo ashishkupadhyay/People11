@@ -40,6 +40,8 @@ public static class ChatRowText
         // The chat with oneself: "Personal notes", as WhatsApp names it on the phone (Ashish, 2026-12-23).
         if (row.Person is { IsMe: true }) return text(SelfTitle);
         if (row.Person is { Saved: true } saved && !string.IsNullOrWhiteSpace(saved.Name)) return saved.Name;
+        // WhatsApp's own accounts, by their exact address (C3c retest): "WhatsApp", "Meta AI".
+        if (Known(row) is { } known) return text(known);
         // A verified business shows the name WhatsApp checked, as on the phone and in Meta's order
         // (saved name, verified name, number); an unverified one keeps its number (UX-CHAT-61).
         if (IsVerifiedBusiness(row) && !string.IsNullOrWhiteSpace(row.Person!.Name)) return row.Person.Name.Trim();
@@ -52,7 +54,7 @@ public static class ChatRowText
     /// </summary>
     public static string? ChosenNameLine(ChatRow row) =>
         row is { Kind: ChatKind.Person, Person: { IsMe: false, Saved: false, Verified: false, Name: { } name } }
-        && !string.IsNullOrWhiteSpace(name) && ChatNumber(row) is not null
+        && !string.IsNullOrWhiteSpace(name) && ChatNumber(row) is not null && Known(row) is null
             ? ContactNameHelper.FormatPushName(name)
             : null;
 
@@ -61,6 +63,9 @@ public static class ChatRowText
 
     /// <summary>"Business Account" under a verified business's name in the header, as on the phone; else <see langword="null"/>.</summary>
     public static string? BusinessLine(ChatRow row, Func<string, string> text) => IsVerifiedBusiness(row) ? text(BusinessAccount) : null;
+
+    private static string? Known(ChatRow row) =>
+        row.Kind == ChatKind.Person ? KnownAccounts.NameKey(row.Person?.Jid) ?? KnownAccounts.NameKey(row.Jid) : null;
 
     /// <summary>The number of a chat of two, from the person's ID or the chat's own.</summary>
     private static string? ChatNumber(ChatRow row) => Number(row.Person?.Jid) ?? Number(row.Jid);
@@ -97,7 +102,8 @@ public static class ChatRowText
             return (sender, text(preview.Sender.IsMe ? YouDeleted : Deleted), true);
         }
 
-        var words = OneLine(preview.Text);
+        // WhatsApp's formatting marks don't show in the list (C3c retest: a leading "*").
+        var words = OneLine(MessageMarks.Strip(preview.Text));
         var body = preview.Kind switch
         {
             MessageKind.Text => words ?? string.Empty,
@@ -151,6 +157,16 @@ public static class ChatRowText
         if (!string.IsNullOrWhiteSpace(person.Name)) return person.Saved || person.Verified ? person.Name : ContactNameHelper.FormatPushName(person.Name);
         return Number(person.Jid) ?? Hidden(person);
     }
+
+    /// <summary>
+    /// The number at the right of a group bubble's sender line, as on the phone (C3c retest, 2026-12-23):
+    /// only beside "~" and a name the person chose, so a number never shows twice; the partly hidden
+    /// number when that is all WhatsApp gave. <see langword="null"/> for a saved or verified name and the user.
+    /// </summary>
+    public static string? SideNumber(PersonRow? person) =>
+        person is { IsMe: false, Saved: false, Verified: false, Name: { } name } && !string.IsNullOrWhiteSpace(name)
+            ? Number(person.Jid) ?? Hidden(person)
+            : null;
 
     /// <summary>A hidden number is no name: never "~" (C3b retest 3).</summary>
     private static string? Hidden(PersonRow? person) => OneLine(person?.HiddenNumber);

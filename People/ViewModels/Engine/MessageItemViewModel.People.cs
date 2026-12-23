@@ -29,6 +29,19 @@ public sealed partial class MessageItemViewModel
 
     [ObservableProperty] public partial string SenderInitials { get; private set; } = string.Empty;
 
+    /// <summary>In a group, the number at the right of the sender's "~name" line, and of a quote's (C3c retest).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSenderNumber))]
+    public partial string? SenderNumber { get; private set; }
+
+    public bool HasSenderNumber => SenderNumber is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasQuoteNumber))]
+    public partial string? QuoteNumber { get; private set; }
+
+    public bool HasQuoteNumber => QuoteNumber is not null;
+
     /// <summary>A message with one shared contact: their photo or initials where the card's glyph is.</summary>
     [ObservableProperty] public partial bool IsSingleContact { get; private set; }
 
@@ -54,6 +67,8 @@ public sealed partial class MessageItemViewModel
         // A voice note shows its sender's photo in the bubble, so not beside it too (C3b retest, 2026-12-23).
         ShowSenderPhoto = HasSenderColumn && startsRun && row.Kind != MessageKind.Voice;
         SenderInitials = People.Core.Models.Chat.ExtractInitials(ChatRowText.PlainName(row.Sender) ?? SenderName);
+        SenderNumber = group && !row.IsMine ? ChatRowText.SideNumber(row.Sender) : null;
+        QuoteNumber = group ? ChatRowText.SideNumber(row.Quote?.Sender) : null;
         if (row.Sender.Jid != _senderPhotoOf)
         {
             _senderPhotoOf = null;

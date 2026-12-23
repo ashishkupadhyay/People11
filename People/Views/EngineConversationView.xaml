@@ -289,7 +289,7 @@
                     </Slider>
                 </Grid>
                 <Grid Grid.Column="2" Visibility="{x:Bind ShowVoiceMic, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw">
-                    <PersonPicture Width="44" Height="44" DisplayName="{x:Bind VoicePersonName, Mode=OneWay}"
+                    <PersonPicture Width="44" Height="44" DisplayName="{x:Bind helpers:EngineAvatar.Name(VoicePersonName), Mode=OneWay}"
                                    Initials="{x:Bind VoiceInitials, Mode=OneWay}"
                                    helpers:ParticipantAccent.AvatarSeed="{x:Bind VoiceSeed, Mode=OneWay}"
                                    helpers:EngineAvatar.Path="{x:Bind VoicePicturePath, Mode=OneWay}" />
@@ -323,7 +323,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Grid Visibility="{x:Bind ShowVoiceMic, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw">
-                    <PersonPicture Width="44" Height="44" DisplayName="{x:Bind VoicePersonName, Mode=OneWay}"
+                    <PersonPicture Width="44" Height="44" DisplayName="{x:Bind helpers:EngineAvatar.Name(VoicePersonName), Mode=OneWay}"
                                    Initials="{x:Bind VoiceInitials, Mode=OneWay}"
                                    helpers:ParticipantAccent.AvatarSeed="{x:Bind VoiceSeed, Mode=OneWay}"
                                    helpers:EngineAvatar.Path="{x:Bind VoicePicturePath, Mode=OneWay}" />
@@ -408,7 +408,7 @@
                 <!-- In a group, the sender's photo beside their run's first bubble, as on Android (C3c, UX-CHAT-60). -->
                 <PersonPicture x:Name="SenderPhoto" x:Load="{x:Bind ShowSenderPhoto, Mode=OneWay}" Grid.RowSpan="2" Width="28" Height="28"
                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{x:Bind helpers:EngineBubbleShape.SenderPhotoMargin}"
-                               Initials="{x:Bind SenderInitials, Mode=OneWay}" DisplayName="{x:Bind SenderName, Mode=OneWay}"
+                               Initials="{x:Bind SenderInitials, Mode=OneWay}" DisplayName="{x:Bind helpers:EngineAvatar.Name(SenderName), Mode=OneWay}"
                                helpers:ParticipantAccent.AvatarSeed="{x:Bind SenderSeed, Mode=OneWay}"
                                helpers:EngineAvatar.Path="{x:Bind SenderPicturePath, Mode=OneWay}"
                                AutomationProperties.AccessibilityView="Raw" />
@@ -421,10 +421,18 @@
                     <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="{x:Bind helpers:EngineBubbleShape.Corners(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}"
                             Visibility="{x:Bind IsFramed, Mode=OneWay}" />
                     <StackPanel Spacing="4" Margin="{x:Bind helpers:EngineBubbleShape.Inside(IsFrameless), Mode=OneWay}">
-                        <TextBlock Text="{x:Bind SenderName, Mode=OneWay}" FontWeight="SemiBold" FontSize="12"
-                                   TextTrimming="CharacterEllipsis" MaxLines="1"
-                                   helpers:ParticipantAccent.TextSeed="{x:Bind SenderSeed, Mode=OneWay}"
-                                   Visibility="{x:Bind ShowSender, Mode=OneWay}" />
+                        <!-- "~name" with the number at the right, as on the phone; the name gives way first (C3c retest). -->
+                        <Grid Visibility="{x:Bind ShowSender, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind SenderName, Mode=OneWay}" FontWeight="SemiBold" FontSize="12"
+                                       TextTrimming="CharacterEllipsis" MaxLines="1"
+                                       helpers:ParticipantAccent.TextSeed="{x:Bind SenderSeed, Mode=OneWay}" />
+                            <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{x:Bind SenderNumber, Mode=OneWay}" FontSize="12" MaxLines="1"
+                                       Foreground="{ThemeResource IncomingBubbleSubtextBrush}" Visibility="{x:Bind HasSenderNumber, Mode=OneWay}" />
+                        </Grid>
                         <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind HasForwarded, Mode=OneWay}">
                             <FontIcon Glyph="&#xE72D;" FontSize="11" Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
                             <TextBlock Text="{x:Bind Forwarded, Mode=OneWay}" FontSize="11" FontStyle="Italic"
@@ -434,9 +442,17 @@
                                 CornerRadius="4" Padding="8,4" Visibility="{x:Bind HasQuote, Mode=OneWay}"
                                 helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind QuoteSeed, Mode=OneWay}">
                             <StackPanel Spacing="2">
-                                <TextBlock Text="{x:Bind QuoteSender, Mode=OneWay}" FontWeight="SemiBold" FontSize="11"
-                                           TextTrimming="CharacterEllipsis" MaxLines="1"
-                                           helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind QuoteSeed, Mode=OneWay}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind QuoteSender, Mode=OneWay}" FontWeight="SemiBold" FontSize="11"
+                                               TextTrimming="CharacterEllipsis" MaxLines="1"
+                                               helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind QuoteSeed, Mode=OneWay}" />
+                                    <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{x:Bind QuoteNumber, Mode=OneWay}" FontSize="11" MaxLines="1"
+                                               Foreground="{ThemeResource QuotedIncomingTextBrush}" Visibility="{x:Bind HasQuoteNumber, Mode=OneWay}" />
+                                </Grid>
                                 <TextBlock Text="{x:Bind QuoteText, Mode=OneWay}" FontSize="12" MaxLines="2" TextTrimming="CharacterEllipsis"
                                            Foreground="{ThemeResource QuotedIncomingTextBrush}" />
                             </StackPanel>
@@ -456,7 +472,7 @@
                                       Foreground="{ThemeResource IncomingBubbleSubtextBrush}" Visibility="{x:Bind ShowCardGlyph, Mode=OneWay}" />
                             <!-- One shared contact: their photo or initials, as on Android (C3c, UX-CHAT-60). -->
                             <PersonPicture x:Name="ContactPhotoIn" x:Load="{x:Bind IsSingleContact, Mode=OneWay}" Width="40" Height="40" VerticalAlignment="Center"
-                                           Initials="{x:Bind ContactInitials, Mode=OneWay}" DisplayName="{x:Bind CardTitle, Mode=OneWay}"
+                                           Initials="{x:Bind ContactInitials, Mode=OneWay}" DisplayName="{x:Bind helpers:EngineAvatar.Name(CardTitle), Mode=OneWay}"
                                            helpers:ParticipantAccent.AvatarSeed="{x:Bind ContactSeed, Mode=OneWay}"
                                            helpers:EngineAvatar.Path="{x:Bind ContactPicturePath, Mode=OneWay}"
                                            AutomationProperties.AccessibilityView="Raw" />
@@ -627,9 +643,17 @@
                                 CornerRadius="4" Padding="8,4" Visibility="{x:Bind HasQuote, Mode=OneWay}"
                                 helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind QuoteSeed, Mode=OneWay}">
                             <StackPanel Spacing="2">
-                                <TextBlock Text="{x:Bind QuoteSender, Mode=OneWay}" FontWeight="SemiBold" FontSize="11"
-                                           TextTrimming="CharacterEllipsis" MaxLines="1"
-                                           helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind QuoteSeed, Mode=OneWay}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind QuoteSender, Mode=OneWay}" FontWeight="SemiBold" FontSize="11"
+                                               TextTrimming="CharacterEllipsis" MaxLines="1"
+                                               helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind QuoteSeed, Mode=OneWay}" />
+                                    <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{x:Bind QuoteNumber, Mode=OneWay}" FontSize="11" MaxLines="1"
+                                               Foreground="{ThemeResource QuotedOutgoingTextBrush}" Visibility="{x:Bind HasQuoteNumber, Mode=OneWay}" />
+                                </Grid>
                                 <TextBlock Text="{x:Bind QuoteText, Mode=OneWay}" FontSize="12" MaxLines="2" TextTrimming="CharacterEllipsis"
                                            Foreground="{ThemeResource QuotedOutgoingTextBrush}" />
                             </StackPanel>
@@ -649,7 +673,7 @@
                                       Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" Visibility="{x:Bind ShowCardGlyph, Mode=OneWay}" />
                             <!-- One shared contact: their photo or initials, as on Android (C3c, UX-CHAT-60). -->
                             <PersonPicture x:Name="ContactPhotoOut" x:Load="{x:Bind IsSingleContact, Mode=OneWay}" Width="40" Height="40" VerticalAlignment="Center"
-                                           Initials="{x:Bind ContactInitials, Mode=OneWay}" DisplayName="{x:Bind CardTitle, Mode=OneWay}"
+                                           Initials="{x:Bind ContactInitials, Mode=OneWay}" DisplayName="{x:Bind helpers:EngineAvatar.Name(CardTitle), Mode=OneWay}"
                                            helpers:ParticipantAccent.AvatarSeed="{x:Bind ContactSeed, Mode=OneWay}"
                                            helpers:EngineAvatar.Path="{x:Bind ContactPicturePath, Mode=OneWay}"
                                            AutomationProperties.AccessibilityView="Raw" />
@@ -852,7 +876,7 @@
             <PersonPicture Grid.Column="1" Width="40" Height="40"
                            IsGroup="{x:Bind ViewModel.ShowsGroupGlyph, Mode=OneWay}"
                            Initials="{x:Bind ViewModel.Initials, Mode=OneWay}"
-                           DisplayName="{x:Bind ViewModel.Title, Mode=OneWay}"
+                           DisplayName="{x:Bind helpers:EngineAvatar.Name(ViewModel.Title), Mode=OneWay}"
                            helpers:ParticipantAccent.AvatarSeed="{x:Bind ViewModel.ColorSeed, Mode=OneWay}"
                            helpers:EngineAvatar.Path="{x:Bind ViewModel.PicturePath, Mode=OneWay}"
                            AutomationProperties.AccessibilityView="Raw" />

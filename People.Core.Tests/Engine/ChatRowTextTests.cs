@@ -22,6 +22,8 @@ public sealed class ChatRowTextTests
         [ChatRowText.SelfTitle] = "Personal notes",
         [ChatRowText.SelfNameFormat] = "{0} (You)",
         [ChatRowText.BusinessAccount] = "Business Account",
+        [KnownAccounts.WhatsApp] = "WhatsApp",
+        [KnownAccounts.MetaAi] = "Meta AI",
         [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
         [ChatRowText.KindKey(MessageKind.Document)] = "Document",
         [ChatRowText.KindKey(MessageKind.Undecryptable)] = "Waiting for this message",
@@ -175,6 +177,45 @@ public sealed class ChatRowTextTests
         Assert.AreEqual(0, resets);
         Assert.IsFalse(KeyedListSync.Apply(list, [(4, "d"), (2, "B"), (1, "a")], i => i.Id, r => r.Item1,
             r => new Item(r.Item1, r.Item2), (i, r) => i.Text = r.Item2));
+    }
+
+    /// <summary>C3c retest: in a group, "~name" has the number at the right of its line, as on the phone; a number never shows twice.</summary>
+    [TestMethod]
+    public void SideNumber_IsBesideAChosenNameOnly()
+    {
+        var chosen = new PersonRow(3, "4944444@s.whatsapp.net", "Mo", false);
+        Assert.AreEqual(PhoneNumberHelper.FormatPhoneNumber("4944444"), ChatRowText.SideNumber(chosen));
+        Assert.AreEqual("+49 ••••44", ChatRowText.SideNumber(new PersonRow(4, "74444@lid", "Mo", false, HiddenNumber: "+49 ••••44")), "the hidden number is all there is");
+        Assert.IsNull(ChatRowText.SideNumber(new PersonRow(4, "74444@lid", "Mo", false)), "no number known");
+        Assert.IsNull(ChatRowText.SideNumber(chosen with { Name = null }), "the line is the number already");
+        Assert.IsNull(ChatRowText.SideNumber(chosen with { Saved = true }));
+        Assert.IsNull(ChatRowText.SideNumber(chosen with { Verified = true }));
+        Assert.IsNull(ChatRowText.SideNumber(new PersonRow(0, "490000@s.whatsapp.net", "Me", false)), "the user");
+    }
+
+    /// <summary>C3c retest: WhatsApp's own accounts by their exact address only; a chosen name never makes one.</summary>
+    [TestMethod]
+    public void Title_NamesWhatsAppsOwnAccountsByAddressOnly()
+    {
+        Assert.AreEqual("WhatsApp", ChatRowText.Title(Row(person: new PersonRow(9, "0@s.whatsapp.net", null, false)), Text));
+        var ai = new PersonRow(10, "13135550002@s.whatsapp.net", "Meta AI", false);
+        Assert.AreEqual("Meta AI", ChatRowText.Title(Row(person: ai), Text));
+        Assert.IsNull(ChatRowText.ChosenNameLine(Row(person: ai)), "no \"~name\" under it");
+
+        var pretender = new PersonRow(11, "4955555@s.whatsapp.net", "WhatsApp", false);
+        Assert.AreEqual(PhoneNumberHelper.FormatPhoneNumber("4955555"), ChatRowText.Title(Row(person: pretender), Text));
+        Assert.AreEqual("~WhatsApp", ChatRowText.ChosenNameLine(Row(person: pretender)), "shown as a name they chose");
+        Assert.IsFalse(ChatRowText.IsVerifiedBusiness(Row(person: pretender)));
+        Assert.AreEqual(PhoneNumberHelper.FormatPhoneNumber("13135550003"),
+            ChatRowText.Title(Row(person: new PersonRow(12, "13135550003@s.whatsapp.net", null, false)), Text), "another bot keeps its number");
+        Assert.AreEqual("Saved Name", ChatRowText.Title(Row(person: new PersonRow(9, "0@s.whatsapp.net", "Saved Name", true)), Text), "a saved name still wins");
+    }
+
+    [TestMethod]
+    public void Preview_ShowsTextWithoutFormattingMarks()
+    {
+        var preview = new PreviewRow(1, MessageKind.Text, "*Sale:* _today_ only", null, null, false, MessageAck.Read, null, new PersonRow(3, "4944444@s.whatsapp.net", "Mo", true));
+        Assert.AreEqual("Sale: today only", ChatRowText.Preview(Row(preview: preview), Text).Body);
     }
 
     public sealed class Item(long id, string text)
