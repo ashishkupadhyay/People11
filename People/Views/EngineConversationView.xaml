@@ -128,9 +128,9 @@
                         <Image helpers:EnginePicture.DecodeWidth="{x:Bind SharpDecodeWidth, Mode=OneWay}"
                                helpers:EnginePicture.Path="{x:Bind SharpPath, Mode=OneWay}"
                                Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
-                        <!-- A video that is here: its first frame at the box's size (C3a test). -->
+                        <!-- A video that is here: its first frame, kept as a JPEG, at the box's size (C3a test, plan-09 performance). -->
                         <Image helpers:EnginePicture.DecodeWidth="{x:Bind SharpDecodeWidth, Mode=OneWay}"
-                               helpers:EnginePicture.VideoPath="{x:Bind VideoFramePath, Mode=OneWay}"
+                               helpers:EnginePicture.Path="{x:Bind VideoFramePath, Mode=OneWay}"
                                Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
                 </Button>

@@ -152,6 +152,14 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadChatMedia(Payload(result, "free chat media"));
     }
 
+    public async Task<bool> FrameKeptAsync(long message, long bytes, string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_frame_kept(handle, message, bytes, folder, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadMarked(Payload(result, "frame kept"));
+    }
+
     public bool CancelDownload(long message)
     {
         EngineHandle? handle;

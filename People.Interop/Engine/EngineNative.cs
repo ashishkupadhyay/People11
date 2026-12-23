@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 6;
+    public const uint ExpectedAbiVersion = 7;
 
     static EngineNative()
     {
@@ -75,6 +75,10 @@ internal static unsafe partial class EngineNative
     /// <summary>Free up space: deletes a chat's downloaded files. Answers as <see cref="pe_chat_media"/>.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_free_chat_media(EngineHandle engine, long chat, string folder, ulong requestId);
+
+    /// <summary>A video's first frame was kept beside it (ABI 7). Answers <c>{"marked": …}</c>: false when the video is no longer here.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_frame_kept(EngineHandle engine, long message, long bytes, string folder, ulong requestId);
 
     /// <summary>A chat's profile photo, into the avatars folder. Answers <c>{"path": …}</c>, null without one.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]

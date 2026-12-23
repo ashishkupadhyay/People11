@@ -91,6 +91,13 @@ public interface IEngineClient
     /// </summary>
     Task<ChatMedia> FreeChatMediaAsync(long chat, string folder, CancellationToken ct = default);
 
+    /// <summary>
+    /// The app kept video <paramref name="message"/>'s first frame beside it in the media folder
+    /// <paramref name="folder"/>, <paramref name="bytes"/> long: it counts towards the folder's limit and
+    /// goes with the video (<see cref="EngineVideoFrames"/>). False when the video is no longer here.
+    /// </summary>
+    Task<bool> FrameKeptAsync(long message, long bytes, string folder, CancellationToken ct = default);
+
     /// <summary>Stops message <paramref name="message"/>'s download, waiting or running. False when none was running.</summary>
     bool CancelDownload(long message);
 

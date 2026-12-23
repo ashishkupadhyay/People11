@@ -58,8 +58,12 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// </summary>
     public static bool FailedForGood(MediaRow? media) => media?.State is MediaState.Expired or MediaState.Unreadable;
 
-    /// <summary>The error bar offers "Try again" (UX-CHAT-34): the phone may answer this time.</summary>
-    public static bool MayTryAgain(EngineError error) => error is EngineError.Gone or EngineError.Unreadable or EngineError.NoAnswer;
+    /// <summary>
+    /// The error bar offers "Try again" only when a new try can help: the phone didn't answer
+    /// (UX-CHAT-34). "No longer available" and "can't be downloaded on this PC" are final answers;
+    /// the core asks the phone again after 30 days for the second, on a click.
+    /// </summary>
+    public static bool MayTryAgain(EngineError error) => error is EngineError.NoAnswer;
 
     public bool Cancel(long message) => engine.CancelDownload(message);
 

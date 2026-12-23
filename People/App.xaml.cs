@@ -185,6 +185,9 @@ public partial class App : Application
         // Profile photos: a rebuildable cache too (C3b).
         var avatars = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "avatars");
         services.AddSingleton(sp => new People.Core.Engine.EngineMedia(sp.GetRequiredService<People.Core.Engine.IEngineClient>(), media, avatars));
+        // A video's first frame, made once and kept beside it (plan-09 performance, 2026-12-23).
+        services.AddSingleton<People.Core.Engine.IVideoFrameMaker, People.Services.VideoFrameMaker>();
+        services.AddSingleton<People.Core.Engine.EngineVideoFrames>();
         services.AddSingleton<People.Core.Engine.INetworkWatch, People.Services.NetworkWatch>();
         services.AddSingleton<People.Core.Engine.IVoicePlayer, People.Services.VoicePlayer>();
         services.AddSingleton(sp => new People.Core.Engine.EngineAvatars(

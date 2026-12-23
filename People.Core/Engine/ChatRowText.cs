@@ -24,7 +24,12 @@ public static class ChatRowText
     /// <summary>The key of each kind's word, when the message has no text of its own to show.</summary>
     public static string KindKey(MessageKind kind) => $"EnginePreview{kind}";
 
-    /// <summary>The chat's name (ADR-006): the group's subject, or the saved name, "~" and the name the person chose, or their number.</summary>
+    /// <summary>
+    /// The chat's name: the group's subject; for a person the saved name, else their number, as the
+    /// phone titles a chat with someone not in the contacts (Ashish, C3b retest 3, 2026-12-23: this
+    /// replaces "~name" as the title, ADR-006 for chats of two). "~" and the name the person chose
+    /// is the title only when the number isn't known; <see cref="ChosenNameLine"/> puts it under the number.
+    /// </summary>
     public static string Title(ChatRow row, Func<string, string> text)
     {
         if (row.Kind != ChatKind.Person)
@@ -33,9 +38,22 @@ public static class ChatRowText
         }
         // The chat with oneself: "Personal notes", as WhatsApp names it on the phone (Ashish, 2026-12-23).
         if (row.Person is { IsMe: true }) return text(SelfTitle);
-        if (row.Person is { Name: { } name } person && !string.IsNullOrWhiteSpace(name)) return PersonName(person)!;
-        return Number(row.Person?.Jid) ?? Number(row.Jid) ?? Hidden(row.Person) ?? text(UnknownPerson);
+        if (row.Person is { Saved: true } saved && !string.IsNullOrWhiteSpace(saved.Name)) return saved.Name;
+        return ChatNumber(row) ?? PersonName(row.Person) ?? Hidden(row.Person) ?? text(UnknownPerson);
     }
+
+    /// <summary>
+    /// The header's line under the number in a chat with someone not in the contacts: "~" and the name
+    /// they chose, as the phone shows it (C3b retest 3). <see langword="null"/> when the title is a name.
+    /// </summary>
+    public static string? ChosenNameLine(ChatRow row) =>
+        row is { Kind: ChatKind.Person, Person: { IsMe: false, Saved: false, Name: { } name } }
+        && !string.IsNullOrWhiteSpace(name) && ChatNumber(row) is not null
+            ? ContactNameHelper.FormatPushName(name)
+            : null;
+
+    /// <summary>The number of a chat of two, from the person's ID or the chat's own.</summary>
+    private static string? ChatNumber(ChatRow row) => Number(row.Person?.Jid) ?? Number(row.Jid);
 
     /// <summary>The user's own name in the chat with oneself: their profile name, else their number. <see langword="null"/> for any other chat.</summary>
     public static string? OwnName(ChatRow row) =>

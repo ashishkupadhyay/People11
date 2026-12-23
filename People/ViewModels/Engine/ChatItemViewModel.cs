@@ -58,6 +58,13 @@ public sealed partial class ChatItemViewModel : ObservableObject
     [ObservableProperty]
     public partial string Initials { get; private set; } = string.Empty;
 
+    /// <summary>
+    /// The open chat's line under its title, for a chat of two: "Name (You)" in the chat with oneself,
+    /// "~name" under the number of someone not in the contacts (C3b retest 3); empty otherwise.
+    /// </summary>
+    [ObservableProperty]
+    public partial string PersonLine { get; private set; } = string.Empty;
+
     /// <summary>The preview as one line, when it isn't a deleted message.</summary>
     [ObservableProperty]
     public partial string PreviewLine { get; private set; } = string.Empty;
@@ -116,6 +123,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
         Title = ChatRowText.Title(row, Text);
         // The chat with oneself shows the user's initials, not those of "Personal notes".
         Initials = IsGroup ? string.Empty : People.Core.Models.Chat.ExtractInitials(ChatRowText.OwnName(row) ?? Title);
+        PersonLine = ChatRowText.SelfLine(row, Text) ?? ChatRowText.ChosenNameLine(row) ?? string.Empty;
 
         var (sender, body, deleted) = ChatRowText.Preview(row, Text);
         IsDeleted = deleted;

@@ -26,7 +26,7 @@ public sealed class EngineMediaTests
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
 
     [TestMethod]
-    public void FailedForGood_OnlyTheTwoTheCoreRemembers_AndTryAgainForTheThreeTheBarExplains()
+    public void FailedForGood_OnlyTheTwoTheCoreRemembers_AndTryAgainOnlyWhenTheBarsAnswerIsNotFinal()
     {
         Assert.IsTrue(EngineMedia.FailedForGood(Media(MediaState.Expired)));
         Assert.IsTrue(EngineMedia.FailedForGood(Media(MediaState.Unreadable)), "C3b retest 3: never tried by itself");
@@ -34,9 +34,9 @@ public sealed class EngineMediaTests
         Assert.IsFalse(EngineMedia.FailedForGood(Media(MediaState.Remote)));
         Assert.IsFalse(EngineMedia.FailedForGood(null));
 
-        Assert.IsTrue(EngineMedia.MayTryAgain(EngineError.Gone));
-        Assert.IsTrue(EngineMedia.MayTryAgain(EngineError.Unreadable));
-        Assert.IsTrue(EngineMedia.MayTryAgain(EngineError.NoAnswer));
+        Assert.IsFalse(EngineMedia.MayTryAgain(EngineError.Gone), "final: nobody has the file");
+        Assert.IsFalse(EngineMedia.MayTryAgain(EngineError.Unreadable), "final: a click asks again after 30 days");
+        Assert.IsTrue(EngineMedia.MayTryAgain(EngineError.NoAnswer), "the phone may answer this time");
         Assert.IsFalse(EngineMedia.MayTryAgain(EngineError.Network), "its words say to try again once connected");
     }
 

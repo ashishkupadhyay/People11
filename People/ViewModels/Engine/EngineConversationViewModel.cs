@@ -55,8 +55,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     public EngineConversationViewModel(IEngineClient engine, IDispatcherService dispatcher, EngineMedia media,
         ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null, IVoicePlayer? voice = null,
-        EngineAvatars? avatars = null)
+        EngineAvatars? avatars = null, EngineVideoFrames? frames = null)
     {
+        Frames = frames;
         _avatars = avatars;
         _engine = engine;
         _dispatcher = dispatcher;
@@ -69,6 +70,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     }
 
     public IVoicePlayer? Voice { get; }
+
+    /// <summary>Videos' first frames, kept beside them; null where there are none, as in tests.</summary>
+    public EngineVideoFrames? Frames { get; }
 
     void IMessageItemHost.PlayVoice(MessageItemViewModel item, TimeSpan from)
     {
@@ -270,6 +274,10 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     private void OnFollowedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ChatItemViewModel.PicturePath)) PicturePath = _followed?.PicturePath;
+        // A name or number that came while the chat is open shows in the header too (C3b retest 3).
+        else if (e.PropertyName == nameof(ChatItemViewModel.Title)) Title = _followed?.Title ?? Title;
+        else if (e.PropertyName == nameof(ChatItemViewModel.Initials)) Initials = _followed?.Initials ?? Initials;
+        else if (e.PropertyName == nameof(ChatItemViewModel.PersonLine) && _followed is { IsGroup: false } chat) Subtitle = chat.PersonLine;
     }
 
     [ObservableProperty]
@@ -324,7 +332,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         ColorSeed = chat.ColorSeed;
         Follow(chat);
         IsGroup = chat.IsGroup;
-        Subtitle = ChatRowText.SelfLine(row, Text) ?? string.Empty;
+        Subtitle = chat.IsGroup ? string.Empty : chat.PersonLine;
         NewCount = 0;
         IsLoadingOlder = false;
         // Read only once the view says the newest is in view (UX-CHAT-13), after it scrolled.
@@ -342,6 +350,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
         PerfLog.BeginChatOpen();
         PerfProbe.ChatOpenStarted();
+        PerfProbe.WatchUiThread(_dispatcher.Enqueue);
         var reading = System.Diagnostics.Stopwatch.GetTimestamp();
         _ = ShowRingLaterAsync(store);
         try
@@ -357,8 +366,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         ShowRing = false;
         if (!store.IsOpen) return;
 
-        Subtitle = row.Kind == ChatKind.Person ? ChatRowText.SelfLine(row, Text) ?? string.Empty
-            : MessageText.MemberLine(store.Members, Text);
+        Subtitle = row.Kind == ChatKind.Person ? chat.PersonLine : MessageText.MemberLine(store.Members, Text);
         var building = System.Diagnostics.Stopwatch.GetTimestamp();
         Items = new ObservableCollection<MessageItemViewModel>(Build(store).Select(NewItem));
         PerfProbe.ChatOpenBuilt((long)System.Diagnostics.Stopwatch.GetElapsedTime(reading, building).TotalMilliseconds,

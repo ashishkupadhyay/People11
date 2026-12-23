@@ -11,6 +11,9 @@ public interface IMessageItemHost
 
     EngineMedia Media { get; }
 
+    /// <summary>Videos' first frames, made once and kept (plan-09 performance); null where there are none, as in tests.</summary>
+    EngineVideoFrames? Frames { get; }
+
     /// <summary>A download started; <paramref name="asked"/> when the user asked for it.</summary>
     void DownloadStarted(MessageItemViewModel item, bool asked);
 

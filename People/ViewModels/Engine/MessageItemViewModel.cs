@@ -252,7 +252,10 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowSmallPicture), nameof(ShowPicturePlaceholder))]
     public partial string? SharpPath { get; private set; }
 
-    /// <summary>A video that is here: its first frame replaces the message's small picture (C3a test).</summary>
+    /// <summary>
+    /// A video that is here: its first frame, kept as a JPEG beside it, replaces the message's small
+    /// picture (C3a test; made once since plan-09 performance, see <see cref="ShowFrame"/>).
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPicturePlaceholder))]
     public partial string? VideoFramePath { get; private set; }
@@ -383,6 +386,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         {
             _downloadedPath = null;
             _touched = false;
+            _frameOf = null;
             ShowFile(row);
         }
     }
@@ -394,9 +398,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// </summary>
     public void CameIntoView()
     {
+        _inView = true;
         if (IsHere)
         {
             Touch();
+            ShowFrame();
             return;
         }
         if (_autoAsked || !ShowPill || Row is not { } row || !EngineMedia.DownloadsBySelf(row.Kind) || EngineMedia.FailedForGood(row.Media)) return;
@@ -488,7 +494,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         File = _downloading ? FileShow.Downloading : path is not null ? FileShow.Here : FileShow.Pill;
         SharpPath = path is not null && HasPicture && !IsVideo && EngineMedia.MayDecode(media) ? path : null;
         IsTooLarge = path is not null && HasPicture && !IsVideo && SharpPath is null;
-        VideoFramePath = path is not null && IsVideo ? path : null;
+        VideoFramePath = KeptFrame(path);
+        if (path is not null && IsVideo && _inView) ShowFrame();
         ViewerPath = _near ? SharpPath : null;
         if (media is { Width: > 0, Height: > 0 })
         {
@@ -573,6 +580,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         {
             _downloadedPath = null;
             _touched = false;
+            _frameOf = null;
         }
         Row = row;
         switch (Kind)

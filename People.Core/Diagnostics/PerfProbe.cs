@@ -16,8 +16,10 @@ namespace People.Core.Diagnostics;
 /// </remarks>
 public static class PerfProbe
 {
-    private static int s_frames;
     private static long s_chatOpenStarted;
+    private static int s_uiWatch;
+    /// <summary>How long the UI thread is watched after a chat opens.</summary>
+    private const int UiWatchMs = 2_000;
     private static long s_lastChatOpen;
 
     /// <summary>Memory now: the private working set and the GC heap, in bytes.</summary>
@@ -39,20 +41,27 @@ public static class PerfProbe
 
     // Video frames
 
-    /// <summary>A video frame starts. Returns how many are being made now, this one included.</summary>
-    public static int FrameStarted() => Interlocked.Increment(ref s_frames);
-
     /// <summary>
-    /// A video frame was made, or failed. Memory is read again 5 s and 30 s later, to see whether
-    /// what the frame took is given back.
+    /// A video's frame is ready, kept from before or made now (one at a time, <see cref="Engine.EngineVideoFrames"/>),
+    /// or Windows couldn't make it. For one made now, memory is read again 5 s and 30 s later, to see
+    /// whether what it took is given back.
     /// </summary>
-    public static void FrameEnded(bool shown, long openMs, long frameMs, long showMs, int atOnce, int videoWidth, int videoHeight,
-        long videoSeconds, int boxWidth, long fileBytes, Reading before, Reading after)
+    /// <param name="totalMs">From asking, waiting for another frame included.</param>
+    /// <param name="makeMs">Making it; 0 for a kept one.</param>
+    public static void FrameEnded(Engine.VideoFrameWay way, long totalMs, long makeMs, int videoWidth, int videoHeight, long frameBytes,
+        Reading before, Reading after)
     {
-        Interlocked.Decrement(ref s_frames);
+        var how = way switch
+        {
+            Engine.VideoFrameWay.Kept => "kept from before",
+            Engine.VideoFrameWay.SourceReader => "made by the source reader",
+            Engine.VideoFrameWay.Composition => "made by media composition",
+            _ => "not made",
+        };
+        var memory = way == Engine.VideoFrameWay.Kept ? string.Empty : Invariant($", {Memory(before)} -> {Memory(after)}");
         PerfLog.Detail("video-frame", Invariant(
-            $"{(shown ? "shown" : "not shown")}, clip opened {openMs} ms, frame made {frameMs} ms, shown {showMs} ms, made at once {atOnce}, video {videoWidth}x{videoHeight} px, {videoSeconds} s, file {Kb(fileBytes)} KB, decoded at {boxWidth} px, {Memory(before)} -> {Memory(after)}{SinceChatOpen()}"));
-        _ = LaterAsync(after);
+            $"{how} in {totalMs} ms, making {makeMs} ms, video {videoWidth}x{videoHeight} px, frame {Kb(frameBytes)} KB{memory}{SinceChatOpen()}"));
+        if (way != Engine.VideoFrameWay.Kept) _ = LaterAsync(after);
     }
 
     private static async Task LaterAsync(Reading after)
@@ -86,6 +95,41 @@ public static class PerfProbe
         var started = Interlocked.Read(ref s_chatOpenStarted);
         if (started == 0) return;
         PerfLog.Detail("chat-open-settled", Invariant($"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after reading started"));
+    }
+
+    // The UI thread
+
+    /// <summary>
+    /// For <see cref="UiWatchMs"/> after a chat opens, how long a small task waits for the UI thread:
+    /// one at a time, each posted 16 ms after the last one ran, from a pool thread. A photo's time
+    /// after a chat opens was mostly this wait in a harness with made-up photos (decoding 20 ms, then
+    /// waiting for the chat's layout); this line shows it in the app. A newer chat open ends it.
+    /// </summary>
+    /// <param name="post">Runs an action on the UI thread later; called from a pool thread only.</param>
+    public static void WatchUiThread(Action<Action> post)
+    {
+        ArgumentNullException.ThrowIfNull(post);
+        var watch = Interlocked.Increment(ref s_uiWatch);
+        var started = Stopwatch.GetTimestamp();
+        var waits = new List<long>();
+        void Next()
+        {
+            if (watch != Volatile.Read(ref s_uiWatch)) return;
+            if (Stopwatch.GetElapsedTime(started).TotalMilliseconds >= UiWatchMs)
+            {
+                var longs = waits.Where(wait => wait > 50).ToList();
+                PerfLog.Detail("ui-thread", Invariant(
+                    $"{UiWatchMs} ms after a chat opened: {waits.Count} checks, longest wait {(waits.Count == 0 ? 0 : waits.Max())} ms, waits over 16 ms {waits.Count(wait => wait > 16)}, over 50 ms {longs.Count} totalling {longs.Sum()} ms"));
+                return;
+            }
+            var posted = Stopwatch.GetTimestamp();
+            post(() =>
+            {
+                waits.Add((long)Stopwatch.GetElapsedTime(posted).TotalMilliseconds);
+                _ = Task.Delay(16).ContinueWith(_ => Next(), TaskScheduler.Default);
+            });
+        }
+        _ = Task.Run(Next);
     }
 
     private static string SinceChatOpen()

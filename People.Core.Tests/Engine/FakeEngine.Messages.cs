@@ -167,6 +167,17 @@ internal sealed partial class FakeEngine
         return Task.FromResult(media);
     }
 
+    /// <summary>Frames the app said it kept: message and bytes. <see cref="VideoGone"/> answers false.</summary>
+    public List<(long Message, long Bytes)> FramesKept { get; } = [];
+
+    public bool VideoGone { get; set; }
+
+    public Task<bool> FrameKeptAsync(long message, long bytes, string folder, CancellationToken ct = default)
+    {
+        FramesKept.Add((message, bytes));
+        return Task.FromResult(!VideoGone);
+    }
+
     /// <summary>Profile photos asked for, by chat; <see cref="PictureFiles"/> answers.</summary>
     public List<long> Pictures { get; } = [];
 
