@@ -356,7 +356,8 @@
   <data name="EngineUnknownPerson" xml:space="preserve"><value>Unknown</value></data>
   <data name="EngineUnnamedGroup" xml:space="preserve"><value>Group</value></data>
   <data name="EnginePreviewYou" xml:space="preserve"><value>You</value></data>
-  <data name="EngineSelfChatTitle" xml:space="preserve"><value>{0} (You)</value><comment>The chat with oneself in the list and its header. {0} is the user's own name.</comment></data>
+  <data name="EngineSelfChatTitle" xml:space="preserve"><value>Personal notes</value><comment>The name of the chat with oneself in the chat list and its header, as WhatsApp names it on the phone.</comment></data>
+  <data name="EngineSelfChatName" xml:space="preserve"><value>{0} (You)</value><comment>The line under "Personal notes" in its header. {0} is the user's own profile name.</comment></data>
   <data name="EnginePreviewSender" xml:space="preserve"><value>{0}: {1}</value></data>
   <data name="EnginePreviewVoice" xml:space="preserve"><value>Voice message {0}</value></data>
   <data name="EngineMsgVoice" xml:space="preserve"><value>Voice message</value></data>

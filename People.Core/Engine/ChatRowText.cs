@@ -18,7 +18,8 @@ public static class ChatRowText
     public const string Deleted = "MessageRowDeleted";
     public const string VoiceFormat = "EnginePreviewVoice";
     public const string Yesterday = "EngineYesterday";
-    public const string SelfFormat = "EngineSelfChatTitle";
+    public const string SelfTitle = "EngineSelfChatTitle";
+    public const string SelfNameFormat = "EngineSelfChatName";
 
     /// <summary>The key of each kind's word, when the message has no text of its own to show.</summary>
     public static string KindKey(MessageKind kind) => $"EnginePreview{kind}";
@@ -30,12 +31,23 @@ public static class ChatRowText
         {
             return string.IsNullOrWhiteSpace(row.Title) ? text(UnnamedGroup) : row.Title;
         }
-        // The chat with oneself: the user's name and "(You)", as on the phone (C2 open item, C3b retest).
-        if (row.Person is { IsMe: true } me)
-        {
-            return PlainName(me) is { } own ? string.Format(CultureInfo.CurrentCulture, text(SelfFormat), own) : text(You);
-        }
+        // The chat with oneself: "Personal notes", as WhatsApp names it on the phone (Ashish, 2026-12-23).
+        if (row.Person is { IsMe: true }) return text(SelfTitle);
         return PersonName(row.Person) ?? Number(row.Jid) ?? text(UnknownPerson);
+    }
+
+    /// <summary>The user's own name in the chat with oneself: their profile name, else their number. <see langword="null"/> for any other chat.</summary>
+    public static string? OwnName(ChatRow row) =>
+        row is { Kind: ChatKind.Person, Person: { IsMe: true } me } ? PlainName(me) : null;
+
+    /// <summary>
+    /// The line under the title of the chat with oneself, as on the phone: "Name (You)", or "You"
+    /// without a name (UX-CHAT-58). <see langword="null"/> for any other chat.
+    /// </summary>
+    public static string? SelfLine(ChatRow row, Func<string, string> text)
+    {
+        if (row is not { Kind: ChatKind.Person, Person.IsMe: true }) return null;
+        return OwnName(row) is { } own ? string.Format(CultureInfo.CurrentCulture, text(SelfNameFormat), own) : text(You);
     }
 
     /// <summary>

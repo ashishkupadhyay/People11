@@ -118,6 +118,7 @@ public sealed partial class EngineConversationView : UserControl
             {
                 UpdateAtBottom();
                 DownloadInView();
+                People.Core.Diagnostics.PerfProbe.ChatOpenSettled();
             });
         });
     }

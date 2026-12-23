@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -101,9 +102,16 @@ internal static class EnginePicture
     /// <summary>Drops the decoded pixels now rather than at the next collection.</summary>
     private static void Release(Image image)
     {
-        if (image.Source is BitmapImage bitmap) bitmap.UriSource = null;
+        if (image.Source is BitmapImage bitmap)
+        {
+            Loading.Remove(bitmap);
+            bitmap.UriSource = null;
+        }
         image.Source = null;
     }
+
+    /// <summary>Photos asked for and not yet shown, for the measurements (<see cref="PerfProbe"/>). UI thread only.</summary>
+    private static readonly HashSet<BitmapImage> Loading = [];
 
     private static async void OnVideoPathChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -111,28 +119,59 @@ internal static class EnginePicture
         image.Source = null;
         if (e.NewValue is not string path) return;
         var asked = Stopwatch.GetTimestamp();
+        // Measurements (PerfProbe): each step's time, the video's size, memory around it.
+        var probe = (AtOnce: PerfProbe.FrameStarted(), Before: PerfProbe.Reading.Now());
+        long opened = 0, made = 0;
+        int videoWidth = 0, videoHeight = 0, width = 0;
+        long videoSeconds = 0;
+        var shown = false;
         try
         {
             var file = await StorageFile.GetFileFromPathAsync(path);
             var clip = await MediaClip.CreateFromFileAsync(file);
+            opened = Stopwatch.GetTimestamp();
+            if (clip.GetVideoEncodingProperties() is { } video) (videoWidth, videoHeight) = ((int)video.Width, (int)video.Height);
+            videoSeconds = (long)clip.OriginalDuration.TotalSeconds;
             var composition = new MediaComposition();
             composition.Clips.Add(clip);
             var scale = image.XamlRoot?.RasterizationScale ?? 1;
             // The box's width, which x:Bind may set after the path; the bubble's width until then.
             var box = GetDecodeWidth(image) is > 0 and var set ? set : 260;
-            var width = (int)Math.Ceiling(box * scale);
+            width = (int)Math.Ceiling(box * scale);
             using var frame = await composition.GetThumbnailAsync(TimeSpan.Zero, width, 0, VideoFramePrecision.NearestKeyFrame);
+            made = Stopwatch.GetTimestamp();
             // A recycled bubble may show another message by now.
             if (!string.Equals(GetVideoPath(image), path, StringComparison.Ordinal)) return;
             var bitmap = new BitmapImage();
             await bitmap.SetSourceAsync(frame);
             if (!string.Equals(GetVideoPath(image), path, StringComparison.Ordinal)) return;
             image.Source = bitmap;
+            shown = true;
             PerfLog.Stage("video-frame-shown", (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or COMException)
         {
             // A video Windows can't read keeps the small picture under it (SEC-FILE-08).
+        }
+        finally
+        {
+            var end = Stopwatch.GetTimestamp();
+            static long Ms(long from, long to) => from == 0 || to == 0 ? -1 : (long)Stopwatch.GetElapsedTime(from, to).TotalMilliseconds;
+            PerfProbe.FrameEnded(shown, Ms(asked, opened), Ms(opened, made), Ms(made, end), probe.AtOnce, videoWidth, videoHeight,
+                videoSeconds, width, FileBytes(path), probe.Before, PerfProbe.Reading.Now());
+        }
+    }
+
+    /// <summary>A file's size for the measurements; 0 when it can't be read.</summary>
+    private static long FileBytes(string path)
+    {
+        try
+        {
+            return new FileInfo(path).Length;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return 0;
         }
     }
 
@@ -153,15 +192,29 @@ internal static class EnginePicture
             DecodePixelWidth = Math.Abs(width),
         };
         var asked = Stopwatch.GetTimestamp();
+        // Measurements (PerfProbe): how many load at once, and how long this one waits to be in the tree.
+        if (image.Source is BitmapImage replaced) Loading.Remove(replaced);
+        Loading.Add(bitmap);
+        var atOnce = Loading.Count;
+        long inTree = image.IsLoaded ? asked : 0;
+        if (inTree == 0) image.Loaded += InTree;
         bitmap.ImageOpened += Opened;
         bitmap.ImageFailed += Failed;
         image.Source = bitmap;
         bitmap.UriSource = uri;
 
+        void InTree(object sender, RoutedEventArgs args)
+        {
+            image.Loaded -= InTree;
+            inTree = Stopwatch.GetTimestamp();
+        }
+
         void Opened(object sender, RoutedEventArgs args)
         {
             Unhook();
-            PerfLog.Stage("media-shown", (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds);
+            var total = (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
+            PerfLog.Stage("media-shown", total);
+            Measured(true, total);
         }
 
         void Failed(object sender, ExceptionRoutedEventArgs args)
@@ -169,10 +222,19 @@ internal static class EnginePicture
             Unhook();
             // A file Windows can't decode keeps the small picture under it (SEC-FILE-08).
             if (ReferenceEquals(image.Source, bitmap)) image.Source = null;
+            Measured(false, (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds);
+        }
+
+        void Measured(bool shown, long total)
+        {
+            if (!Loading.Remove(bitmap)) return;
+            var waited = inTree == 0 ? total : (long)Stopwatch.GetElapsedTime(asked, inTree).TotalMilliseconds;
+            PerfProbe.PhotoEnded(shown, total, waited, atOnce, bitmap.PixelWidth, bitmap.PixelHeight, bitmap.DecodePixelWidth, FileBytes(path));
         }
 
         void Unhook()
         {
+            image.Loaded -= InTree;
             bitmap.ImageOpened -= Opened;
             bitmap.ImageFailed -= Failed;
         }

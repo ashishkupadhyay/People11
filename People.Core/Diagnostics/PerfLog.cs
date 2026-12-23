@@ -57,6 +57,9 @@ public static class PerfLog
 
     /// <summary>The newest perf lines of this run, oldest first.</summary>
     public static IReadOnlyList<string> RecentLines() => Recorder.RecentLines();
+
+    /// <summary>One measurement line of <see cref="PerfProbe"/>: a fixed label and numbers only.</summary>
+    internal static void Detail(string label, string numbers) => Recorder.Detail(label, numbers);
 }
 
 /// <summary>Process start time, read once.</summary>
@@ -242,6 +245,8 @@ internal sealed class PerfRecorder
              $"peak working set {FormatMb(m.PeakWorkingSet)}, GC heap {FormatMb(m.GcHeap)}, " +
              $"GC committed {FormatMb(m.GcCommitted)}, other private {FormatMb(m.Other)}");
     }
+
+    public void Detail(string label, string numbers) => Emit($"detail {label}: {numbers}");
 
     public void StartupSummary(long windowsUptimeAtStartMs)
     {

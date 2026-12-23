@@ -105,15 +105,19 @@
         <DataTemplate x:Key="PictureTemplate" x:DataType="engine:MessageItemViewModel">
             <Grid Width="{x:Bind PictureBoxWidth, Mode=OneWay}" Height="{x:Bind PictureBoxHeight, Mode=OneWay}"
                   CornerRadius="{x:Bind helpers:EngineBubbleShape.Picture(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}">
-                <!-- The picture is one button: it downloads, opens the viewer or plays (UX-CHAT-26, UX-CHAT-40). -->
+                <!-- The picture is one button: it downloads, opens the viewer or plays (UX-CHAT-26, UX-CHAT-40).
+                     It fills the tile: Button's default style is Left and Center, so a tile with no picture in it
+                     made a button only as big as its glyph, and a click on the pill missed it (C3b retest 2). -->
                 <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Picture_Click"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                         AutomationProperties.Name="{x:Bind PictureAction, Mode=OneWay}">
                     <Grid>
                         <!-- A placeholder until the picture is read; a sticker has none, and a quiet glyph while it has no picture. -->
                         <Border Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
                         <FontIcon Glyph="&#xE76E;" FontSize="48" Foreground="{ThemeResource TextFillColorDisabledBrush}"
                                   Visibility="{x:Bind ShowStickerPlaceholder, Mode=OneWay}" />
-                        <!-- An old photo or video with no small picture: its kind, above the pill (C3b retest). -->
+                        <!-- An old photo or video with no small picture: its kind, centred above the pill (C3b retest). -->
                         <FontIcon Glyph="{x:Bind PicturePlaceholderGlyph, Mode=OneWay}" FontSize="32" Margin="0,0,0,72"
                                   Foreground="{ThemeResource TextFillColorDisabledBrush}"
                                   Visibility="{x:Bind ShowPicturePlaceholder, Mode=OneWay}" />

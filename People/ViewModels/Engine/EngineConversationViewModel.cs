@@ -238,7 +238,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     [ObservableProperty] public partial string Title { get; private set; } = string.Empty;
 
-    /// <summary>A group's members, saved names first; empty for a chat of two.</summary>
+    /// <summary>A group's members, saved names first; "Name (You)" in the chat with oneself; else empty.</summary>
     [ObservableProperty] public partial string Subtitle { get; private set; } = string.Empty;
 
     [ObservableProperty] public partial string Initials { get; private set; } = string.Empty;
@@ -321,7 +321,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         ColorSeed = chat.ColorSeed;
         Follow(chat);
         IsGroup = chat.IsGroup;
-        Subtitle = string.Empty;
+        Subtitle = ChatRowText.SelfLine(row, Text) ?? string.Empty;
         NewCount = 0;
         IsLoadingOlder = false;
         // Read only once the view says the newest is in view (UX-CHAT-13), after it scrolled.
@@ -338,6 +338,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _store = store;
 
         PerfLog.BeginChatOpen();
+        PerfProbe.ChatOpenStarted();
+        var reading = System.Diagnostics.Stopwatch.GetTimestamp();
         _ = ShowRingLaterAsync(store);
         try
         {
@@ -352,9 +354,13 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         ShowRing = false;
         if (!store.IsOpen) return;
 
-        Subtitle = row.Kind == ChatKind.Person ? string.Empty
+        Subtitle = row.Kind == ChatKind.Person ? ChatRowText.SelfLine(row, Text) ?? string.Empty
             : MessageText.MemberLine(store.Members, Text);
+        var building = System.Diagnostics.Stopwatch.GetTimestamp();
         Items = new ObservableCollection<MessageItemViewModel>(Build(store).Select(NewItem));
+        PerfProbe.ChatOpenBuilt((long)System.Diagnostics.Stopwatch.GetElapsedTime(reading, building).TotalMilliseconds,
+            (long)System.Diagnostics.Stopwatch.GetElapsedTime(building).TotalMilliseconds, Items.Count,
+            Items.Count(item => item.HasPicture && !item.IsVideo), Items.Count(item => item.IsVideo));
         PerfLog.ChatOpenSource("engine", Items.Count);
         PerfLog.EndChatOpen();
         if (!_memoryNoted)

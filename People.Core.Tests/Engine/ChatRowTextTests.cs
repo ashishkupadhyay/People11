@@ -19,7 +19,8 @@ public sealed class ChatRowTextTests
         [ChatRowText.Deleted] = "This message was deleted",
         [ChatRowText.VoiceFormat] = "Voice message {0}",
         [ChatRowText.Yesterday] = "Yesterday",
-        [ChatRowText.SelfFormat] = "{0} (You)",
+        [ChatRowText.SelfTitle] = "Personal notes",
+        [ChatRowText.SelfNameFormat] = "{0} (You)",
         [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
         [ChatRowText.KindKey(MessageKind.Document)] = "Document",
         [ChatRowText.KindKey(MessageKind.Undecryptable)] = "Waiting for this message",
@@ -40,11 +41,16 @@ public sealed class ChatRowTextTests
         new(9, kind, text, file, ms, revoked, MessageAck.Server, null, sender);
 
     [TestMethod]
-    public void Title_OfTheChatWithOneself_IsTheOwnNameAndYou()
+    public void TheChatWithOneself_IsPersonalNotes_WithTheOwnNameAndYouBelow()
     {
-        Assert.AreEqual("Sam Lee (You)", ChatRowText.Title(Row(person: Me with { Name = "Sam Lee" }), Text));
-        Assert.AreEqual("You", ChatRowText.Title(Row(person: Me), Text), "no name known: just You");
-        Assert.AreEqual("Sam (You)", ChatRowText.Title(Row(person: Me with { Name = " Sam " }), Text), "the name the user chose, without the ~");
+        var self = Row(person: Me with { Name = "Sam Lee" });
+        Assert.AreEqual("Personal notes", ChatRowText.Title(self, Text));
+        Assert.AreEqual("Sam Lee (You)", ChatRowText.SelfLine(self, Text));
+        Assert.AreEqual("Sam Lee", ChatRowText.OwnName(self), "for the initials");
+        Assert.AreEqual("You", ChatRowText.SelfLine(Row(person: Me), Text), "no name known: just You");
+        Assert.AreEqual("Sam (You)", ChatRowText.SelfLine(Row(person: Me with { Name = " Sam " }), Text), "the name the user chose, without the ~");
+        Assert.IsNull(ChatRowText.SelfLine(Row(), Text), "only the chat with oneself has the line");
+        Assert.IsNull(ChatRowText.OwnName(Row()));
     }
 
     [TestMethod]

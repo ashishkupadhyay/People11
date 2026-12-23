@@ -114,7 +114,8 @@ public sealed partial class ChatItemViewModel : ObservableObject
         PicturePath = _avatars?.PathOf(row);
         _avatars?.Read(row);
         Title = ChatRowText.Title(row, Text);
-        Initials = IsGroup ? string.Empty : People.Core.Models.Chat.ExtractInitials(Title);
+        // The chat with oneself shows the user's initials, not those of "Personal notes".
+        Initials = IsGroup ? string.Empty : People.Core.Models.Chat.ExtractInitials(ChatRowText.OwnName(row) ?? Title);
 
         var (sender, body, deleted) = ChatRowText.Preview(row, Text);
         IsDeleted = deleted;
