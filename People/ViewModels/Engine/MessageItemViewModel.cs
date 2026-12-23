@@ -399,6 +399,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     public void CameIntoView()
     {
         _inView = true;
+        ShowPeople();
         if (IsHere)
         {
             Touch();
@@ -614,6 +615,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         ShowSender = context.IsGroup && !IsMine && entry.StartsRun;
         SenderName = MessageText.SenderName(row.Sender, Text);
         SenderSeed = Seed(row.Sender);
+        ShowSenderPerson(row, entry.StartsRun, context.IsGroup);
         Forwarded = MessageText.ForwardedLabel(row, Text);
         OnPropertyChanged(nameof(HasForwarded));
 
@@ -712,7 +714,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         IsVoice = HasCard && media is not null && EngineMedia.PlaysInBubble(row.Kind);
         if (IsVoice && VoiceBars.Length == 0) VoiceBars = VoiceWave.Heights(row.Kind == MessageKind.Voice ? media!.Waveform : null);
         ShowCardText = HasCard && !IsDocument && !IsVoice;
-        ShowCardGlyph = ShowCardText && !HasPlacePicture;
+        ShowContactPerson(row);
+        ShowCardGlyph = ShowCardText && !HasPlacePicture && !IsSingleContact;
     }
 
     private bool HasUsablePreview(MessageRow row) => !_previewFailed && row.Preview is { State: not MediaState.Expired };

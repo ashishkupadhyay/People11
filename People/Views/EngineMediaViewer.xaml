@@ -85,7 +85,8 @@
             </FlipView.ItemTemplate>
         </FlipView>
 
-        <MediaPlayerElement x:Name="Player" x:Load="False" Grid.Row="1" AreTransportControlsEnabled="True" AutoPlay="True"
+        <!-- No AutoPlay here: it would make the element's own player first; the viewer sets one per video. -->
+        <MediaPlayerElement x:Name="Player" x:Load="False" Grid.Row="1" AreTransportControlsEnabled="True"
                             AutomationProperties.AutomationId="EngineViewerPlayer" />
     </Grid>
 </UserControl>

@@ -14,6 +14,12 @@ public sealed class EngineAvatars(IEngineClient engine, string folder, ILogger<E
     private readonly HashSet<(long Chat, string? PhotoId)> _asked = [];
     private readonly Lock _lock = new();
 
+    /// <summary>
+    /// People's photos asked for this run, by JID (C3c): a group's senders and shared contacts, once
+    /// each however many of their bubbles show. A null result failed and is asked for again.
+    /// </summary>
+    private readonly Dictionary<string, Task<PersonPhoto?>> _people = new(StringComparer.Ordinal);
+
     public string Folder { get; } = folder;
 
     /// <summary>
@@ -43,6 +49,35 @@ public sealed class EngineAvatars(IEngineClient engine, string folder, ILogger<E
             if (!_asked.Add((row.Id, row.AvatarId))) return;
         }
         _ = AskAsync(row.Id);
+    }
+
+    /// <summary>
+    /// The photo of the person known by <paramref name="jid"/>, and their chat (C3c): asked for once
+    /// a run, and only as their bubble comes into view; the core asks WhatsApp at most once a day.
+    /// Never throws; null when it couldn't be asked.
+    /// </summary>
+    public Task<PersonPhoto?> PersonAsync(string jid)
+    {
+        lock (_lock)
+        {
+            if (_people.TryGetValue(jid, out var asked) && !(asked.IsCompletedSuccessfully && asked.Result is null)) return asked;
+            var asking = AskPersonAsync(jid);
+            _people[jid] = asking;
+            return asking;
+        }
+    }
+
+    private async Task<PersonPhoto?> AskPersonAsync(string jid)
+    {
+        try
+        {
+            return await engine.PersonPhotoAsync(jid, Folder).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException or OperationCanceledException or ArgumentException)
+        {
+            logger?.LogInformation("A person's photo wasn't asked for: {Kind}", ex.GetType().Name);
+            return null;
+        }
     }
 
     private async Task AskAsync(long chat)

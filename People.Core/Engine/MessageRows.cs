@@ -167,3 +167,11 @@ internal sealed record MarkedAnswer(bool Marked);
 internal sealed record DownloadAnswer(string Path);
 
 internal sealed record PictureAnswer(string? Path);
+
+internal sealed record PersonPhotoAnswer(string? Path, long? Chat);
+
+/// <summary>
+/// A person's profile photo (plan-09 C3c): a group's sender, or a shared contact's number. The
+/// photo's full path or null, and their chat with the user or null.
+/// </summary>
+public sealed record PersonPhoto(string? Path, long? Chat);

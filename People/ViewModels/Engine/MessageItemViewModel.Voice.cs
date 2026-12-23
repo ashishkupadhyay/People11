@@ -49,8 +49,9 @@ public sealed partial class MessageItemViewModel
     [ObservableProperty] public partial string VoiceName { get; private set; } = string.Empty;
 
     /// <summary>
-    /// The microphone is in the accent colour once played: a received note by the user, the user's own
-    /// by the other person, as on the phone. Not shown while it is the player's: the speed is.
+    /// The microphone (and a received note's dot) is in the read ticks' blue once played: a received note
+    /// by the user, here or on the phone, the user's own by the other person, as on Android. Not shown
+    /// while it is the player's: the speed is.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsVoiceUnplayed))]
@@ -74,7 +75,8 @@ public sealed partial class MessageItemViewModel
 
     private void ShowVoicePerson(MessageRow row)
     {
-        VoicePicturePath = _host.VoicePicture(row.IsMine);
+        // In a group the sender's photo, once it came (C3c).
+        VoicePicturePath = _host.VoicePicture(row.IsMine) ?? (HasSenderColumn ? SenderPicturePath : null);
         // The person's own name for the initials, also the user's: "You" would give "Y".
         VoicePersonName = ChatRowText.PlainName(row.Sender) ?? MessageText.SenderName(row.Sender, Text);
         VoiceInitials = People.Core.Models.Chat.ExtractInitials(VoicePersonName);

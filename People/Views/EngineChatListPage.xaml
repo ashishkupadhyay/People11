@@ -65,10 +65,12 @@
                                 </Grid>
                             </Viewbox>
                         </Grid>
-                        <TextBlock Grid.Column="1" Text="{x:Bind PreviewLine, Mode=OneWay}"
+                        <!-- The sender, the icon of a photo, video, voice note and the like, then the words (UX-CHAT-62).
+                             The runs stay on one line: a line break between them would show as a space. -->
+                        <TextBlock Grid.Column="1"
                                    Visibility="{x:Bind IsDeleted, Mode=OneWay, Converter={StaticResource InverseBoolToVisibilityConverter}}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                   TextTrimming="CharacterEllipsis" MaxLines="1"><Run Text="{x:Bind PreviewSender, Mode=OneWay}" /><Run Text="{x:Bind helpers:EnginePreviewGlyph.Of(PreviewKind), Mode=OneWay}" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="12" /><Run Text="{x:Bind PreviewBody, Mode=OneWay}" /></TextBlock>
                         <!-- A deleted message, with the values Ashish set by eye (UX-CHAT-02). -->
                         <Grid Grid.Column="1" Visibility="{x:Bind IsDeleted, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}">
                             <Grid.ColumnDefinitions>

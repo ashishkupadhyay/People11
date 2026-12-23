@@ -22,9 +22,18 @@ public interface IMessageItemHost
 
     /// <summary>
     /// The photo beside a voice note (C3b retest, as on the phone): the user's own for theirs, the
-    /// chat's in a chat of two, none in a group (senders' photos come later) so the initials show.
+    /// chat's in a chat of two; in a group, null here: the sender's comes from <see cref="PersonPhotoAsync"/> (C3c).
     /// </summary>
     string? VoicePicture(bool mine);
+
+    /// <summary>
+    /// The photo of the person known by <paramref name="jid"/> and their chat with the user (C3c): a
+    /// group's sender or a shared contact. Asked for once a run; never throws, null when it couldn't be.
+    /// </summary>
+    Task<PersonPhoto?> PersonPhotoAsync(string jid);
+
+    /// <summary>A contact card's "Message": chat <paramref name="chat"/> opens in this chat's place.</summary>
+    void OpenChat(long chat);
 
     /// <summary>The app's one voice player (C3b); null where there is none, as in tests.</summary>
     IVoicePlayer? Voice { get; }

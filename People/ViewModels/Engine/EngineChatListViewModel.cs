@@ -53,6 +53,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
     private bool _firstPageShown;
     private bool _loadingMore; // UI thread
     private readonly EngineAvatars? _avatars;
+    private readonly ChatTrail _trail = new(); // UI thread
 
     public EngineChatListViewModel(
         IEngineClient engine,
@@ -183,11 +184,64 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         }
     }
 
-    /// <summary>Shows a chat the user picked in either list.</summary>
+    /// <summary>Shows a chat the user picked in either list; the chats "Message" left are forgotten.</summary>
     public Task OpenChatAsync(ChatItemViewModel chat)
     {
+        if (chat.Id == Conversation.ChatId) return Task.CompletedTask; // the list following what opened
+        ForgetTrail();
         PerfLog.NoteChatClick();
         return Conversation.ShowAsync(chat);
+    }
+
+    /// <summary>
+    /// A contact card's "Message" (C3c, UX-CHAT-60): chat <paramref name="id"/> opens, wherever it is, archived
+    /// or not read by the list yet, and Back comes back to the chat it was asked from. UI thread. Null when
+    /// there is no such chat.
+    /// </summary>
+    public async Task<ChatItemViewModel?> OpenLinkedChatAsync(long id)
+    {
+        var from = Conversation.ChatId;
+        if (id == from || await ChatAsync(id) is not { } chat || chat.Id == from) return null;
+        _trail.Leave(from);
+        Conversation.CanGoBackToChat = _trail.HasAny;
+        await Conversation.ShowAsync(chat);
+        return chat;
+    }
+
+    /// <summary>Back after "Message": the chat it was asked from opens again. UI thread. Null when there is none.</summary>
+    public async Task<ChatItemViewModel?> GoBackToChatAsync()
+    {
+        while (_trail.TryBack(out var id))
+        {
+            if (await ChatAsync(id) is not { } chat) continue; // deleted since
+            Conversation.CanGoBackToChat = _trail.HasAny;
+            await Conversation.ShowAsync(chat);
+            return chat;
+        }
+        Conversation.CanGoBackToChat = false;
+        return null;
+    }
+
+    /// <summary>The chat is closed or another was picked: Back no longer goes through the chats "Message" left.</summary>
+    public void ForgetTrail()
+    {
+        _trail.Clear();
+        Conversation.CanGoBackToChat = false;
+    }
+
+    /// <summary>Chat <paramref name="id"/>'s row: the one on screen, or the core's, in any folder.</summary>
+    private async Task<ChatItemViewModel?> ChatAsync(long id)
+    {
+        if (FindChat(id) is { } shown) return shown;
+        try
+        {
+            return await _engine.ReadChatAsync(id) is { } row ? FindChat(row.Id) ?? new ChatItemViewModel(row, _avatars) : null;
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
+        {
+            _logger?.LogWarning("Reading a chat failed: {Error}", (ex as EngineException)?.Error);
+            return null;
+        }
     }
 
     /// <summary>Finds a chat on screen by its ID, as after two chats became one.</summary>

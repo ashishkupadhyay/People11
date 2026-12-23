@@ -54,12 +54,22 @@ public static class EngineJson
     public static ChatMedia ReadChatMedia(string json) => Read(json, EngineJsonContext.Default.ChatMedia);
 
     /// <summary>A profile photo's full path, or null when there is none to show (C3b).</summary>
-    public static string? ReadPicture(string json) => Read(json, EngineJsonContext.Default.PictureAnswer).Path switch
+    public static string? ReadPicture(string json) => PicturePath(Read(json, EngineJsonContext.Default.PictureAnswer).Path, "picture");
+
+    private static string? PicturePath(string? path, string what) => path switch
     {
         null => null,
-        { Length: > 0 } path when System.IO.Path.IsPathFullyQualified(path) => path,
-        _ => throw new EngineException(EngineError.InvalidResponse, "picture"),
+        { Length: > 0 } when System.IO.Path.IsPathFullyQualified(path) => path,
+        _ => throw new EngineException(EngineError.InvalidResponse, what),
     };
+
+    /// <summary>A person's photo (C3c): as <see cref="ReadPicture"/>, with their chat, a positive ID or null.</summary>
+    public static PersonPhoto ReadPersonPhoto(string json)
+    {
+        var answer = Read(json, EngineJsonContext.Default.PersonPhotoAnswer);
+        if (answer.Chat is <= 0) throw new EngineException(EngineError.InvalidResponse, "person photo");
+        return new PersonPhoto(PicturePath(answer.Path, "person photo"), answer.Chat);
+    }
 
     /// <summary>A downloaded file's full path.</summary>
     public static string ReadDownloaded(string json) =>
@@ -212,4 +222,5 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(DownloadAnswer))]
 [JsonSerializable(typeof(ChatMedia))]
 [JsonSerializable(typeof(PictureAnswer))]
+[JsonSerializable(typeof(PersonPhotoAnswer))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;

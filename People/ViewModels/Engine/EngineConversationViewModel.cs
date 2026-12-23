@@ -183,6 +183,13 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     string? IMessageItemHost.VoicePicture(bool mine) => mine ? _avatars?.OwnPath : IsGroup ? null : PicturePath;
 
+    Task<PersonPhoto?> IMessageItemHost.PersonPhotoAsync(string jid) => _avatars?.PersonAsync(jid) ?? Task.FromResult<PersonPhoto?>(null);
+
+    void IMessageItemHost.OpenChat(long chat)
+    {
+        if (chat != ChatId) OpenAsked?.Invoke(this, chat);
+    }
+
     void IMessageItemHost.DownloadStarted(MessageItemViewModel item, bool asked)
     {
         if (item.Row is not { } row) return;
@@ -226,6 +233,12 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     /// <summary>The open chat became part of another one; the list opens that one (its ID).</summary>
     public event EventHandler<long>? Moved;
 
+    /// <summary>A contact card's "Message" asked for chat N (C3c): the page opens it from the list.</summary>
+    public event EventHandler<long>? OpenAsked;
+
+    /// <summary>The chat on screen is about to change or close: what is shown over it closes (the viewer).</summary>
+    public event EventHandler? ChatLeaving;
+
     /// <summary>The view scrolls to this item, or to the newest when null, after a chat opens.</summary>
     public event EventHandler<MessageItemViewModel?>? ScrollRequested;
 
@@ -250,6 +263,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     [ObservableProperty] public partial string Initials { get; private set; } = string.Empty;
 
+    /// <summary>A verified business: the blue badge after the title (UX-CHAT-61).</summary>
+    [ObservableProperty] public partial bool IsVerified { get; private set; }
+
     [ObservableProperty] public partial string ColorSeed { get; private set; } = string.Empty;
 
     /// <summary>The chat's profile photo, as its row in the list has it (C3b).</summary>
@@ -268,6 +284,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         if (_followed is not null) _followed.PropertyChanged -= OnFollowedChanged;
         _followed = chat;
         PicturePath = chat?.PicturePath;
+        IsVerified = chat?.IsVerified ?? false;
         if (chat is not null) chat.PropertyChanged += OnFollowedChanged;
     }
 
@@ -277,6 +294,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         // A name or number that came while the chat is open shows in the header too (C3b retest 3).
         else if (e.PropertyName == nameof(ChatItemViewModel.Title)) Title = _followed?.Title ?? Title;
         else if (e.PropertyName == nameof(ChatItemViewModel.Initials)) Initials = _followed?.Initials ?? Initials;
+        else if (e.PropertyName == nameof(ChatItemViewModel.IsVerified)) IsVerified = _followed?.IsVerified ?? false;
         else if (e.PropertyName == nameof(ChatItemViewModel.PersonLine) && _followed is { IsGroup: false } chat) Subtitle = chat.PersonLine;
     }
 
@@ -313,8 +331,19 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     /// <summary>A narrow window shows the chat alone, with Back (UX-SHELL-10). Set by the page.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowDetail))]
+    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowDetail), nameof(ShowBackButton))]
     public partial bool ShowBack { get; set; }
+
+    /// <summary>A contact card's "Message" opened this chat: Back goes to the one before (C3c). Set by the list.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowBackButton), nameof(BackLabel))]
+    public partial bool CanGoBackToChat { get; set; }
+
+    /// <summary>The Back button's tooltip and Narrator's name: where it goes.</summary>
+    public string BackLabel => Text(CanGoBackToChat ? "EngineBackToChat" : "EngineBackToChats");
+
+    /// <summary>The header's Back: in a narrow window, or to go back to the chat "Message" left.</summary>
+    public bool ShowBackButton => ShowBack || CanGoBackToChat;
 
     /// <summary>The list shows beside the chat, or alone in a narrow window while no chat is open (C2 test).</summary>
     public bool ShowList => !ShowBack || HasNoChat;
@@ -325,6 +354,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     public async Task ShowAsync(ChatItemViewModel chat)
     {
         if (chat.Id == ChatId) return;
+        if (ChatId != 0) ChatLeaving?.Invoke(this, EventArgs.Empty);
         var row = chat.Row;
         ChatId = chat.Id;
         Title = chat.Title;
@@ -386,6 +416,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     /// <summary>No chat shown, as after Back in a narrow window.</summary>
     public void Close()
     {
+        if (ChatId != 0) ChatLeaving?.Invoke(this, EventArgs.Empty);
         Follow(null);
         Voice?.Stop();
         _voiceItem = null;

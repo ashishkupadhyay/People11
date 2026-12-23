@@ -25,6 +25,12 @@ public interface IEngineClient
     /// <summary>A page of chats in <paramref name="folder"/>, after <paramref name="after"/> or from the top.</summary>
     Task<ChatPage> ReadChatsAsync(ChatFolder folder, ChatPlace? after, int count, CancellationToken ct = default);
 
+    /// <summary>
+    /// Chat <paramref name="id"/> in any folder, or the chat it became part of; null when there is none
+    /// (C3c: a contact card's "Message" opens a chat the list hasn't read yet).
+    /// </summary>
+    Task<ChatRow?> ReadChatAsync(long id, CancellationToken ct = default);
+
     /// <summary>Everything that changed after <paramref name="rev"/>.</summary>
     Task<ChatChanges> ReadChangesAsync(long rev, CancellationToken ct = default);
 
@@ -81,6 +87,13 @@ public interface IEngineClient
     /// to show (C3b).
     /// </summary>
     Task<string?> PictureAsync(long chat, string folder, CancellationToken ct = default);
+
+    /// <summary>
+    /// The profile photo of the person WhatsApp knows by <paramref name="jid"/> (a number's or a LID;
+    /// C3c): a group's sender, or a shared contact, with the same once-a-day rule as
+    /// <see cref="PictureAsync"/>, and their chat with the user.
+    /// </summary>
+    Task<PersonPhoto> PersonPhotoAsync(string jid, string folder, CancellationToken ct = default);
 
     /// <summary>Chat <paramref name="chat"/>'s downloaded files: what "Free up space" frees (UX-CHAT-52).</summary>
     Task<ChatMedia> ChatMediaAsync(long chat, CancellationToken ct = default);

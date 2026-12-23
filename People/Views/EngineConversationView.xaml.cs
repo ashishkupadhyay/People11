@@ -26,6 +26,7 @@ public sealed partial class EngineConversationView : UserControl
 
     private ScrollViewer? _scroller;
     private InputActivationListener? _activation;
+    private Microsoft.UI.Windowing.AppWindow? _appWindow;
     private Helpers.InfoBarAutoDismiss? _errorBar;
     private long _errorMessage;
     private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
@@ -33,8 +34,21 @@ public sealed partial class EngineConversationView : UserControl
     public EngineConversationView()
     {
         InitializeComponent();
+        VerifiedBadge.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => FitTitle());
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
+    }
+
+    /// <summary>The verified badge's room after the title: its glyph and the gap (UX-CHAT-61).</summary>
+    private const double BadgeRoom = 20;
+
+    private void HeaderTitleArea_SizeChanged(object sender, SizeChangedEventArgs e) => FitTitle();
+
+    /// <summary>A long title trims before the badge instead of pushing it out of the header.</summary>
+    private void FitTitle()
+    {
+        var badge = VerifiedBadge.Visibility == Visibility.Visible ? BadgeRoom : 0;
+        HeaderTitle.MaxWidth = Math.Max(0, HeaderTitleArea.ActualWidth - badge);
     }
 
     /// <summary>Set by the page before the control loads.</summary>
@@ -48,8 +62,20 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.ScrollRequested += OnScrollRequested;
         ViewModel.Announced += OnAnnounced;
         ViewModel.DownloadNoticed += OnDownloadNoticed;
+        ViewModel.ChatLeaving += OnChatLeaving;
         EnsureScroller();
         WatchWindow();
+    }
+
+    /// <summary>Closes the photo or video shown over the chat and stops its playback (UX-CHAT-26).</summary>
+    public void CloseViewer() => Viewer?.Dismiss();
+
+    private void OnChatLeaving(object? sender, EventArgs e) => CloseViewer();
+
+    /// <summary>Hidden to the tray: nothing plays where nobody can see or stop it.</summary>
+    private void OnAppWindowChanged(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
+    {
+        if (args.DidVisibilityChange && !sender.IsVisible) CloseViewer();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -57,6 +83,14 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.ScrollRequested -= OnScrollRequested;
         ViewModel.Announced -= OnAnnounced;
         ViewModel.DownloadNoticed -= OnDownloadNoticed;
+        ViewModel.ChatLeaving -= OnChatLeaving;
+        // Another page: the viewer closes with the chat it was opened from.
+        CloseViewer();
+        if (_appWindow is not null)
+        {
+            _appWindow.Changed -= OnAppWindowChanged;
+            _appWindow = null;
+        }
         if (_activation is not null)
         {
             _activation.InputActivationChanged -= OnActivationChanged;
@@ -71,6 +105,11 @@ public sealed partial class EngineConversationView : UserControl
         try
         {
             if (XamlRoot?.ContentIslandEnvironment is not { } environment) return;
+            if (_appWindow is null && Microsoft.UI.Windowing.AppWindow.GetFromWindowId(environment.AppWindowId) is { } window)
+            {
+                _appWindow = window;
+                _appWindow.Changed += OnAppWindowChanged;
+            }
             _activation = InputActivationListener.GetForWindowId(environment.AppWindowId);
             _activation.InputActivationChanged += OnActivationChanged;
             ViewModel.SetWindowActive(_activation.State != InputActivationState.Deactivated);
@@ -321,6 +360,9 @@ public sealed partial class EngineConversationView : UserControl
     {
         if (ItemOf(sender)?.LinkUri is { Scheme: "http" or "https" } uri) await Windows.System.Launcher.LaunchUriAsync(uri);
     }
+
+    /// <summary>A shared contact's "Message": the user's chat with them opens (C3c, UX-CHAT-60).</summary>
+    private void ContactMessage_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.MessageContact();
 
     /// <summary>A shared place, on the map chosen in Settings (plan C3 decision 5).</summary>
     private async void Place_Click(object sender, RoutedEventArgs e)

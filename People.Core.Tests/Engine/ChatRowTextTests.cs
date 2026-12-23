@@ -21,6 +21,7 @@ public sealed class ChatRowTextTests
         [ChatRowText.Yesterday] = "Yesterday",
         [ChatRowText.SelfTitle] = "Personal notes",
         [ChatRowText.SelfNameFormat] = "{0} (You)",
+        [ChatRowText.BusinessAccount] = "Business Account",
         [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
         [ChatRowText.KindKey(MessageKind.Document)] = "Document",
         [ChatRowText.KindKey(MessageKind.Undecryptable)] = "Waiting for this message",
@@ -51,6 +52,29 @@ public sealed class ChatRowTextTests
         Assert.AreEqual("Sam (You)", ChatRowText.SelfLine(Row(person: Me with { Name = " Sam " }), Text), "the name the user chose, without the ~");
         Assert.IsNull(ChatRowText.SelfLine(Row(), Text), "only the chat with oneself has the line");
         Assert.IsNull(ChatRowText.OwnName(Row()));
+    }
+
+    [TestMethod]
+    public void AVerifiedBusiness_IsTitledByItsVerifiedName_AndAnUnverifiedOneByItsNumber()
+    {
+        // UX-CHAT-61, Meta's order: a saved name, then the verified business name, then the number.
+        var shop = new PersonRow(8, "4933333@s.whatsapp.net", "Pizza Place", false, Verified: true);
+        Assert.AreEqual("Pizza Place", ChatRowText.Title(Row(person: shop), Text));
+        Assert.IsTrue(ChatRowText.IsVerifiedBusiness(Row(person: shop)), "the blue badge");
+        Assert.AreEqual("Business Account", ChatRowText.BusinessLine(Row(person: shop), Text));
+        Assert.IsNull(ChatRowText.ChosenNameLine(Row(person: shop)), "no \"~name\" under it");
+        Assert.AreEqual("Pizza Place", ChatRowText.PersonName(shop), "as a group sender: no \"~\" either");
+
+        var unverified = shop with { Verified = false };
+        Assert.AreEqual(PhoneNumberHelper.FormatPhoneNumber("4933333"), ChatRowText.Title(Row(person: unverified), Text));
+        Assert.IsFalse(ChatRowText.IsVerifiedBusiness(Row(person: unverified)));
+        Assert.IsNull(ChatRowText.BusinessLine(Row(person: unverified), Text));
+        Assert.AreEqual("~Pizza Place", ChatRowText.ChosenNameLine(Row(person: unverified)));
+
+        var saved = shop with { Name = "Pizza From Contacts", Saved = true };
+        Assert.AreEqual("Pizza From Contacts", ChatRowText.Title(Row(person: saved), Text), "a saved name still wins");
+        Assert.IsTrue(ChatRowText.IsVerifiedBusiness(Row(person: saved)), "and keeps the badge");
+        Assert.IsFalse(ChatRowText.IsVerifiedBusiness(Row(ChatKind.Group, person: shop, title: "Book club")), "a group is no business");
     }
 
     [TestMethod]

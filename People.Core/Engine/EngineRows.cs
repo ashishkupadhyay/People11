@@ -63,7 +63,11 @@ public enum MessageAck
 /// The partly hidden number WhatsApp's server shows for someone whose number is hidden ("+91 ••••61"),
 /// only when they have no name: shown, without "~", when the app knows no number either (C3b retest 3).
 /// </param>
-public sealed record PersonRow(long Id, string? Jid, string? Name, bool Saved, string? FirstName = null, string? HiddenNumber = null)
+/// <param name="Verified">
+/// A business whose name WhatsApp verified (the blue badge, UX-CHAT-61): without a saved name,
+/// <paramref name="Name"/> is that verified name, shown as it is, without "~".
+/// </param>
+public sealed record PersonRow(long Id, string? Jid, string? Name, bool Saved, string? FirstName = null, string? HiddenNumber = null, bool Verified = false)
 {
     public bool IsMe => Id == 0;
 }

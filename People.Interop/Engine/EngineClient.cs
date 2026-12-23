@@ -53,6 +53,15 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadPage(Payload(result, "chat page"));
     }
 
+    public async Task<ChatRow?> ReadChatAsync(long id, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(id);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(request => EngineNative.pe_chat(handle, id, request), ct).ConfigureAwait(false);
+        var page = EngineJson.ReadPage(Payload(result, "chat"));
+        return page.Chats.Count == 1 ? page.Chats[0] : null;
+    }
+
     public async Task<ChatChanges> ReadChangesAsync(long rev, CancellationToken ct = default)
     {
         var handle = Handle();
@@ -135,6 +144,15 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         var handle = Handle();
         var result = await BridgeRequests.StartAsync(id => EngineNative.pe_picture(handle, chat, folder, id), ct).ConfigureAwait(false);
         return EngineJson.ReadPicture(Payload(result, "picture"));
+    }
+
+    public async Task<PersonPhoto> PersonPhotoAsync(string jid, string folder, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(jid);
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_person_picture(handle, jid, folder, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadPersonPhoto(Payload(result, "person photo"));
     }
 
     public async Task<ChatMedia> ChatMediaAsync(long chat, CancellationToken ct = default)

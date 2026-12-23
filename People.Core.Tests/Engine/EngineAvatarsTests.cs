@@ -65,4 +65,28 @@ public sealed class EngineAvatarsTests
         Assert.AreEqual(new ChatMedia(1, 5), await media.ChatSizeAsync(2), "other chats keep theirs");
         CollectionAssert.AreEqual(new long[] { 1 }, engine.Freed);
     }
+
+    /// <summary>C3c: a group's senders and shared contacts, once a run however many bubbles show them.</summary>
+    [TestMethod]
+    public async Task PersonAsync_AsksOncePerPersonAndAgainOnlyAfterAFailure()
+    {
+        var engine = new FakeEngine();
+        var avatars = new EngineAvatars(engine, Folder);
+        const string Ana = "491111@s.whatsapp.net";
+        engine.PersonPhotos[Ana] = new PersonPhoto(Path.Combine(Folder, "3-1.jpg"), 7);
+
+        var first = await avatars.PersonAsync(Ana);
+        var second = await avatars.PersonAsync(Ana);
+
+        Assert.AreEqual(new PersonPhoto(Path.Combine(Folder, "3-1.jpg"), 7), first);
+        Assert.AreEqual(first, second);
+        CollectionAssert.AreEqual(new[] { Ana }, engine.PeopleAsked, "once for every bubble of theirs");
+
+        const string Ben = "492222@s.whatsapp.net";
+        engine.PersonPhotoFails = EngineError.NotStarted;
+        Assert.IsNull(await avatars.PersonAsync(Ben), "not asked: never throws");
+        Assert.AreEqual(new PersonPhoto(null, null), await avatars.PersonAsync(Ben), "asked again after a failure: none to show");
+        Assert.AreEqual(new PersonPhoto(null, null), await avatars.PersonAsync(Ben));
+        CollectionAssert.AreEqual(new[] { Ana, Ben, Ben }, engine.PeopleAsked);
+    }
 }

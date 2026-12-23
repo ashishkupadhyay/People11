@@ -492,7 +492,13 @@
   <data name="EngineFreeUpSpacePrimary" xml:space="preserve"><value>Free up space</value></data>
   <data name="EngineFreeUpSpaceCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="EngineFreeUpSpaceClose" xml:space="preserve"><value>Close</value></data>
-  <data name="EngineFreeUpSpaceDone" xml:space="preserve"><value>Freed {0}</value><comment>Read by Narrator after Free up space. {0} is a size.</comment></data></root>
+  <data name="EngineFreeUpSpaceDone" xml:space="preserve"><value>Freed {0}</value><comment>Read by Narrator after Free up space. {0} is a size.</comment></data>  <data name="EngineContactMessage.Content" xml:space="preserve"><value>Message</value><comment>UX-CHAT-60: under a shared contact who is on WhatsApp; opens the user's chat with them (plan-09 C3c)</comment></data>
+  <data name="EngineContactMessageName" xml:space="preserve"><value>Message {0}</value><comment>UX-CHAT-60: Narrator's name for that button; {0} is the contact's name</comment></data>
+  <data name="EngineBackToChats" xml:space="preserve"><value>Back to chats</value><comment>The open chat's Back button: its tooltip and Narrator's name (UX-SHELL-10)</comment></data>
+  <data name="EngineBackToChat" xml:space="preserve"><value>Back to the previous chat</value><comment>The same button after a contact card's "Message" opened this chat (UX-CHAT-60)</comment></data>
+  <data name="EngineBusinessAccount" xml:space="preserve"><value>Business Account</value><comment>UX-CHAT-61: under a verified business's name in the chat's header, as the phone shows it</comment></data>
+  <data name="EngineVerifiedBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Verified business</value><comment>UX-CHAT-61: Narrator's name for the blue badge after a business's name</comment></data>
+</root>
 
 
 

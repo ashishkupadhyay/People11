@@ -20,6 +20,7 @@ public static class ChatRowText
     public const string Yesterday = "EngineYesterday";
     public const string SelfTitle = "EngineSelfChatTitle";
     public const string SelfNameFormat = "EngineSelfChatName";
+    public const string BusinessAccount = "EngineBusinessAccount";
 
     /// <summary>The key of each kind's word, when the message has no text of its own to show.</summary>
     public static string KindKey(MessageKind kind) => $"EnginePreview{kind}";
@@ -39,6 +40,9 @@ public static class ChatRowText
         // The chat with oneself: "Personal notes", as WhatsApp names it on the phone (Ashish, 2026-12-23).
         if (row.Person is { IsMe: true }) return text(SelfTitle);
         if (row.Person is { Saved: true } saved && !string.IsNullOrWhiteSpace(saved.Name)) return saved.Name;
+        // A verified business shows the name WhatsApp checked, as on the phone and in Meta's order
+        // (saved name, verified name, number); an unverified one keeps its number (UX-CHAT-61).
+        if (IsVerifiedBusiness(row) && !string.IsNullOrWhiteSpace(row.Person!.Name)) return row.Person.Name.Trim();
         return ChatNumber(row) ?? PersonName(row.Person) ?? Hidden(row.Person) ?? text(UnknownPerson);
     }
 
@@ -47,10 +51,16 @@ public static class ChatRowText
     /// they chose, as the phone shows it (C3b retest 3). <see langword="null"/> when the title is a name.
     /// </summary>
     public static string? ChosenNameLine(ChatRow row) =>
-        row is { Kind: ChatKind.Person, Person: { IsMe: false, Saved: false, Name: { } name } }
+        row is { Kind: ChatKind.Person, Person: { IsMe: false, Saved: false, Verified: false, Name: { } name } }
         && !string.IsNullOrWhiteSpace(name) && ChatNumber(row) is not null
             ? ContactNameHelper.FormatPushName(name)
             : null;
+
+    /// <summary>A chat of two with a business whose name WhatsApp verified: the header shows the blue badge (UX-CHAT-61).</summary>
+    public static bool IsVerifiedBusiness(ChatRow row) => row is { Kind: ChatKind.Person, Person: { IsMe: false, Verified: true } };
+
+    /// <summary>"Business Account" under a verified business's name in the header, as on the phone; else <see langword="null"/>.</summary>
+    public static string? BusinessLine(ChatRow row, Func<string, string> text) => IsVerifiedBusiness(row) ? text(BusinessAccount) : null;
 
     /// <summary>The number of a chat of two, from the person's ID or the chat's own.</summary>
     private static string? ChatNumber(ChatRow row) => Number(row.Person?.Jid) ?? Number(row.Jid);
@@ -137,7 +147,8 @@ public static class ChatRowText
     {
         if (person is null) return null;
         // ADR-006: a name the person chose shows as "~Name", as in today's list (C1 retest, 2026-12-21).
-        if (!string.IsNullOrWhiteSpace(person.Name)) return person.Saved ? person.Name : ContactNameHelper.FormatPushName(person.Name);
+        // A verified business's name is no name it chose: without "~" (UX-CHAT-61).
+        if (!string.IsNullOrWhiteSpace(person.Name)) return person.Saved || person.Verified ? person.Name : ContactNameHelper.FormatPushName(person.Name);
         return Number(person.Jid) ?? Hidden(person);
     }
 

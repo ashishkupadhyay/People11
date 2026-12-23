@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Media.Animation;
 using People.Core.Helpers;
 using People.ViewModels.Engine;
 using Windows.Media.Core;
+using Windows.Media.Playback;
 using Windows.Storage.Pickers;
 
 namespace People.Views;
@@ -26,6 +27,9 @@ public sealed partial class EngineMediaViewer : UserControl
     private HashSet<MessageItemViewModel> _near = [];
     private Control? _returnFocus;
     private bool _opening;
+    /// <summary>The video shown's player, made for it and closed with it: none lives on after.</summary>
+    private MediaPlayer? _player;
+    private People.Core.Diagnostics.PerfProbe.Playback? _playback;
 
     public EngineMediaViewer()
     {
@@ -81,6 +85,21 @@ public sealed partial class EngineMediaViewer : UserControl
             if (ReferenceEquals(items[i], item)) return i;
         }
         return -1;
+    }
+
+    /// <summary>Whether a photo or video is shown.</summary>
+    public bool IsOpen => Visibility == Visibility.Visible;
+
+    /// <summary>
+    /// Closes and stops the video, on any way out of the chat: another chat, the archive, another
+    /// page, the tray, or the chat closing (C3b retest: the video kept playing over the next chat).
+    /// Focus goes nowhere then, since the bubble it came from is no longer on screen.
+    /// </summary>
+    public void Dismiss()
+    {
+        if (!IsOpen) return;
+        _returnFocus = null;
+        Close();
     }
 
     public void Close()
@@ -145,19 +164,31 @@ public sealed partial class EngineMediaViewer : UserControl
         if (item.FilePath is not { } path || !File.Exists(path)) return;
         if (Player is null) FindName(nameof(Player));
         if (Player is null) return;
-        Player.Source = MediaSource.CreateFromUri(new Uri(path));
+        StopVideo();
+        // Microsoft Learn ("Play audio and video with MediaPlayer"): a player set with SetMediaPlayer is
+        // the app's to close. Made here and closed in StopVideo, so its decoder and buffers go with it.
+        _player = new MediaPlayer { AutoPlay = true, Source = MediaSource.CreateFromUri(new Uri(path)) };
+        Player.SetMediaPlayer(_player);
         Player.Visibility = Visibility.Visible;
+        _playback = People.Core.Diagnostics.PerfProbe.PlaybackStarted();
     }
 
+    /// <summary>Learn's order: pause, drop the source, detach the player, then close both.</summary>
     private void StopVideo()
     {
-        if (Player is null) return;
-        if (Player.Source is MediaSource source)
+        if (_player is { } player)
         {
-            Player.Source = null;
-            source.Dispose();
+            _player = null;
+            if (player.PlaybackSession.CanPause) player.Pause();
+            var source = player.Source as MediaSource;
+            player.Source = null;
+            Player?.SetMediaPlayer(null);
+            source?.Dispose();
+            player.Dispose();
+            _playback?.Ended();
+            _playback = null;
         }
-        Player.Visibility = Visibility.Collapsed;
+        if (Player is not null) Player.Visibility = Visibility.Collapsed;
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

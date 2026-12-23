@@ -26,8 +26,14 @@ public sealed partial class EngineChatListPage : Page
         ViewModel = App.Current.Services.GetRequiredService<EngineChatListViewModel>();
         InitializeComponent();
         ConversationView.ViewModel = ViewModel.Conversation;
-        ConversationView.BackRequested += (_, _) => CloseChat();
+        ConversationView.BackRequested += (_, _) => GoBack();
         ViewModel.Conversation.Moved += OnChatMoved;
+        ViewModel.Conversation.OpenAsked += OnOpenAsked;
+        // The archive opening or closing leaves the chat's viewer too (C3b retest: a video kept playing).
+        ViewModel.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(EngineChatListViewModel.IsShowingArchived)) ConversationView.CloseViewer();
+        };
         LayoutStates.CurrentStateChanged += (_, args) => ViewModel.Conversation.ShowBack = args.NewState == NarrowState;
         Loaded += (_, _) => ViewModel.Conversation.ShowBack = LayoutStates.CurrentState == NarrowState;
 
@@ -42,9 +48,21 @@ public sealed partial class EngineChatListPage : Page
         _ = ViewModel.ActivateAsync();
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        // Another page (Settings, another network): no video plays on in the cached page.
+        ConversationView.CloseViewer();
+        base.OnNavigatedFrom(e);
+    }
+
     /// <summary>Back inside the archive goes to the chats. False when there is nothing to go back to here.</summary>
     public bool TryGoBack()
     {
+        if (ViewModel.Conversation.CanGoBackToChat)
+        {
+            GoBack();
+            return true;
+        }
         if (ViewModel.Conversation.HasChat && ViewModel.Conversation.ShowBack)
         {
             CloseChat();
@@ -60,8 +78,20 @@ public sealed partial class EngineChatListPage : Page
         if (sender is ListView { SelectedItem: ChatItemViewModel chat }) _ = ViewModel.OpenChatAsync(chat);
     }
 
+    /// <summary>The header's Back: to the chat a contact card's "Message" left, or out of the chat.</summary>
+    private async void GoBack()
+    {
+        if (ViewModel.Conversation.CanGoBackToChat && await ViewModel.GoBackToChatAsync() is { } chat)
+        {
+            ShowPicked(chat);
+            return;
+        }
+        CloseChat();
+    }
+
     private void CloseChat()
     {
+        ViewModel.ForgetTrail();
         ViewModel.Conversation.Close();
         ChatsList.SelectedItem = null;
         ArchivedList.SelectedItem = null;
@@ -77,6 +107,27 @@ public sealed partial class EngineChatListPage : Page
         }
         var list = ViewModel.Archived.Contains(chat) ? ArchivedList : ChatsList;
         list.SelectedItem = chat; // opens it, through SelectionChanged
+    }
+
+    /// <summary>
+    /// A contact card's "Message" (C3c): their chat opens, also an archived one or one the list hasn't read.
+    /// The list stays where it is: the chat is picked in it only when it shows there.
+    /// </summary>
+    private async void OnOpenAsked(object? sender, long chat)
+    {
+        if (await ViewModel.OpenLinkedChatAsync(chat) is { } opened) ShowPicked(opened);
+    }
+
+    /// <summary>Marks the open chat in the list on screen, or nothing when it isn't there. Opens nothing.</summary>
+    private void ShowPicked(ChatItemViewModel chat)
+    {
+        var (list, other, rows) = ViewModel.IsShowingArchived
+            ? (ArchivedList, ChatsList, ViewModel.Archived)
+            : (ChatsList, ArchivedList, ViewModel.Chats);
+        other.SelectedItem = null;
+        // SelectionChanged then finds the chat open already (OpenChatAsync), so the way back stays.
+        list.SelectedItem = rows.Contains(chat) ? chat : null;
+        if (list.SelectedItem is not null) list.ScrollIntoView(chat);
     }
 
     /// <summary>A row came on the screen: its profile photo is asked for when due (C3b).</summary>

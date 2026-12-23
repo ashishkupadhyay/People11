@@ -61,17 +61,64 @@ public static class PerfProbe
         var memory = way == Engine.VideoFrameWay.Kept ? string.Empty : Invariant($", {Memory(before)} -> {Memory(after)}");
         PerfLog.Detail("video-frame", Invariant(
             $"{how} in {totalMs} ms, making {makeMs} ms, video {videoWidth}x{videoHeight} px, frame {Kb(frameBytes)} KB{memory}{SinceChatOpen()}"));
-        if (way != Engine.VideoFrameWay.Kept) _ = LaterAsync(after);
+        if (way != Engine.VideoFrameWay.Kept) _ = LaterAsync(after, "video-frame-later");
     }
 
-    private static async Task LaterAsync(Reading after)
+    private static async Task LaterAsync(Reading after, string stage)
     {
         foreach (var (wait, label) in new[] { (5_000, "5 s"), (25_000, "30 s") })
         {
             await Task.Delay(wait).ConfigureAwait(false);
             var now = Reading.Now();
-            PerfLog.Detail("video-frame-later", Invariant(
+            PerfLog.Detail(stage, Invariant(
                 $"{label} after: {Memory(now)}, full collections since {now.Gen2Collections - after.Gen2Collections}"));
+        }
+    }
+
+    // Video playback
+
+    /// <summary>A video started playing in the viewer; <see cref="Playback.Ended"/> when it closes.</summary>
+    public static Playback PlaybackStarted() => new(Reading.Now());
+
+    /// <summary>
+    /// One video's playback (C3b retest: 150 MB while a 50-minute video played, over 180 MB after
+    /// seeking, and none of it in the log). The private working set is read every 2 s while it
+    /// plays, for its peak; at closing, and 5 s and 30 s later, to see whether all of it is given back.
+    /// </summary>
+    public sealed class Playback
+    {
+        private const int EveryMs = 2_000;
+        private readonly Reading _before;
+        private readonly long _started = Stopwatch.GetTimestamp();
+        private long _peak;
+        private int _ended;
+
+        internal Playback(Reading before)
+        {
+            _before = before;
+            _peak = before.PrivateWorkingSet;
+            _ = WatchAsync();
+        }
+
+        private async Task WatchAsync()
+        {
+            while (Volatile.Read(ref _ended) == 0)
+            {
+                await Task.Delay(EveryMs).ConfigureAwait(false);
+                var now = ProcessMemory.PrivateWorkingSet();
+                if (now > Interlocked.Read(ref _peak)) Interlocked.Exchange(ref _peak, now);
+            }
+        }
+
+        /// <summary>The viewer closed the player; once only.</summary>
+        public void Ended()
+        {
+            if (Interlocked.Exchange(ref _ended, 1) != 0) return;
+            var now = Reading.Now();
+            var peak = Math.Max(Interlocked.Read(ref _peak), now.PrivateWorkingSet);
+            PerfLog.Detail("video-playback", Invariant(
+                $"closed after {(long)Stopwatch.GetElapsedTime(_started).TotalSeconds} s: before {Mb(_before.PrivateWorkingSet)} MB, peak {Mb(peak)} MB, at closing {Memory(now)}"));
+            _ = LaterAsync(now, "video-playback-later");
         }
     }
 

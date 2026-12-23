@@ -65,9 +65,24 @@ public sealed partial class ChatItemViewModel : ObservableObject
     [ObservableProperty]
     public partial string PersonLine { get; private set; } = string.Empty;
 
+    /// <summary>A verified business: its header shows the blue badge; the list doesn't, as on the phone (UX-CHAT-61).</summary>
+    [ObservableProperty]
+    public partial bool IsVerified { get; private set; }
+
     /// <summary>The preview as one line, when it isn't a deleted message.</summary>
     [ObservableProperty]
     public partial string PreviewLine { get; private set; } = string.Empty;
+
+    /// <summary>"Ana: " or "You: " before the preview's icon and words; empty in a chat of two (UX-CHAT-62).</summary>
+    [ObservableProperty]
+    public partial string PreviewSender { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string PreviewBody { get; private set; } = string.Empty;
+
+    /// <summary>What the newest message is, for its icon; <see cref="MessageKind.Missing"/> for none.</summary>
+    [ObservableProperty]
+    public partial MessageKind PreviewKind { get; private set; }
 
     /// <summary>A deleted message: "You" or the sender before the icon (UX-CHAT-02).</summary>
     [ObservableProperty]
@@ -123,13 +138,18 @@ public sealed partial class ChatItemViewModel : ObservableObject
         Title = ChatRowText.Title(row, Text);
         // The chat with oneself shows the user's initials, not those of "Personal notes".
         Initials = IsGroup ? string.Empty : People.Core.Models.Chat.ExtractInitials(ChatRowText.OwnName(row) ?? Title);
-        PersonLine = ChatRowText.SelfLine(row, Text) ?? ChatRowText.ChosenNameLine(row) ?? string.Empty;
+        PersonLine = ChatRowText.SelfLine(row, Text) ?? ChatRowText.BusinessLine(row, Text) ?? ChatRowText.ChosenNameLine(row) ?? string.Empty;
+        IsVerified = ChatRowText.IsVerifiedBusiness(row);
 
         var (sender, body, deleted) = ChatRowText.Preview(row, Text);
         IsDeleted = deleted;
         DeletedPrefix = deleted && sender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, sender, string.Empty).TrimEnd() : string.Empty;
         DeletedText = deleted ? body : string.Empty;
         PreviewLine = ChatRowText.PreviewLine(row, Text);
+        // The same line in three parts, for the icon after the sender (UX-CHAT-62).
+        PreviewSender = !deleted && sender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, sender, string.Empty) : string.Empty;
+        PreviewBody = deleted ? string.Empty : body;
+        PreviewKind = !deleted && row.Preview is { } shown ? shown.Kind : MessageKind.Missing;
         ShowStatusIcon = row.Preview is { Sender.IsMe: true, Revoked: false };
         Status = row.Preview is { } preview ? StatusOf(preview) : default;
 

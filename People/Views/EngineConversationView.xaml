@@ -25,11 +25,16 @@
                 </LinearGradientBrush>
                 <SolidColorBrush x:Key="EnginePictureTextBrush" Color="White" />
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="#99000000" />
+                <!-- The verified badge (UX-CHAT-61): a blue with 3.8:1 or more on the Light and the Dark header. -->
+                <SolidColorBrush x:Key="EngineVerifiedBadgeBrush" Color="#1877F2" />
             </ResourceDictionary>
             <ResourceDictionary x:Key="HighContrast">
                 <SolidColorBrush x:Key="EnginePictureShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
                 <SolidColorBrush x:Key="EnginePictureTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                <SolidColorBrush x:Key="EngineVerifiedBadgeBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                <!-- The read ticks and a played note's blue: the app's brush has no contrast colour of its own. -->
+                <SolidColorBrush x:Key="ReadTickBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             </ResourceDictionary>
         </ResourceDictionary.ThemeDictionaries>
 
@@ -217,48 +222,18 @@
         <DataTemplate x:Key="VoiceBarOutgoingPlayed">
             <Rectangle Width="2" RadiusX="1" RadiusY="1" Height="{Binding}" VerticalAlignment="Center" Fill="{ThemeResource OutgoingBubbleTextBrush}" />
         </DataTemplate>
-        <!-- Only the voice slider's thumb shows (lightweight styling); no other Slider is in this view. -->
-        <SolidColorBrush x:Key="SliderTrackFill" Color="Transparent" />
-        <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="Transparent" />
-        <SolidColorBrush x:Key="SliderTrackFillPressed" Color="Transparent" />
-        <SolidColorBrush x:Key="SliderTrackFillDisabled" Color="Transparent" />
-        <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
-        <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
-        <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
-        <SolidColorBrush x:Key="SliderTrackValueFillDisabled" Color="Transparent" />
         <DataTemplate x:Key="VoiceIncomingTemplate" x:DataType="engine:MessageItemViewModel">
-            <!-- As on the phone (UX-CHAT-56): the sender's photo with the microphone at its lower right, play, and the
-                 waveform with the thumb on it; the length sits on the time's line, under the waveform's start. -->
+            <!-- A received note mirrors the user's own, as on Android (UX-CHAT-56, Ashish, 2026-12-23): play, the
+                 waveform with its dot, and the sender's photo at the right with the microphone at its lower left.
+                 The length sits under the waveform's start and the time under its end. In this order for the
+                 keyboard and Narrator too: play, the slider, then the speed while it plays. -->
             <Grid ColumnSpacing="6" Height="44" Margin="0,2,0,0">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="44" />
                     <ColumnDefinition Width="32" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="44" />
                 </Grid.ColumnDefinitions>
-                <Grid Visibility="{x:Bind ShowVoiceMic, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw">
-                    <PersonPicture Width="44" Height="44" DisplayName="{x:Bind VoicePersonName, Mode=OneWay}"
-                                   Initials="{x:Bind VoiceInitials, Mode=OneWay}"
-                                   helpers:ParticipantAccent.AvatarSeed="{x:Bind VoiceSeed, Mode=OneWay}"
-                                   helpers:EngineAvatar.Path="{x:Bind VoicePicturePath, Mode=OneWay}" />
-                    <Border Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                            Margin="0,0,-4,-2" Background="{ThemeResource IncomingBubbleBrush}">
-                        <Grid>
-                            <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
-                                      Visibility="{x:Bind IsVoiceUnplayed, Mode=OneWay}" />
-                            <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                      Visibility="{x:Bind IsVoicePlayed, Mode=OneWay}" />
-                        </Grid>
-                    </Border>
-                </Grid>
-                <Border Width="44" Height="44" CornerRadius="22" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
-                        Visibility="{x:Bind ShowAudioGlyph, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw">
-                    <FontIcon Glyph="&#xE8D6;" FontSize="20" Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
-                </Border>
-                <!-- While it is the player's, the speed takes the photo's place, as on the phone. -->
-                <Button x:Uid="EngineVoiceSpeedButton" HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="44" Height="24"
-                        Padding="4,0" CornerRadius="12" FontSize="12" Content="{x:Bind VoiceSpeed, Mode=OneWay}" Click="VoiceSpeed_Click"
-                        Visibility="{x:Bind IsVoiceCurrent, Mode=OneWay}" />
-                <Button Grid.Column="1" Width="32" Height="32" CornerRadius="16" Padding="0" VerticalAlignment="Center"
+                <Button Width="32" Height="32" CornerRadius="16" Padding="0" VerticalAlignment="Center"
                         Style="{StaticResource EnginePictureButtonStyle}" Click="Voice_Click" PointerEntered="Voice_Prepare" GotFocus="Voice_Prepare"
                         AutomationProperties.Name="{x:Bind VoiceAction, Mode=OneWay}">
                     <Grid Width="32" Height="32">
@@ -267,8 +242,8 @@
                                       Foreground="{ThemeResource IncomingBubbleTextBrush}" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
                 </Button>
-                <!-- The bars start and end where the thumb's middle can go, 9 epx in from each side. -->
-                <Grid Grid.Column="2" Width="209" Height="32" VerticalAlignment="Center">
+                <!-- The bars start and end where the dot's middle can go, 9 epx in from each side. -->
+                <Grid Grid.Column="1" Width="209" Height="32" VerticalAlignment="Center">
                     <ItemsControl Margin="9,0" ItemsSource="{x:Bind VoiceBars, Mode=OneWay}" ItemsPanel="{StaticResource VoiceBarsPanel}"
                                   ItemTemplate="{StaticResource VoiceBarIncoming}" VerticalAlignment="Center" IsTabStop="False"
                                   AutomationProperties.AccessibilityView="Raw" />
@@ -278,11 +253,64 @@
                                       ItemTemplate="{StaticResource VoiceBarIncomingPlayed}" Width="191" HorizontalAlignment="Left"
                                       VerticalAlignment="Center" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
-                    <!-- Seeking by click, drag and the arrow keys; only its thumb shows. -->
+                    <!-- The dot, grey until the user played the note (here or on the phone), then the read ticks'
+                         blue, as on Android. A slider's thumb can't change colour by binding, so the slider's own
+                         thumb is see-through and this dot follows the played width. -->
+                    <Grid Width="12" Height="12" Margin="3,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          AutomationProperties.AccessibilityView="Raw">
+                        <Grid.RenderTransform>
+                            <TranslateTransform X="{x:Bind VoicePlayedWidth, Mode=OneWay}" />
+                        </Grid.RenderTransform>
+                        <Ellipse Fill="{ThemeResource IncomingBubbleSubtextBrush}" Visibility="{x:Bind IsVoiceUnplayed, Mode=OneWay}" />
+                        <Ellipse Fill="{ThemeResource ReadTickBrush}" Visibility="{x:Bind IsVoicePlayed, Mode=OneWay}" />
+                    </Grid>
+                    <!-- Seeking by click, drag and the arrow keys; nothing of it shows. Its brushes are its own
+                         (lightweight styling): set on the whole view, they also hid the video player's seek bar
+                         and volume, which are in the view too (C3b retest, 2026-12-23). -->
                     <Slider Maximum="100" SmallChange="5" LargeChange="10" IsThumbToolTipEnabled="False" VerticalAlignment="Center"
                             Value="{x:Bind VoicePercent, Mode=TwoWay}" IsEnabled="{x:Bind IsHere, Mode=OneWay}"
-                            AutomationProperties.Name="{x:Bind VoiceName, Mode=OneWay}" />
+                            AutomationProperties.Name="{x:Bind VoiceName, Mode=OneWay}">
+                        <Slider.Resources>
+                            <SolidColorBrush x:Key="SliderTrackFill" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackFillPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackFillDisabled" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackValueFillDisabled" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderOuterThumbBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBackgroundDisabled" Color="Transparent" />
+                        </Slider.Resources>
+                    </Slider>
                 </Grid>
+                <Grid Grid.Column="2" Visibility="{x:Bind ShowVoiceMic, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw">
+                    <PersonPicture Width="44" Height="44" DisplayName="{x:Bind VoicePersonName, Mode=OneWay}"
+                                   Initials="{x:Bind VoiceInitials, Mode=OneWay}"
+                                   helpers:ParticipantAccent.AvatarSeed="{x:Bind VoiceSeed, Mode=OneWay}"
+                                   helpers:EngineAvatar.Path="{x:Bind VoicePicturePath, Mode=OneWay}" />
+                    <Border Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Margin="-4,0,0,-2" Background="{ThemeResource IncomingBubbleBrush}">
+                        <Grid>
+                            <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
+                                      Visibility="{x:Bind IsVoiceUnplayed, Mode=OneWay}" />
+                            <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource ReadTickBrush}"
+                                      Visibility="{x:Bind IsVoicePlayed, Mode=OneWay}" />
+                        </Grid>
+                    </Border>
+                </Grid>
+                <Border Grid.Column="2" Width="44" Height="44" CornerRadius="22" Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                        Visibility="{x:Bind ShowAudioGlyph, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw">
+                    <FontIcon Glyph="&#xE8D6;" FontSize="20" Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
+                </Border>
+                <!-- While it is the player's, the speed takes the photo's place, as on the phone: here at the right. -->
+                <Button x:Uid="EngineVoiceSpeedButton" Grid.Column="2" HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="44" Height="24"
+                        Padding="4,0" CornerRadius="12" FontSize="12" Content="{x:Bind VoiceSpeed, Mode=OneWay}" Click="VoiceSpeed_Click"
+                        Visibility="{x:Bind IsVoiceCurrent, Mode=OneWay}" />
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="VoiceOutgoingTemplate" x:DataType="engine:MessageItemViewModel">
@@ -337,10 +365,23 @@
                                       ItemTemplate="{StaticResource VoiceBarOutgoingPlayed}" Width="191" HorizontalAlignment="Left"
                                       VerticalAlignment="Center" IsTabStop="False" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
-                    <!-- Seeking by click, drag and the arrow keys; only its thumb shows. -->
+                    <!-- Seeking by click, drag and the arrow keys; only its thumb shows. The track's brushes are
+                         this slider's own (lightweight styling): set on the whole view, they also hid the video
+                         player's seek bar and volume, which are in the view too (C3b retest, 2026-12-23). -->
                     <Slider Maximum="100" SmallChange="5" LargeChange="10" IsThumbToolTipEnabled="False" VerticalAlignment="Center"
                             Value="{x:Bind VoicePercent, Mode=TwoWay}" IsEnabled="{x:Bind IsHere, Mode=OneWay}"
-                            AutomationProperties.Name="{x:Bind VoiceName, Mode=OneWay}" />
+                            AutomationProperties.Name="{x:Bind VoiceName, Mode=OneWay}">
+                        <Slider.Resources>
+                            <SolidColorBrush x:Key="SliderTrackFill" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackFillPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackFillDisabled" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackValueFill" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderTrackValueFillDisabled" Color="Transparent" />
+                        </Slider.Resources>
+                    </Slider>
                 </Grid>
             </Grid>
         </DataTemplate>
@@ -358,12 +399,19 @@
 
         <!-- Someone else's message: left, IncomingBubbleBrush, the sender's name in a group (UX-CHAT-14). -->
         <DataTemplate x:Key="TheirsTemplate" x:DataType="engine:MessageItemViewModel">
-            <Grid Margin="{x:Bind helpers:EngineBubbleShape.Gap(TopGap), Mode=OneWay}" Padding="8,0,56,0" HorizontalAlignment="Left"
-                  AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
+            <Grid Margin="{x:Bind helpers:EngineBubbleShape.Gap(TopGap), Mode=OneWay}" Padding="{x:Bind helpers:EngineBubbleShape.TheirsPadding(HasSenderColumn), Mode=OneWay}"
+                  HorizontalAlignment="Left" AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
+                <!-- In a group, the sender's photo beside their run's first bubble, as on Android (C3c, UX-CHAT-60). -->
+                <PersonPicture x:Name="SenderPhoto" x:Load="{x:Bind ShowSenderPhoto, Mode=OneWay}" Grid.RowSpan="2" Width="28" Height="28"
+                               HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{x:Bind helpers:EngineBubbleShape.SenderPhotoMargin}"
+                               Initials="{x:Bind SenderInitials, Mode=OneWay}" DisplayName="{x:Bind SenderName, Mode=OneWay}"
+                               helpers:ParticipantAccent.AvatarSeed="{x:Bind SenderSeed, Mode=OneWay}"
+                               helpers:EngineAvatar.Path="{x:Bind SenderPicturePath, Mode=OneWay}"
+                               AutomationProperties.AccessibilityView="Raw" />
                 <!-- The tail of a run's first bubble (UX-CHAT-36). -->
                 <Path Data="M 2.812,0 H 8 V 11.193 L 1.533,3.568 C 0.5,2.25 1.062,0 2.812,0 Z"
                       Fill="{ThemeResource IncomingBubbleBrush}" HorizontalAlignment="Left" VerticalAlignment="Top"
@@ -406,7 +454,13 @@
                             </Grid.ColumnDefinitions>
                             <FontIcon Glyph="{x:Bind CardGlyph, Mode=OneWay}" FontSize="20" VerticalAlignment="Top" Margin="0,2,0,0"
                                       Foreground="{ThemeResource IncomingBubbleSubtextBrush}" Visibility="{x:Bind ShowCardGlyph, Mode=OneWay}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
+                            <!-- One shared contact: their photo or initials, as on Android (C3c, UX-CHAT-60). -->
+                            <PersonPicture x:Name="ContactPhotoIn" x:Load="{x:Bind IsSingleContact, Mode=OneWay}" Width="40" Height="40" VerticalAlignment="Center"
+                                           Initials="{x:Bind ContactInitials, Mode=OneWay}" DisplayName="{x:Bind CardTitle, Mode=OneWay}"
+                                           helpers:ParticipantAccent.AvatarSeed="{x:Bind ContactSeed, Mode=OneWay}"
+                                           helpers:EngineAvatar.Path="{x:Bind ContactPicturePath, Mode=OneWay}"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{ThemeResource IncomingBubbleTextBrush}" />
                                 <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
@@ -414,6 +468,12 @@
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
                         </Grid>
+                        <!-- Their chat opens from "Message", under a line across the card (C3c, UX-CHAT-60). -->
+                        <StackPanel x:Name="ContactMessageIn" x:Load="{x:Bind CanMessageContact, Mode=OneWay}" Margin="-8,2,-8,-6">
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                            <HyperlinkButton x:Uid="EngineContactMessage" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                             Click="ContactMessage_Click" AutomationProperties.Name="{x:Bind ContactMessageName, Mode=OneWay}" />
+                        </StackPanel>
                         <!-- A document (C3a test): its first page across the top, then its name, pages, size and type, and
                              what a click does; it downloads, then opens in its app (SEC-FILE-01 to SEC-FILE-03). -->
                         <Grid Margin="-4,-2,-4,0" Visibility="{x:Bind IsDocument, Mode=OneWay}">
@@ -519,10 +579,10 @@
                         <!-- Time at the bubble's bottom corner (UX-CHAT-16). -->
                         <!-- A voice note's length sits on the time's line, under the waveform's start (UX-CHAT-56). -->
                         <Grid Visibility="{x:Bind IsFramed, Mode=OneWay}">
-                        <TextBlock x:Name="VoiceLengthIn" x:Load="{x:Bind IsVoice, Mode=OneWay}" Margin="97,0,0,0" HorizontalAlignment="Left"
+                        <TextBlock x:Name="VoiceLengthIn" x:Load="{x:Bind IsVoice, Mode=OneWay}" Margin="47,0,0,0" HorizontalAlignment="Left"
                                    Text="{x:Bind VoiceTime, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource IncomingBubbleSubtextBrush}" AutomationProperties.AccessibilityView="Raw" />
-                        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
+                        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="{x:Bind helpers:EngineBubbleShape.TheirVoiceTime(IsVoice), Mode=OneWay}">
                             <FontIcon Glyph="&#xE735;" FontSize="10" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                       Visibility="{x:Bind IsStarred, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind EditedLabel, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
@@ -587,7 +647,13 @@
                             </Grid.ColumnDefinitions>
                             <FontIcon Glyph="{x:Bind CardGlyph, Mode=OneWay}" FontSize="20" VerticalAlignment="Top" Margin="0,2,0,0"
                                       Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" Visibility="{x:Bind ShowCardGlyph, Mode=OneWay}" />
-                            <StackPanel Grid.Column="1" Spacing="2">
+                            <!-- One shared contact: their photo or initials, as on Android (C3c, UX-CHAT-60). -->
+                            <PersonPicture x:Name="ContactPhotoOut" x:Load="{x:Bind IsSingleContact, Mode=OneWay}" Width="40" Height="40" VerticalAlignment="Center"
+                                           Initials="{x:Bind ContactInitials, Mode=OneWay}" DisplayName="{x:Bind CardTitle, Mode=OneWay}"
+                                           helpers:ParticipantAccent.AvatarSeed="{x:Bind ContactSeed, Mode=OneWay}"
+                                           helpers:EngineAvatar.Path="{x:Bind ContactPicturePath, Mode=OneWay}"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
                                 <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
@@ -595,6 +661,18 @@
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
                         </Grid>
+                        <!-- Their chat opens from "Message", under a line across the card (C3c, UX-CHAT-60). -->
+                        <StackPanel x:Name="ContactMessageOut" x:Load="{x:Bind CanMessageContact, Mode=OneWay}" Margin="-8,2,-8,-6">
+                            <!-- On the accent bubble the accent link wouldn't show: the bubble's own text colour. -->
+                            <StackPanel.Resources>
+                                <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="OutgoingBubbleTextBrush" />
+                                <StaticResource x:Key="HyperlinkButtonForegroundPointerOver" ResourceKey="OutgoingBubbleTextBrush" />
+                                <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="OutgoingBubbleSubtextBrush" />
+                            </StackPanel.Resources>
+                            <Border Height="1" Background="{ThemeResource OutgoingBubbleSubtextBrush}" Opacity="0.4" />
+                            <HyperlinkButton x:Uid="EngineContactMessage" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                             Click="ContactMessage_Click" AutomationProperties.Name="{x:Bind ContactMessageName, Mode=OneWay}" />
+                        </StackPanel>
                         <!-- A document (C3a test): its first page across the top, then its name, pages, size and type, and
                              what a click does; it downloads, then opens in its app (SEC-FILE-01 to SEC-FILE-03). -->
                         <Grid Margin="-4,-2,-4,0" Visibility="{x:Bind IsDocument, Mode=OneWay}">
@@ -766,8 +844,10 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Button x:Uid="EngineChatBack" Style="{ThemeResource NavigationBackButtonNormalStyle}"
-                    Visibility="{x:Bind ViewModel.ShowBack, Mode=OneWay}" Click="Back_Click"
+            <Button Style="{ThemeResource NavigationBackButtonNormalStyle}"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.BackLabel, Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind ViewModel.BackLabel, Mode=OneWay}"
+                    Visibility="{x:Bind ViewModel.ShowBackButton, Mode=OneWay}" Click="Back_Click"
                     AutomationProperties.AutomationId="EngineChatBackBtn" />
             <PersonPicture Grid.Column="1" Width="40" Height="40"
                            IsGroup="{x:Bind ViewModel.ShowsGroupGlyph, Mode=OneWay}"
@@ -776,9 +856,17 @@
                            helpers:ParticipantAccent.AvatarSeed="{x:Bind ViewModel.ColorSeed, Mode=OneWay}"
                            helpers:EngineAvatar.Path="{x:Bind ViewModel.PicturePath, Mode=OneWay}"
                            AutomationProperties.AccessibilityView="Raw" />
-            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                <TextBlock Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}"
-                           TextTrimming="CharacterEllipsis" MaxLines="1" />
+            <StackPanel x:Name="HeaderTitleArea" Grid.Column="2" VerticalAlignment="Center" Spacing="2"
+                        SizeChanged="HeaderTitleArea_SizeChanged">
+                <!-- A verified business: WhatsApp's blue badge after the name, which trims before it (UX-CHAT-61). -->
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock x:Name="HeaderTitle" Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}"
+                               TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    <TextBlock x:Name="VerifiedBadge" x:Uid="EngineVerifiedBadge" FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                               Text="&#xEC61;" FontSize="14" VerticalAlignment="Center"
+                               Foreground="{ThemeResource EngineVerifiedBadgeBrush}"
+                               Visibility="{x:Bind ViewModel.IsVerified, Mode=OneWay}" />
+                </StackPanel>
                 <TextBlock Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxLines="1"
                            Visibility="{x:Bind ViewModel.Subtitle, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
@@ -863,9 +951,12 @@
             <InfoBar.RenderTransform>
                 <TranslateTransform x:Name="DownloadErrorBarOffset" />
             </InfoBar.RenderTransform>
-            <!-- C3b retest 3: the core remembers a file that failed for good; this asks the phone again. -->
+            <!-- C3b retest 3: the core remembers a file that failed for good; this asks the phone again.
+                 Right-aligned, beside the close button on one line and at the text's end when the bar wraps, as
+                 Microsoft Learn's InfoBar page offers and its Buttons page asks for a button in a container
+                 (Ashish's C3b test: left after the message, it sat in the middle of a wide bar). -->
             <InfoBar.ActionButton>
-                <Button x:Name="DownloadTryAgainButton" x:Uid="EngineDownloadTryAgain" Click="OnDownloadTryAgain"
+                <Button x:Name="DownloadTryAgainButton" x:Uid="EngineDownloadTryAgain" Click="OnDownloadTryAgain" HorizontalAlignment="Right"
                         AutomationProperties.AutomationId="EngineDownloadTryAgain" />
             </InfoBar.ActionButton>
         </InfoBar>

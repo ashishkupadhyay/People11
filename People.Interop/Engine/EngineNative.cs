@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 7;
+    public const uint ExpectedAbiVersion = 8;
 
     static EngineNative()
     {
@@ -33,6 +33,9 @@ internal static unsafe partial class EngineNative
     [LibraryImport(DllName)]
     public static partial int pe_chat_page(
         EngineHandle engine, int folder, int hasAfter, long pinnedTsMs, long lastTsMs, long chatId, int count, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_chat(EngineHandle engine, long chat, ulong requestId);
 
     [LibraryImport(DllName)]
     public static partial int pe_changes(EngineHandle engine, long rev, ulong requestId);
@@ -79,6 +82,10 @@ internal static unsafe partial class EngineNative
     /// <summary>A video's first frame was kept beside it (ABI 7). Answers <c>{"marked": …}</c>: false when the video is no longer here.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_frame_kept(EngineHandle engine, long message, long bytes, string folder, ulong requestId);
+
+    /// <summary>A person's profile photo by their JID (ABI 8, C3c). Answers <c>{"path": …, "chat": …}</c>, each null without one.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_person_picture(EngineHandle engine, string jid, string folder, ulong requestId);
 
     /// <summary>A chat's profile photo, into the avatars folder. Answers <c>{"path": …}</c>, null without one.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]

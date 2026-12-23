@@ -98,6 +98,18 @@ internal sealed partial class FakeEngine : IEngineClient
         return Task.FromResult(page);
     }
 
+    /// <summary>The chats <see cref="ReadChatAsync"/> was asked for.</summary>
+    public List<long> ChatsAsked { get; } = [];
+
+    public Task<ChatRow?> ReadChatAsync(long id, CancellationToken ct = default)
+    {
+        lock (_chats)
+        {
+            ChatsAsked.Add(id);
+            return Task.FromResult(_chats.TryGetValue(id, out var chat) ? chat.Row : null);
+        }
+    }
+
     public Task<ChatChanges> ReadChangesAsync(long rev, CancellationToken ct = default)
     {
         lock (_chats)

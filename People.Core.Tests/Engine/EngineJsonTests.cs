@@ -57,6 +57,15 @@ public sealed class EngineJsonTests
     }
 
     [TestMethod]
+    public void ReadPersonPhoto_ReadsThePhotoAndTheirChat()
+    {
+        Assert.AreEqual(new PersonPhoto(null, null), EngineJson.ReadPersonPhoto("""{"path":null,"chat":null}"""));
+        Assert.AreEqual(new PersonPhoto(@"C:\made-up\avatars\3-1.jpg", 7), EngineJson.ReadPersonPhoto("""{"path":"C:\\made-up\\avatars\\3-1.jpg","chat":7}"""));
+        Assert.ThrowsExactly<EngineException>(() => EngineJson.ReadPersonPhoto("""{"path":"3-1.jpg","chat":7}"""), "only a full path");
+        Assert.ThrowsExactly<EngineException>(() => EngineJson.ReadPersonPhoto("""{"path":null,"chat":0}"""), "a chat ID is positive");
+    }
+
+    [TestMethod]
     public void ReadChangesAndUnread_ReadEveryField()
     {
         var changes = EngineJson.ReadChanges("""{"rev":5,"chats":[],"merged":[{"gone":3,"into":1}],"people":[4],"historyWaiting":2}""");

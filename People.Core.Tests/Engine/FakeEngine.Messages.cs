@@ -189,6 +189,25 @@ internal sealed partial class FakeEngine
         return Task.FromResult(PictureFiles.TryGetValue(chat, out var name) ? Path.Combine(folder, name) : null);
     }
 
+    /// <summary>People whose photos were asked for, by JID; <see cref="PersonPhotos"/> answers.</summary>
+    public List<string> PeopleAsked { get; } = [];
+
+    public Dictionary<string, PersonPhoto> PersonPhotos { get; } = [];
+
+    /// <summary>The next person's photo fails with this.</summary>
+    public EngineError? PersonPhotoFails { get; set; }
+
+    public Task<PersonPhoto> PersonPhotoAsync(string jid, string folder, CancellationToken ct = default)
+    {
+        PeopleAsked.Add(jid);
+        if (PersonPhotoFails is { } error)
+        {
+            PersonPhotoFails = null;
+            return Task.FromException<PersonPhoto>(new EngineException(error, "person photo"));
+        }
+        return Task.FromResult(PersonPhotos.TryGetValue(jid, out var photo) ? photo : new PersonPhoto(null, null));
+    }
+
     public bool CancelDownload(long message)
     {
         Cancelled.Add(message);
