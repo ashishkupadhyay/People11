@@ -32,8 +32,17 @@ public sealed partial class EngineChatListPage : Page
         // The archive opening or closing leaves the chat's viewer too (C3b retest: a video kept playing).
         ViewModel.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(EngineChatListViewModel.IsShowingArchived)) ConversationView.CloseViewer();
+            if (args.PropertyName != nameof(EngineChatListViewModel.IsShowingArchived)) return;
+            ConversationView.CloseViewer();
+            FollowOpenChat();
         };
+        ViewModel.Conversation.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(EngineConversationViewModel.ChatId)) FollowOpenChat();
+        };
+        // The open chat moving into the list on screen (unarchived on the phone) is picked there too.
+        ChatsList.Items.VectorChanged += (_, args) => FollowInsertedChat(args.CollectionChange);
+        ArchivedList.Items.VectorChanged += (_, args) => FollowInsertedChat(args.CollectionChange);
         LayoutStates.CurrentStateChanged += (_, args) => ViewModel.Conversation.ShowBack = args.NewState == NarrowState;
         Loaded += (_, _) => ViewModel.Conversation.ShowBack = LayoutStates.CurrentState == NarrowState;
 
@@ -81,9 +90,9 @@ public sealed partial class EngineChatListPage : Page
     /// <summary>The header's Back: to the chat a contact card's "Message" left, or out of the chat.</summary>
     private async void GoBack()
     {
-        if (ViewModel.Conversation.CanGoBackToChat && await ViewModel.GoBackToChatAsync() is { } chat)
+        if (ViewModel.Conversation.CanGoBackToChat && await ViewModel.GoBackToChatAsync() is not null)
         {
-            ShowPicked(chat);
+            ShowPicked();
             return;
         }
         CloseChat();
@@ -93,8 +102,29 @@ public sealed partial class EngineChatListPage : Page
     {
         ViewModel.ForgetTrail();
         ViewModel.Conversation.Close();
-        ChatsList.SelectedItem = null;
-        ArchivedList.SelectedItem = null;
+        FollowOpenChat();
+    }
+
+    /// <summary>
+    /// The list on screen picks the open chat, or nothing when it isn't there; the other list picks
+    /// nothing (C4 retest: back from the archive, the list kept an older chat picked while another
+    /// was open, and a click on it did nothing, as a picked row raises no SelectionChanged). Picking
+    /// the open chat opens nothing again (OpenChatAsync). UX-CHAT-71.
+    /// </summary>
+    private void FollowOpenChat()
+    {
+        var (shown, hidden, rows) = ViewModel.IsShowingArchived
+            ? (ArchivedList, ChatsList, ViewModel.Archived)
+            : (ChatsList, ArchivedList, ViewModel.Chats);
+        hidden.SelectedItem = null;
+        var open = ViewModel.Conversation.ChatId;
+        var chat = open == 0 ? null : rows.FirstOrDefault(row => row.Id == open);
+        if (!ReferenceEquals(shown.SelectedItem, chat)) shown.SelectedItem = chat;
+    }
+
+    private void FollowInsertedChat(Windows.Foundation.Collections.CollectionChange change)
+    {
+        if (change is Windows.Foundation.Collections.CollectionChange.ItemInserted or Windows.Foundation.Collections.CollectionChange.Reset) FollowOpenChat();
     }
 
     /// <summary>The open chat became part of another: that one opens in its place.</summary>
@@ -115,19 +145,16 @@ public sealed partial class EngineChatListPage : Page
     /// </summary>
     private async void OnOpenAsked(object? sender, long chat)
     {
-        if (await ViewModel.OpenLinkedChatAsync(chat) is { } opened) ShowPicked(opened);
+        if (await ViewModel.OpenLinkedChatAsync(chat) is not null) ShowPicked();
     }
 
-    /// <summary>Marks the open chat in the list on screen, or nothing when it isn't there. Opens nothing.</summary>
-    private void ShowPicked(ChatItemViewModel chat)
+    /// <summary>Marks the open chat in the list on screen, or nothing when it isn't there, and shows its row. Opens nothing.</summary>
+    private void ShowPicked()
     {
-        var (list, other, rows) = ViewModel.IsShowingArchived
-            ? (ArchivedList, ChatsList, ViewModel.Archived)
-            : (ChatsList, ArchivedList, ViewModel.Chats);
-        other.SelectedItem = null;
         // SelectionChanged then finds the chat open already (OpenChatAsync), so the way back stays.
-        list.SelectedItem = rows.Contains(chat) ? chat : null;
-        if (list.SelectedItem is not null) list.ScrollIntoView(chat);
+        FollowOpenChat();
+        var list = ViewModel.IsShowingArchived ? ArchivedList : ChatsList;
+        if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem);
     }
 
     /// <summary>A row came on the screen: its profile photo is asked for when due (C3b).</summary>

@@ -106,33 +106,66 @@ public static class ChatRowText
             return (sender, text(preview.Sender.IsMe ? YouDeleted : Deleted), true);
         }
 
+        return (sender, Body(preview.Kind, preview.Text, preview.FileName, preview.DurationMs, text, preview.Sender.IsMe), false);
+    }
+
+    /// <summary>What a message is in the list, after its icon: its words, a voice note's length, a file's name, else its kind.</summary>
+    private static string Body(MessageKind kind, string? text, string? fileName, long? durationMs, Func<string, string> strings, bool mine = false)
+    {
+        // A call is the one notice the list shows, as the phone does (C4 retest); the core gives its type
+        // as the words.
+        if (kind == MessageKind.System)
+        {
+            return NoticeTypes.Call(text) is { } call ? MessageText.CallCard(call, mine, null, strings).Title : strings(KindKey(kind));
+        }
         // WhatsApp's formatting marks don't show in the list (C3c retest: a leading "*").
-        var words = OneLine(MessageMarks.Strip(preview.Text));
-        var body = preview.Kind switch
+        var words = OneLine(MessageMarks.Strip(text));
+        return kind switch
         {
             MessageKind.Text => words ?? string.Empty,
-            MessageKind.Voice => string.Format(CultureInfo.CurrentCulture, text(VoiceFormat), Duration(preview.DurationMs)),
-            MessageKind.Document => words ?? OneLine(preview.FileName) ?? text(KindKey(preview.Kind)),
-            // A caption, a poll's question, an event's name: they say more than the kind's word.
-            _ => words ?? text(KindKey(preview.Kind)),
+            MessageKind.Voice => string.Format(CultureInfo.CurrentCulture, strings(VoiceFormat), Duration(durationMs)),
+            MessageKind.Document => words ?? OneLine(fileName) ?? strings(KindKey(kind)),
+            // A caption, a poll's question, an event's name, a contact's name: they say more than the kind's word.
+            _ => words ?? strings(KindKey(kind)),
         };
-        return (sender, body, false);
+    }
+
+    /// <summary>
+    /// A reaction line in three parts, for the icon of what was reacted to inside the quote, as the phone
+    /// has it (C4 retest: "You reacted 👍 to "👤 Mithun""): the words before it, the kind, and the rest.
+    /// <see langword="null"/> when the newest thing isn't a reaction.
+    /// </summary>
+    public static (string Before, MessageKind Kind, string After)? ReactionParts(ChatRow row, Func<string, string> text)
+    {
+        if (row.Preview is not { Reaction: { } reaction }) return null;
+        const string Mark = "\u0001";
+        var line = ReactionLine(row, reaction, text, Mark);
+        var at = line.IndexOf(Mark, StringComparison.Ordinal);
+        if (at < 0) return (line, MessageKind.Text, string.Empty);
+        var target = Body(reaction.Kind, reaction.Text, reaction.FileName, reaction.DurationMs, text);
+        return (line[..at], reaction.Kind, target + line[(at + Mark.Length)..]);
     }
 
     /// <summary>
     /// A newer reaction, as the phone puts it: "You reacted 👍 to "hello"", "Ana reacted 👍 to "hello""
     /// in a group, "Reacted 👍 to "hello"" in a chat of two (whose name is the row's title). The message
-    /// reacted to is its words, or its kind's word.
+    /// reacted to reads as it would as the newest message (<see cref="Body"/>).
     /// </summary>
-    private static string ReactionLine(ChatRow row, PreviewReaction reaction, Func<string, string> text)
+    private static string ReactionLine(ChatRow row, PreviewReaction reaction, Func<string, string> text, string? target = null)
     {
-        var target = OneLine(MessageMarks.Strip(reaction.Text)) ?? text(KindKey(reaction.Kind));
+        target ??= Body(reaction.Kind, reaction.Text, reaction.FileName, reaction.DurationMs, text);
         var culture = CultureInfo.CurrentCulture;
         if (reaction.ByMe) return string.Format(culture, text(YouReacted), reaction.Emoji, target);
         if (row.Kind == ChatKind.Person) return string.Format(culture, text(SomeoneReacted), reaction.Emoji, target);
         var name = OneLine(reaction.Name) ?? text(UnknownPerson);
         return string.Format(culture, text(Reacted), name, reaction.Emoji, target);
     }
+
+    /// <summary>
+    /// Whether the list shows who sent the newest message: not the user's own in a chat of two, where the
+    /// ticks say it (UX-CHAT-69, the phone's list). The accessible name keeps "You" (UX-A11Y-04).
+    /// </summary>
+    public static bool ShowsSender(ChatRow row) => !(row.Kind == ChatKind.Person && row.Preview is { Sender.IsMe: true });
 
     /// <summary>The preview as one line: "You: hello", "Ana: Photo".</summary>
     public static string PreviewLine(ChatRow row, Func<string, string> text)

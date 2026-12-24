@@ -21,6 +21,8 @@
   <ItemGroup>
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <Content Include="Assets\SplashScreen.png" />
+    <!-- The licences of third-party material, shipped with the app (Fluent UI System Icons: MIT). -->
+    <Content Include="ThirdPartyNotices.txt" />
     <Content Include="Assets\LockScreenLogo.scale-200.png" />
     <Content Include="Assets\Square150x150Logo.scale-200.png" />
     <Content Include="Assets\Square44x44Logo.scale-200.png" />

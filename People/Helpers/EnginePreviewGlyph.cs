@@ -23,6 +23,7 @@ public static class EnginePreviewGlyph
         MessageKind.Contacts => "\uE77B",       // Contact
         MessageKind.Poll => "\uE9D5",           // CheckList
         MessageKind.Event => "\uE787",          // Calendar
+        MessageKind.System => "\uE717",         // Phone: a call is the one notice a preview can be (UX-CHAT-70)
         _ => string.Empty,
     };
 

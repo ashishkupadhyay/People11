@@ -7,7 +7,20 @@ namespace People.Core.Engine;
 
 /// <summary>What a card shows for a message without a picture: a glyph, a line and a second line.</summary>
 /// <param name="Glyph">A Segoe Fluent Icons code point.</param>
-public sealed record MessageCard(string Glyph, string Title, string Detail);
+/// <param name="Icon">A drawn icon where Segoe Fluent Icons has none (<see cref="CallIcons"/>); then <paramref name="Glyph"/> is unused.</param>
+/// <param name="Missed">Shown in the critical colour, as the phone shows a missed call in red (UX-CHAT-70).</param>
+public sealed record MessageCard(string Glyph, string Title, string Detail, string Icon = "", bool Missed = false);
+
+/// <summary>
+/// The drawn call icons, from Fluent UI System Icons (MIT, ThirdPartyNotices.txt): Segoe Fluent Icons
+/// has IncomingCall, DeclineCall, Video and VideoChat but no outgoing, missed or group call (C4 retest).
+/// </summary>
+public static class CallIcons
+{
+    public const string Outbound = "outbound";
+    public const string Missed = "missed";
+    public const string Group = "group";
+}
 
 /// <summary>The preview a sender attached to a link (UX-CHAT-31): nothing is fetched for it (SEC-FILE-09).</summary>
 /// <param name="Host">The real host, in its ASCII form, so a look-alike name shows as what it is (SEC-FILE-05).</param>
@@ -36,6 +49,10 @@ public static class MessageText
     public const string YouObject = "EngineNoticeYou";
     public const string NoticeOther = "EngineNoticeOther";
     public const string TimerOff = "EngineNoticeTimerOff";
+    /// <summary>Who did a group change the history doesn't name (UX-CHAT-68): never "You".</summary>
+    public const string Someone = "EngineNoticeSomeone";
+    /// <summary>The last two of a list of people: "Ana and Ben".</summary>
+    public const string ListAnd = "EngineNoticeListAnd";
     public const string Days = "EngineMsgDays";
     public const string Hours = "EngineMsgHours";
     /// <summary>"Voice message" without its length: the preview's words have a place for it (C2 test).</summary>
@@ -133,7 +150,7 @@ public static class MessageText
     /// <summary>The card of a message without a picture or words of its own.</summary>
     public static MessageCard Card(MessageRow row, Func<string, string> text)
     {
-        if (NoticeTypes.Call(row) is { } call) return CallCard(row, call, text);
+        if (NoticeTypes.Call(row) is { } call) return CallCard(call, row.IsMine, Number(row.Details, "seconds"), text);
         var kindWord = KindWord(row.Kind, text);
         var media = row.Media;
         switch (row.Kind)
@@ -177,16 +194,31 @@ public static class MessageText
     }
 
     /// <summary>
-    /// A call (plan-09 C4, item 1), on the caller's side as on the phone: "Missed voice call" for
-    /// someone else's, "Voice call" and "No answer" for the user's own, "Voice call" and "Answered on
-    /// another device" for one the phone took, and "Missed call" when the kind isn't known.
+    /// A call (plan-09 C4, item 1), on the caller's side as on the phone: "Missed voice call" in red for
+    /// someone else's, "Voice call" and "No answer" for the user's own, "Voice call" and its length (or
+    /// "Answered on another device") for one the phone took, "Declined on another device" for one it
+    /// declined, and "Missed call" when the kind isn't known. Each case has its own icon (UX-CHAT-70).
     /// </summary>
-    private static MessageCard CallCard(MessageRow row, CallNotice call, Func<string, string> text)
+    public static MessageCard CallCard(CallNotice call, bool mine, long? seconds, Func<string, string> text)
     {
-        var glyph = call.Video ? "\uE714" : "\uE717";
-        if (!call.KindKnown) return new(glyph, text("EngineCallMissed"), string.Empty);
-        if (call.Answered) return new(glyph, text(call.Video ? "EngineCallVideo" : "EngineCallVoice"), text("EngineCallAnsweredElsewhere"));
-        if (row.IsMine) return new(glyph, text(call.Video ? "EngineCallVideo" : "EngineCallVoice"), text("EngineCallNoAnswer"));
+        var title = text(call.Video ? "EngineCallVideo" : "EngineCallVoice");
+        // A group call has its own icon whatever happened to it; so does a video call, as Segoe Fluent
+        // Icons has no video call with a direction.
+        (string Glyph, string Icon)? kind = (call.Group, call.Video) switch
+        {
+            (true, true) => ("\uE8AA", string.Empty),        // VideoChat
+            (true, false) => (string.Empty, CallIcons.Group),
+            (false, true) => ("\uE714", string.Empty),       // Video
+            _ => null,
+        };
+        MessageCard Card(string glyph, string icon, string cardTitle, string detail, bool missed = false) =>
+            kind is { } k ? new(k.Glyph, cardTitle, detail, k.Icon, missed) : new(glyph, cardTitle, detail, icon, missed);
+
+        if (!call.KindKnown) return new(string.Empty, text("EngineCallMissed"), string.Empty, CallIcons.Missed, Missed: true);
+        if (call.Declined) return new("\uF405", title, text("EngineCallDeclinedElsewhere"));  // DeclineCall
+        var length = seconds is > 0 ? CallLength(seconds.Value, text) : null;
+        if (call.Answered) return Card("\uE77E", string.Empty, title, length ?? text("EngineCallAnsweredElsewhere"));  // IncomingCall
+        if (mine) return Card(string.Empty, CallIcons.Outbound, title, length ?? text("EngineCallNoAnswer"));
         var key = (call.Group, call.Video) switch
         {
             (true, true) => "EngineCallMissedGroupVideo",
@@ -194,23 +226,46 @@ public static class MessageText
             (false, true) => "EngineCallMissedVideo",
             _ => "EngineCallMissedVoice",
         };
-        return new(glyph, text(key), string.Empty);
+        return Card(string.Empty, CallIcons.Missed, text(key), string.Empty, missed: true);
+    }
+
+    /// <summary>A call's length as the phone writes it: "8 secs", "1 min", "12 mins", "1 hr 5 mins".</summary>
+    public static string CallLength(long seconds, Func<string, string> text)
+    {
+        string Of(long count, string one, string many) =>
+            count == 1 ? text(one) : string.Format(CultureInfo.CurrentCulture, text(many), count);
+        if (seconds < 60) return Of(seconds, "EngineCallSecond", "EngineCallSeconds");
+        var minutes = seconds / 60;
+        if (minutes < 60) return Of(minutes, "EngineCallMinute", "EngineCallMinutes");
+        var hours = Of(minutes / 60, "EngineCallHour", "EngineCallHours");
+        return minutes % 60 == 0 ? hours : string.Format(CultureInfo.CurrentCulture, text("EngineCallHoursMinutes"), hours, Of(minutes % 60, "EngineCallMinute", "EngineCallMinutes"));
     }
 
     /// <summary>A notice in words: "Ana added Ben", "You changed the group name to "Trip"".</summary>
     public static string Notice(MessageRow row, Func<string, string> text)
     {
         var values = Values(row.Details);
-        var type = NoticeTypes.Live(Words(row.Details, "type"), values) ?? string.Empty;
-        var actor = SenderName(row.Sender, text);
+        var historyType = Words(row.Details, "type");
+        var type = NoticeTypes.Live(historyType, values) ?? string.Empty;
+        // A notice from the phone's history names who did it in its values or not at all (UX-CHAT-68).
+        var actor = NoticeTypes.ActorIsFirstValue(historyType) && values.Count > 0
+            ? Named(row, values, 0) is { } first ? SenderName(first, text) : text(Someone)
+            : Words(row.Details, "by") == "unknown" ? text(Someone) : SenderName(row.Sender, text);
         string Person(int index) =>
-            row.Named is { } named && index < named.Count && named[index] is { } person
+            Named(row, values, index) is { } person
                 ? person.IsMe ? text(YouObject) : SenderName(person, text)
-                : index < values.Count ? values[index] : string.Empty;
-        var people = string.Join(", ", Enumerable.Range(0, values.Count).Select(Person));
+                : index < values.Count && !values[index].Contains('@', StringComparison.Ordinal) ? values[index] : text(ChatRowText.UnknownPerson);
+        var people = List(Enumerable.Range(0, values.Count).Select(Person).ToList(), text);
 
         switch (type)
         {
+            case "subject" when values.Count > 1 && historyType != type:
+                // The history has the old name too, and the phone says both (C4 retest).
+                return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_subject_from"), actor, values[0], values[1]);
+            case "create" when values.Count > 0 && historyType != type:
+                return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_create_named"), actor, values[0]);
+            case "joined_link" when !(Named(row, values, 0)?.IsMe ?? false):
+                return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_joined_group_link"), actor);
             case "add" when values.Count == 1 && SelfNamed(row):
                 return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_joined"), actor);
             case "remove" when values.Count == 1 && SelfNamed(row):
@@ -342,6 +397,18 @@ public static class MessageText
     }
 
     /// <summary>The one person a notice names is the one who did it: they joined or left.</summary>
+    /// <summary>The person a notice's value names, when the core knows them.</summary>
+    private static PersonRow? Named(MessageRow row, IReadOnlyList<string> values, int index) =>
+        index < values.Count && row.Named is { } named && index < named.Count ? named[index] : null;
+
+    /// <summary>"Ana", "Ana and Ben", "Ana, Ben and Cleo", as the phone lists who was added.</summary>
+    public static string List(IReadOnlyList<string> names, Func<string, string> text) => names.Count switch
+    {
+        0 => string.Empty,
+        1 => names[0],
+        _ => string.Format(CultureInfo.CurrentCulture, text(ListAnd), string.Join(", ", names.Take(names.Count - 1)), names[^1]),
+    };
+
     private static bool SelfNamed(MessageRow row) => row.Named is [{ } person] && person.Id == row.Sender.Id;
 
     private static string TimerLength(long seconds, Func<string, string> text) =>

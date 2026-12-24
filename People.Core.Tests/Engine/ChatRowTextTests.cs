@@ -30,6 +30,12 @@ public sealed class ChatRowTextTests
         [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
         [ChatRowText.KindKey(MessageKind.Document)] = "Document",
         [ChatRowText.KindKey(MessageKind.Undecryptable)] = "Waiting for this message",
+        [ChatRowText.KindKey(MessageKind.System)] = "Message",
+        ["EngineCallMissedVoice"] = "Missed voice call",
+        ["EngineCallVoice"] = "Voice call",
+        ["EngineCallVideo"] = "Video call",
+        ["EngineCallNoAnswer"] = "No answer",
+        ["EngineCallAnsweredElsewhere"] = "Answered on another device",
     };
 
     private static string Text(string key) => Strings[key];
@@ -233,6 +239,41 @@ public sealed class ChatRowTextTests
         Assert.AreEqual("Ana reacted ❤ to \"Photo\"", ChatRowText.PreviewLine(Row(ChatKind.Group, preview: theirs), Text));
         var unnamed = theirs with { Reaction = theirs.Reaction! with { Name = null } };
         Assert.AreEqual("Unknown reacted ❤ to \"Photo\"", ChatRowText.PreviewLine(Row(ChatKind.Group, preview: unnamed), Text));
+    }
+
+    /// <summary>
+    /// C4 retest: the phone quotes what was reacted to with its icon inside the quote, a contact by
+    /// name and a voice note with its length; the list had "Cont…". Three parts, for the icon.
+    /// </summary>
+    [TestMethod]
+    public void ReactionParts_QuoteTheMessageWithItsIcon()
+    {
+        var last = Message(MessageKind.Text, Me, "see you");
+        var contact = last with { Reaction = new PreviewReaction("👍", true, null, MessageKind.Contacts, "Mithun") };
+        Assert.AreEqual(("You reacted 👍 to \"", MessageKind.Contacts, "Mithun\""), ChatRowText.ReactionParts(Row(preview: contact), Text));
+        var voice = last with { Reaction = new PreviewReaction("❤", false, "Ana", MessageKind.Voice, null, DurationMs: 8_000) };
+        Assert.AreEqual(("Ana reacted ❤ to \"", MessageKind.Voice, "Voice message 0:08\""), ChatRowText.ReactionParts(Row(ChatKind.Group, preview: voice), Text));
+        var file = last with { Reaction = new PreviewReaction("❤", true, null, MessageKind.Document, null, FileName: "plan.pdf") };
+        Assert.AreEqual("You reacted ❤ to \"plan.pdf\"", ChatRowText.PreviewLine(Row(preview: file), Text));
+        Assert.IsNull(ChatRowText.ReactionParts(Row(preview: last), Text));
+    }
+
+    /// <summary>C4 retest: a call is a chat's newest line, as on the phone (UX-CHAT-70).</summary>
+    [TestMethod]
+    public void Preview_ACallSaysWhatItWas()
+    {
+        Assert.AreEqual("Missed voice call", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.System, Ana, "CALL_MISSED_VOICE")), Text));
+        Assert.AreEqual("You: Video call", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.System, Me, "CALL_MISSED_VIDEO")), Text));
+        Assert.AreEqual("Message", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.System, Ana, "something_else")), Text));
+    }
+
+    /// <summary>UX-CHAT-69: the user's own newest message in a chat of two has its ticks and no "You:".</summary>
+    [TestMethod]
+    public void ShowsSender_NotTheUsersOwnInAChatOfTwo()
+    {
+        Assert.IsFalse(ChatRowText.ShowsSender(Row(preview: Message(MessageKind.Text, Me, "hi"))));
+        Assert.IsTrue(ChatRowText.ShowsSender(Row(ChatKind.Group, preview: Message(MessageKind.Text, Me, "hi"))));
+        Assert.AreEqual("You: hi", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.Text, Me, "hi")), Text), "Narrator still hears who");
     }
 
     public sealed class Item(long id, string text)

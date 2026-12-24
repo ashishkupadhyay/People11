@@ -8,7 +8,8 @@ namespace People.Core.Engine;
 /// <param name="Group">A group call.</param>
 /// <param name="Answered">Another of the user's devices answered it, so it wasn't missed.</param>
 /// <param name="KindKnown">An offer replayed after People was offline doesn't say voice or video.</param>
-public sealed record CallNotice(bool Video, bool Group, bool Answered = false, bool KindKnown = true);
+/// <param name="Declined">Another of the user's devices declined it (C4 retest).</param>
+public sealed record CallNotice(bool Video, bool Group, bool Answered = false, bool KindKnown = true, bool Declined = false);
 
 /// <summary>
 /// The names of notices (plan-09 C4, item 2). A live group change has the library's name ("add",
@@ -55,6 +56,10 @@ public static class NoticeTypes
         ["call_answered_video"] = new(true, false, Answered: true),
         ["call_answered_group_voice"] = new(false, true, Answered: true),
         ["call_answered_group_video"] = new(true, true, Answered: true),
+        ["call_declined_voice"] = new(false, false, Declined: true),
+        ["call_declined_video"] = new(true, false, Declined: true),
+        ["call_declined_group_voice"] = new(false, true, Declined: true),
+        ["call_declined_group_video"] = new(true, true, Declined: true),
         ["call_missed"] = new(false, false, KindKnown: false),
     };
 
@@ -76,9 +81,26 @@ public static class NoticeTypes
         };
     }
 
+    /// <summary>
+    /// History notices whose first value is who did it (C4 retest: the history marks every group notice
+    /// "from me", so the sender says nothing about these): joining by link, leaving, a new number, a pin.
+    /// </summary>
+    private static readonly HashSet<string> ActorInValues = new(StringComparer.Ordinal)
+    {
+        "GROUP_PARTICIPANT_LEAVE", "GROUP_PARTICIPANT_INVITE", "GROUP_PARTICIPANT_LINKED_GROUP_JOIN",
+        "GROUP_PARTICIPANT_ADD_REQUEST_JOIN", "GROUP_PARTICIPANT_ACCEPT", "GROUP_PARTICIPANT_CHANGE_NUMBER",
+        "PINNED_MESSAGE_IN_CHAT",
+    };
+
+    /// <summary>The notice's first value, not its sender, is who did it.</summary>
+    public static bool ActorIsFirstValue(string? type) => type is not null && ActorInValues.Contains(type);
+
     /// <summary>A call, from the phone's history or one that rang here; <see langword="null"/> for anything else.</summary>
     public static CallNotice? Call(MessageRow row) =>
-        row.Kind == MessageKind.System && Type(row.Details) is { } type ? Calls.GetValueOrDefault(type) : null;
+        row.Kind == MessageKind.System ? Call(Type(row.Details)) : null;
+
+    /// <summary>A call by its notice's type (the chat list's preview has only that).</summary>
+    public static CallNotice? Call(string? type) => type is null ? null : Calls.GetValueOrDefault(type);
 
     /// <summary>A notice from the phone's history that People has no words for: it doesn't show.</summary>
     public static bool IsHidden(MessageRow row) =>

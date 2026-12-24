@@ -43,6 +43,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
     private readonly ITrayIconService? _tray;
     private readonly INetworkWatch? _network;
     private readonly ILogger<EngineChatListViewModel>? _logger;
+    private long _loggedArchivedUnread = -1;
     private int _activated;
     /// <summary>A sync of the list (index 0) or the archive (1) is waiting for the UI thread.</summary>
     private readonly int[] _queued = new int[2];
@@ -439,6 +440,12 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         // The row shows while anything is archived; its number counts the archived chats with
         // something unread, as the phone's does (UX-CHAT-48, C1 retest 2026-12-21).
         HasArchived = unread.Archived > 0;
+        // Numbers only, once per change, to compare with the phone's Archived row (C4 retest: 98 here, 113 there).
+        if (unread.ArchivedUnread != _loggedArchivedUnread)
+        {
+            _loggedArchivedUnread = unread.ArchivedUnread;
+            _logger?.LogInformation("Archived: {Archived} chats, {Unread} with something unread", unread.Archived, unread.ArchivedUnread);
+        }
         ArchivedCount = unread.ArchivedUnread > 0 ? unread.ArchivedUnread.ToString(System.Globalization.CultureInfo.CurrentCulture) : string.Empty;
         ArchivedRowName = unread.ArchivedUnread > 0
             ? AppStrings.Format("EngineArchivedRowName", unread.ArchivedUnread)

@@ -53,6 +53,13 @@ public sealed class MessageTextTests
         ["EngineNotice_not_announcement"] = "{0} let all members send",
         ["EngineNotice_icon"] = "{0} changed this group's icon",
         ["EngineNotice_joined_link"] = "{0} joined using this group's invite link",
+        ["EngineNotice_joined_group_link"] = "{0} joined using a group link",
+        ["EngineNotice_subject_from"] = "{0} changed the group name from \u201C{2}\u201D to \u201C{1}\u201D",
+        ["EngineNotice_create_named"] = "{0} created group \u201C{1}\u201D",
+        ["EngineNotice_pinned"] = "{0} pinned a message",
+        ["EngineNoticeSomeone"] = "Someone",
+        ["EngineNoticeListAnd"] = "{0} and {1}",
+        ["EngineUnknownPerson"] = "Unknown",
         ["EngineNotice_encrypted"] = "Messages are end-to-end encrypted.",
         ["EngineCallMissedVoice"] = "Missed voice call",
         ["EngineCallMissedGroupVideo"] = "Missed group video call",
@@ -61,6 +68,16 @@ public sealed class MessageTextTests
         ["EngineCallVideo"] = "Video call",
         ["EngineCallAnsweredElsewhere"] = "Answered on another device",
         ["EngineCallMissed"] = "Missed call",
+        ["EngineCallMissedGroupVoice"] = "Missed group voice call",
+        ["EngineCallMissedVideo"] = "Missed video call",
+        ["EngineCallDeclinedElsewhere"] = "Declined on another device",
+        ["EngineCallSecond"] = "1 sec",
+        ["EngineCallSeconds"] = "{0} secs",
+        ["EngineCallMinute"] = "1 min",
+        ["EngineCallMinutes"] = "{0} mins",
+        ["EngineCallHour"] = "1 hr",
+        ["EngineCallHours"] = "{0} hrs",
+        ["EngineCallHoursMinutes"] = "{0} {1}",
         ["MessageRowStatusSending"] = "sending",
         ["MessageRowStatusSent"] = "sent",
         ["MessageRowStatusDelivered"] = "delivered",
@@ -83,7 +100,7 @@ public sealed class MessageTextTests
     public void Notice_SaysWhoDidWhatToWhom()
     {
         Assert.AreEqual("Ana Silva added ~Ben", MessageText.Notice(Notice(Ana, """{"type":"add","values":["b@s.whatsapp.net"]}""", Ben), Text));
-        Assert.AreEqual("You added Ana Silva, ~Ben", MessageText.Notice(Notice(Me, """{"type":"add","values":["a","b"]}""", Ana, Ben), Text));
+        Assert.AreEqual("You added Ana Silva and ~Ben", MessageText.Notice(Notice(Me, """{"type":"add","values":["a","b"]}""", Ana, Ben), Text));
         Assert.AreEqual("Ana Silva removed you", MessageText.Notice(Notice(Ana, """{"type":"remove","values":["me"]}""", Me), Text));
         Assert.AreEqual("~Ben joined", MessageText.Notice(Notice(Ben, """{"type":"add","values":["b"]}""", Ben), Text));
         Assert.AreEqual("~Ben left", MessageText.Notice(Notice(Ben, """{"type":"remove","values":["b"]}""", Ben), Text));
@@ -92,6 +109,26 @@ public sealed class MessageTextTests
         Assert.AreEqual("You turned off disappearing messages", MessageText.Notice(Notice(Me, """{"type":"ephemeral","values":["0"]}"""), Text));
         Assert.AreEqual("Ana Silva changed the group", MessageText.Notice(Notice(Ana, """{"type":"something_new","values":[]}"""), Text));
         Assert.AreEqual("Ana Silva changed the group", MessageText.Notice(Notice(Ana, "null"), Text), "no details at all");
+    }
+
+    /// <summary>
+    /// C4 retest: the history marks every group notice "from me", so they all read "You …". The core now
+    /// names the participant; who joined, left or pinned is the first value; without either it is
+    /// "Someone" (UX-CHAT-68). The name change and the creation read as on the phone.
+    /// </summary>
+    [TestMethod]
+    public void Notice_FromTheHistory_NamesWhoDidIt()
+    {
+        Assert.AreEqual("~Ben joined using a group link", MessageText.Notice(Notice(Me, """{"type":"GROUP_PARTICIPANT_INVITE","values":["b@lid"]}""", Ben), Text), "stored before the fix, as the user's");
+        Assert.AreEqual("You joined using this group's invite link", MessageText.Notice(Notice(Me, """{"type":"GROUP_PARTICIPANT_INVITE","values":["me@lid"]}""", Me), Text));
+        Assert.AreEqual("~Ben left", MessageText.Notice(Notice(Me, """{"type":"GROUP_PARTICIPANT_LEAVE","values":["b@lid"]}""", Ben), Text));
+        Assert.AreEqual("Ana Silva pinned a message", MessageText.Notice(Notice(Me, """{"type":"PINNED_MESSAGE_IN_CHAT","values":["a@lid"]}""", Ana), Text));
+        Assert.AreEqual("Someone left", MessageText.Notice(Notice(Me, """{"type":"GROUP_PARTICIPANT_LEAVE","values":["x@lid"]}""", [null]), Text), "nobody known: never You");
+        Assert.AreEqual("Someone added ~Ben", MessageText.Notice(Notice(Me, """{"type":"GROUP_PARTICIPANT_ADD","values":["b@lid"],"by":"unknown"}""", Ben), Text));
+        Assert.AreEqual("Someone created group \u201CTrip\u201D", MessageText.Notice(Notice(Me, """{"type":"GROUP_CREATE","values":["Trip"],"by":"unknown"}""", [null]), Text));
+        Assert.AreEqual("Ana Silva created group \u201CTrip\u201D", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CREATE","values":["Trip"]}""", [null]), Text));
+        Assert.AreEqual("Ana Silva changed the group name from \u201COld\u201D to \u201CNew\u201D", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_SUBJECT","values":["New","Old"]}""", [null, null]), Text));
+        Assert.AreEqual("You added Ana Silva, ~Ben and Unknown", MessageText.Notice(Notice(Me, """{"type":"GROUP_PARTICIPANT_ADD","values":["a@lid","b@lid","c@lid"]}""", Ana, Ben, null), Text), "an ID is never shown");
     }
 
     /// <summary>C4 item 2: notices from the phone's history read as the live ones do, not "changed the group".</summary>
@@ -105,7 +142,7 @@ public sealed class MessageTextTests
         Assert.AreEqual("Ana Silva let all members send", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_ANNOUNCE","values":["off"]}""", [null]), Text));
         Assert.AreEqual("Ana Silva turned on disappearing messages: 7 days", MessageText.Notice(Notice(Ana, """{"type":"CHANGE_EPHEMERAL_SETTING","values":["604800"]}"""), Text));
         Assert.AreEqual("Ana Silva changed this group's icon", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_ICON","values":[]}"""), Text));
-        Assert.AreEqual("~Ben joined using this group's invite link", MessageText.Notice(Notice(Ben, """{"type":"GROUP_PARTICIPANT_INVITE","values":["b"]}""", Ben), Text));
+        Assert.AreEqual("~Ben joined using a group link", MessageText.Notice(Notice(Ben, """{"type":"GROUP_PARTICIPANT_INVITE","values":["b"]}""", Ben), Text));
         Assert.AreEqual("Messages are end-to-end encrypted.", MessageText.Notice(Notice(Ana, """{"type":"E2E_ENCRYPTED","values":[]}"""), Text));
     }
 
@@ -115,9 +152,9 @@ public sealed class MessageTextTests
     {
         var missed = Notice(Ana, """{"type":"CALL_MISSED_VOICE","values":[]}""");
         Assert.IsFalse(ConversationLayout.IsNotice(missed), "a call is a bubble");
-        Assert.AreEqual(new MessageCard("\uE717", "Missed voice call", ""), MessageText.Card(missed, Text));
+        Assert.AreEqual(new MessageCard("", "Missed voice call", "", CallIcons.Missed, Missed: true), MessageText.Card(missed, Text));
         Assert.AreEqual("Missed group video call", MessageText.Card(Notice(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""), Text).Title);
-        Assert.AreEqual(new MessageCard("\uE717", "Voice call", "No answer"), MessageText.Card(Notice(Me, """{"type":"CALL_MISSED_VOICE","values":[]}"""), Text));
+        Assert.AreEqual(new MessageCard("", "Voice call", "No answer", CallIcons.Outbound), MessageText.Card(Notice(Me, """{"type":"CALL_MISSED_VOICE","values":[]}"""), Text));
 
         Assert.IsTrue(NoticeTypes.IsHidden(Notice(Ana, """{"type":"E2E_IDENTITY_CHANGED","values":[]}""")), "no words for it: hidden");
         Assert.IsTrue(NoticeTypes.IsHidden(Notice(Ana, """{"type":"BIZ_PRIVACY_MODE_TO_BSP","values":[]}""")));
@@ -134,7 +171,31 @@ public sealed class MessageTextTests
         Assert.IsFalse(ConversationLayout.IsNotice(answered), "a call is a bubble");
         Assert.IsFalse(NoticeTypes.IsHidden(answered));
         Assert.AreEqual(new MessageCard("\uE714", "Video call", "Answered on another device"), MessageText.Card(answered, Text));
-        Assert.AreEqual(new MessageCard("\uE717", "Missed call", ""), MessageText.Card(Notice(Ana, """{"type":"call_missed","values":[]}"""), Text));
+        Assert.AreEqual(new MessageCard("", "Missed call", "", CallIcons.Missed, Missed: true), MessageText.Card(Notice(Ana, """{"type":"call_missed","values":[]}"""), Text));
+    }
+
+    /// <summary>
+    /// C4 retest: an icon for each case (IncomingCall, DeclineCall, Video, VideoChat, or a drawn one),
+    /// red only when missed, and the length when WhatsApp sent it (UX-CHAT-70).
+    /// </summary>
+    [TestMethod]
+    public void Calls_HaveAnIconForEachCaseAndTheirLength()
+    {
+        MessageCard Card(PersonRow who, string details) => MessageText.Card(Notice(who, details), Text);
+        Assert.AreEqual(new MessageCard("\uE77E", "Voice call", "8 secs"), Card(Ana, """{"type":"call_answered_voice","values":[],"seconds":8}"""));
+        Assert.AreEqual(new MessageCard("\uE77E", "Voice call", "Answered on another device"), Card(Ana, """{"type":"call_answered_voice","values":[]}"""));
+        Assert.AreEqual(new MessageCard("\uF405", "Voice call", "Declined on another device"), Card(Ana, """{"type":"call_declined_voice","values":[]}"""));
+        Assert.AreEqual(new MessageCard("\uE714", "Missed video call", "", "", Missed: true), Card(Ana, """{"type":"CALL_MISSED_VIDEO","values":[]}"""));
+        Assert.AreEqual(new MessageCard("", "Missed group voice call", "", CallIcons.Group, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VOICE","values":[]}"""));
+        Assert.AreEqual(new MessageCard("\uE8AA", "Missed group video call", "", "", Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""));
+        Assert.AreEqual(new MessageCard("\uE714", "Video call", "No answer"), Card(Me, """{"type":"CALL_MISSED_VIDEO","values":[]}"""));
+
+        Assert.AreEqual("1 sec", MessageText.CallLength(1, Text));
+        Assert.AreEqual("59 secs", MessageText.CallLength(59, Text));
+        Assert.AreEqual("1 min", MessageText.CallLength(60, Text));
+        Assert.AreEqual("12 mins", MessageText.CallLength(12 * 60 + 30, Text));
+        Assert.AreEqual("1 hr", MessageText.CallLength(3600, Text));
+        Assert.AreEqual("2 hrs 5 mins", MessageText.CallLength(2 * 3600 + 5 * 60, Text));
     }
 
     [TestMethod]

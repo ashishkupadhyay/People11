@@ -144,6 +144,18 @@ public static class PerfProbe
         PerfLog.Detail("chat-open-settled", Invariant($"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after reading started"));
     }
 
+    /// <summary>
+    /// The first frame drawn with the opened chat's bubble in place, from the click (C4 retest): what the
+    /// eye sees, where <see cref="ChatOpenBuilt"/> stops before any layout.
+    /// </summary>
+    /// <param name="made">Bubbles made before that frame: more than a screen's worth is wasted work.</param>
+    public static void ChatOpenShown(int made)
+    {
+        var started = Interlocked.Read(ref s_chatOpenStarted);
+        if (started == 0) return;
+        PerfLog.Detail("chat-open-shown", Invariant($"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after the click, {made} bubbles made before it"));
+    }
+
     // The UI thread
 
     /// <summary>

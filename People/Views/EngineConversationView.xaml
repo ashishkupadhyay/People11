@@ -141,7 +141,10 @@
             </ListView.ItemContainerTransitions>
             <ListView.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <ItemsStackPanel VerticalAlignment="Bottom" ItemsUpdatingScrollMode="KeepLastItemInView" />
+                    <!-- CacheLength 2, not the default 4: fewer screens of bubbles are made ahead above an opened
+                         chat. In the C4 retest log the UI thread was busy for up to 500 ms in the 2 s after an open,
+                         and a click then waited; how much of that was these screens isn't measured yet. -->
+                    <ItemsStackPanel VerticalAlignment="Bottom" ItemsUpdatingScrollMode="KeepLastItemInView" CacheLength="2" />
                 </ItemsPanelTemplate>
             </ListView.ItemsPanel>
             <ListView.Header>

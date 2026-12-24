@@ -137,21 +137,22 @@ public sealed partial class EngineConversationView : UserControl
         }
     }
 
-    /// <summary>After a chat opens: the unread line at the top, or else the newest at the bottom.</summary>
+    /// <summary>
+    /// After a chat opens: the unread line at the top, or else the newest at the bottom. Asked for in the
+    /// same tick as the new items, so the first layout makes the bubbles that show, and not first the
+    /// oldest screen and then the newest (C4 retest: chats took a few hundred ms to show). Asked again
+    /// once that layout ran, in case the list couldn't place it before it.
+    /// </summary>
     private void OnScrollRequested(object? sender, MessageItemViewModel? item)
     {
+        _madeSinceOpen = 0;
+        var target = ScrollToOpening(item);
+        if (target is null) return;
+        SlideIn();
+        WatchFirstFrame(target);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            var items = ViewModel.Items;
-            if (items.Count == 0) return;
-            if (item is not null && items.Contains(item))
-            {
-                MessagesList.ScrollIntoView(item, ScrollIntoViewAlignment.Leading);
-            }
-            else
-            {
-                MessagesList.ScrollIntoView(items[^1], ScrollIntoViewAlignment.Leading);
-            }
+            ScrollToOpening(item);
             // A chat that fits on screen doesn't scroll, so look once the list has settled.
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
@@ -161,6 +162,84 @@ public sealed partial class EngineConversationView : UserControl
             });
         });
     }
+
+    /// <summary>Scrolls to the unread line, or else the newest message; the one it scrolled to.</summary>
+    private MessageItemViewModel? ScrollToOpening(MessageItemViewModel? item)
+    {
+        var items = ViewModel.Items;
+        if (items.Count == 0) return null;
+        var target = item is not null && items.Contains(item) ? item : items[^1];
+        MessagesList.ScrollIntoView(target, ScrollIntoViewAlignment.Leading);
+        return target;
+    }
+
+    /// <summary>Bubbles made since the chat opened, for the open's log line.</summary>
+    private int _madeSinceOpen;
+    private EventHandler<object>? _firstFrame;
+
+    /// <summary>
+    /// The open's time as the user sees it (C4 retest: the log said 65 ms, the eye a few hundred): from
+    /// the click to the first frame drawn with the bubble scrolled to in place, and how many bubbles were
+    /// made before it. Two seconds at most; a newer open replaces it.
+    /// </summary>
+    private void WatchFirstFrame(MessageItemViewModel target)
+    {
+        if (_firstFrame is not null) CompositionTarget.Rendered -= OnRendered;
+        var giveUp = System.Diagnostics.Stopwatch.GetTimestamp();
+        _firstFrame = (_, _) =>
+        {
+            var timedOut = System.Diagnostics.Stopwatch.GetElapsedTime(giveUp).TotalSeconds > 2;
+            if (!timedOut && MessagesList.ContainerFromItem(target) is null) return;
+            CompositionTarget.Rendered -= OnRendered;
+            _firstFrame = null;
+            if (!timedOut) People.Core.Diagnostics.PerfProbe.ChatOpenShown(_madeSinceOpen);
+        };
+        CompositionTarget.Rendered += OnRendered;
+    }
+
+    private void OnRendered(object? sender, RenderedEventArgs e) => _firstFrame?.Invoke(sender, e);
+
+    /// <summary>How far the messages slide up as a chat opens (UX-MOTION-07).</summary>
+    private const float SlideFrom = 40;
+    private Microsoft.UI.Composition.Visual? _listVisual;
+
+    /// <summary>
+    /// UX-MOTION-07: the messages slide up 40 epx in 250 ms with the Fluent "fast in" curve and fade in over
+    /// 83 ms, on the compositor, starting with the frame that has them: nothing waits for it, and a chat
+    /// that is slow to read shows as slow. A newer open restarts it; with Windows' animation effects off
+    /// the messages just appear (UX-MOTION-05).
+    /// </summary>
+    private void SlideIn()
+    {
+        if (!_uiSettings.AnimationsEnabled) return;
+        if (_listVisual is null)
+        {
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(MessagesList, true);
+            _listVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MessagesList);
+        }
+        var compositor = _listVisual.Compositor;
+        var slide = compositor.CreateVector3KeyFrameAnimation();
+        slide.InsertKeyFrame(0, new System.Numerics.Vector3(0, SlideFrom, 0));
+        slide.InsertKeyFrame(1, System.Numerics.Vector3.Zero,
+            compositor.CreateCubicBezierEasingFunction(System.Numerics.Vector2.Zero, new System.Numerics.Vector2(0, 1)));
+        slide.Duration = ThemeDuration("ControlNormalAnimationDuration", 250);
+        var fade = compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(0, 0);
+        fade.InsertKeyFrame(1, 1, compositor.CreateLinearEasingFunction());
+        fade.Duration = ThemeDuration("ControlFasterAnimationDuration", 83);
+        _listVisual.StartAnimation("Translation", slide);
+        _listVisual.StartAnimation("Opacity", fade);
+    }
+
+    /// <summary>A Fluent duration from WinUI's theme resources, as UX-MOTION-03 asks, or the same in ms.</summary>
+    private static TimeSpan ThemeDuration(string key, double fallbackMs) =>
+        Application.Current.Resources.TryGetValue(key, out var value) switch
+        {
+            true when value is Duration { HasTimeSpan: true } duration => duration.TimeSpan,
+            true when value is TimeSpan span => span,
+            true when value is string text && TimeSpan.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var parsed) => parsed,
+            _ => TimeSpan.FromMilliseconds(fallbackMs),
+        };
 
     /// <summary>The list's ScrollViewer exists once the list has been shown, which may be after Loaded.</summary>
     private void EnsureScroller()
@@ -195,7 +274,9 @@ public sealed partial class EngineConversationView : UserControl
     /// <summary>A small picture is read when its bubble first shows (plan C2 decision 3).</summary>
     private void MessagesList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (!args.InRecycleQueue && args.Item is MessageItemViewModel item) item.ShowPicture();
+        if (args.InRecycleQueue || args.Item is not MessageItemViewModel item) return;
+        if (args.Phase == 0) _madeSinceOpen++;
+        item.ShowPicture();
     }
 
     /// <summary>Photos and stickers that rest in view download by themselves (plan C3 decision 1).</summary>

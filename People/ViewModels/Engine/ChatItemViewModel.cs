@@ -143,15 +143,27 @@ public sealed partial class ChatItemViewModel : ObservableObject
 
         var (sender, body, deleted) = ChatRowText.Preview(row, Text);
         IsDeleted = deleted;
-        DeletedPrefix = deleted && sender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, sender, string.Empty).TrimEnd() : string.Empty;
         DeletedText = deleted ? body : string.Empty;
         PreviewLine = ChatRowText.PreviewLine(row, Text);
-        // The same line in three parts, for the icon after the sender (UX-CHAT-62).
-        PreviewSender = !deleted && sender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, sender, string.Empty) : string.Empty;
-        PreviewBody = deleted ? string.Empty : body;
-        // A newer reaction is the whole line: no kind icon, no ticks (C4 item 4).
-        PreviewKind = !deleted && row.Preview is { Reaction: null } shown ? shown.Kind : MessageKind.Missing;
-        ShowStatusIcon = row.Preview is { Sender.IsMe: true, Revoked: false, Reaction: null };
+        // In a chat of two the ticks say it was the user's, as on the phone (UX-CHAT-69); Narrator still hears "You".
+        var visibleSender = ChatRowText.ShowsSender(row) ? sender : string.Empty;
+        DeletedPrefix = deleted && visibleSender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, visibleSender, string.Empty).TrimEnd() : string.Empty;
+        if (ChatRowText.ReactionParts(row, Text) is { } reaction)
+        {
+            // The icon of what was reacted to goes inside the quote (UX-CHAT-66); no ticks.
+            PreviewSender = reaction.Before;
+            PreviewKind = reaction.Kind;
+            PreviewBody = reaction.After;
+        }
+        else
+        {
+            // The same line in three parts, for the icon after the sender (UX-CHAT-62).
+            PreviewSender = !deleted && visibleSender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, visibleSender, string.Empty) : string.Empty;
+            PreviewBody = deleted ? string.Empty : body;
+            PreviewKind = !deleted && row.Preview is { } shown ? shown.Kind : MessageKind.Missing;
+        }
+        // A call has no ticks (UX-CHAT-70).
+        ShowStatusIcon = row.Preview is { Sender.IsMe: true, Revoked: false, Reaction: null } and not { Kind: MessageKind.System };
         Status = row.Preview is { } preview ? StatusOf(preview) : default;
 
         Time = ChatRowText.Time(row.LastTsMs, now, Text);

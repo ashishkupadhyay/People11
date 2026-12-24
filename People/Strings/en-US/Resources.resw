@@ -362,7 +362,7 @@
   <data name="EnginePreviewYouReacted" xml:space="preserve"><value>You reacted {0} to "{1}"</value><comment>Chat list row: the user's newest reaction. {0} the emoji, {1} the message's words or kind</comment></data>
   <data name="EnginePreviewReacted" xml:space="preserve"><value>{0} reacted {1} to "{2}"</value><comment>Chat list row of a group: someone reacted to the user's message. {0} their name, {1} the emoji, {2} the message</comment></data>
   <data name="EnginePreviewSomeoneReacted" xml:space="preserve"><value>Reacted {0} to "{1}"</value><comment>Chat list row of a chat of two: the other person reacted to the user's message. {0} the emoji, {1} the message</comment></data>
-  <data name="EnginePreviewVoice" xml:space="preserve"><value>Voice message {0}</value></data>
+  <data name="EnginePreviewVoice" xml:space="preserve"><value>Voice message ({0})</value></data>
   <data name="EngineMsgVoice" xml:space="preserve"><value>Voice message</value></data>
   <data name="EngineYesterday" xml:space="preserve"><value>Yesterday</value></data>
   <data name="EnginePreviewMissing" xml:space="preserve"><value>Message</value></data>
@@ -528,7 +528,35 @@
   <data name="EngineCallVideo" xml:space="preserve"><value>Video call</value><comment>The user's own call card in a chat</comment></data>
   <data name="EngineCallNoAnswer" xml:space="preserve"><value>No answer</value><comment>Under the user's own call that nobody answered</comment></data>
   <data name="EngineCallAnsweredElsewhere" xml:space="preserve"><value>Answered on another device</value><comment>Under a call that rang in People and was answered on the phone or another linked device</comment></data>
+  <data name="EngineCallDeclinedElsewhere" xml:space="preserve"><value>Declined on another device</value></data>
+  <data name="EngineCallSecond" xml:space="preserve"><value>1 sec</value></data>
+  <data name="EngineCallSeconds" xml:space="preserve"><value>{0} secs</value></data>
+  <data name="EngineCallMinute" xml:space="preserve"><value>1 min</value></data>
+  <data name="EngineCallMinutes" xml:space="preserve"><value>{0} mins</value></data>
+  <data name="EngineCallHour" xml:space="preserve"><value>1 hr</value></data>
+  <data name="EngineCallHours" xml:space="preserve"><value>{0} hrs</value></data>
+  <data name="EngineCallHoursMinutes" xml:space="preserve"><value>{0} {1}</value></data>
   <data name="EngineCallMissed" xml:space="preserve"><value>Missed call</value><comment>A call that rang while People was offline: WhatsApp doesn't say if it was voice or video</comment></data>
+  <data name="EngineNoticeSomeone" xml:space="preserve">
+    <value>Someone</value>
+    <comment>Who made a group change that WhatsApp did not name (UX-CHAT-68). Stands where a name goes in the EngineNotice_ texts.</comment>
+  </data>
+  <data name="EngineNoticeListAnd" xml:space="preserve">
+    <value>{0} and {1}</value>
+    <comment>The end of a list of people in a group notice: {0} is all but the last, comma separated; {1} the last.</comment>
+  </data>
+  <data name="EngineNotice_subject_from" xml:space="preserve">
+    <value>{0} changed the group name from “{2}” to “{1}”</value>
+    <comment>{0} who, {1} the new name, {2} the old one.</comment>
+  </data>
+  <data name="EngineNotice_create_named" xml:space="preserve">
+    <value>{0} created group “{1}”</value>
+    <comment>{0} who, {1} the name the group was made with.</comment>
+  </data>
+  <data name="EngineNotice_joined_group_link" xml:space="preserve">
+    <value>{0} joined using a group link</value>
+    <comment>Someone other than the user joined by a link; the user's own reads EngineNotice_joined_link.</comment>
+  </data>
 </root>
 
 

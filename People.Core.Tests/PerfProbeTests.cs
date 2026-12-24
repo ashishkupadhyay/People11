@@ -24,10 +24,11 @@ public sealed partial class PerfProbeTests
         PerfProbe.FrameEnded(People.Core.Engine.VideoFrameWay.SourceReader, 400, 300, 1920, 1080, 61_440, before, before);
         PerfProbe.FrameEnded(People.Core.Engine.VideoFrameWay.Kept, 3, 0, 0, 0, 61_440, default, default);
         PerfProbe.ChatOpenSettled();
+        PerfProbe.ChatOpenShown(14);
 
-        var lines = PerfLog.RecentLines().Where(line => line.StartsWith("detail ", StringComparison.Ordinal)).TakeLast(5).ToList();
+        var lines = PerfLog.RecentLines().Where(line => line.StartsWith("detail ", StringComparison.Ordinal)).TakeLast(6).ToList();
 
-        Assert.HasCount(5, lines);
+        Assert.HasCount(6, lines);
         foreach (var line in lines)
         {
             Assert.MatchesRegex(NumbersOnly(), line);
@@ -38,6 +39,7 @@ public sealed partial class PerfProbeTests
         Assert.StartsWith("detail video-frame: made by the source reader in 400 ms, making 300 ms, video 1920x1080 px, frame 60 KB, private working set 150.0 MB", lines[2]);
         Assert.StartsWith("detail video-frame: kept from before in 3 ms, making 0 ms, video 0x0 px, frame 60 KB", lines[3]);
         Assert.StartsWith("detail chat-open-settled: ", lines[4]);
+        Assert.MatchesRegex(new Regex(@"^detail chat-open-shown: \d+ ms after the click, 14 bubbles made before it$"), lines[5]);
     }
 
     [TestMethod]
