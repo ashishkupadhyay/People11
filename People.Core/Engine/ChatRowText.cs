@@ -21,6 +21,9 @@ public static class ChatRowText
     public const string SelfTitle = "EngineSelfChatTitle";
     public const string SelfNameFormat = "EngineSelfChatName";
     public const string BusinessAccount = "EngineBusinessAccount";
+    public const string YouReacted = "EnginePreviewYouReacted";
+    public const string Reacted = "EnginePreviewReacted";
+    public const string SomeoneReacted = "EnginePreviewSomeoneReacted";
 
     /// <summary>The key of each kind's word, when the message has no text of its own to show.</summary>
     public static string KindKey(MessageKind kind) => $"EnginePreview{kind}";
@@ -91,6 +94,7 @@ public static class ChatRowText
     public static (string Sender, string Body, bool Deleted) Preview(ChatRow row, Func<string, string> text)
     {
         if (row.Preview is not { } preview) return (string.Empty, string.Empty, false);
+        if (preview.Reaction is { } reaction) return (string.Empty, ReactionLine(row, reaction, text), false);
 
         var sender = preview.Sender.IsMe ? text(You)
             : row.Kind == ChatKind.Person ? string.Empty
@@ -113,6 +117,21 @@ public static class ChatRowText
             _ => words ?? text(KindKey(preview.Kind)),
         };
         return (sender, body, false);
+    }
+
+    /// <summary>
+    /// A newer reaction, as the phone puts it: "You reacted 👍 to "hello"", "Ana reacted 👍 to "hello""
+    /// in a group, "Reacted 👍 to "hello"" in a chat of two (whose name is the row's title). The message
+    /// reacted to is its words, or its kind's word.
+    /// </summary>
+    private static string ReactionLine(ChatRow row, PreviewReaction reaction, Func<string, string> text)
+    {
+        var target = OneLine(MessageMarks.Strip(reaction.Text)) ?? text(KindKey(reaction.Kind));
+        var culture = CultureInfo.CurrentCulture;
+        if (reaction.ByMe) return string.Format(culture, text(YouReacted), reaction.Emoji, target);
+        if (row.Kind == ChatKind.Person) return string.Format(culture, text(SomeoneReacted), reaction.Emoji, target);
+        var name = OneLine(reaction.Name) ?? text(UnknownPerson);
+        return string.Format(culture, text(Reacted), name, reaction.Emoji, target);
     }
 
     /// <summary>The preview as one line: "You: hello", "Ana: Photo".</summary>

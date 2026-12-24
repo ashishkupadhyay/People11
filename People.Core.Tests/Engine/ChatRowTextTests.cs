@@ -22,6 +22,9 @@ public sealed class ChatRowTextTests
         [ChatRowText.SelfTitle] = "Personal notes",
         [ChatRowText.SelfNameFormat] = "{0} (You)",
         [ChatRowText.BusinessAccount] = "Business Account",
+        [ChatRowText.YouReacted] = "You reacted {0} to \"{1}\"",
+        [ChatRowText.Reacted] = "{0} reacted {1} to \"{2}\"",
+        [ChatRowText.SomeoneReacted] = "Reacted {0} to \"{1}\"",
         [KnownAccounts.WhatsApp] = "WhatsApp",
         [KnownAccounts.MetaAi] = "Meta AI",
         [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
@@ -216,6 +219,20 @@ public sealed class ChatRowTextTests
     {
         var preview = new PreviewRow(1, MessageKind.Text, "*Sale:* _today_ only", null, null, false, MessageAck.Read, null, new PersonRow(3, "4944444@s.whatsapp.net", "Mo", true));
         Assert.AreEqual("Sale: today only", ChatRowText.Preview(Row(preview: preview), Text).Body);
+    }
+
+    /// <summary>C4 item 4: a reaction newer than the last message is the row's whole line.</summary>
+    [TestMethod]
+    public void Preview_ANewerReactionIsTheLine()
+    {
+        var last = Message(MessageKind.Text, Me, "see you");
+        var mine = last with { Reaction = new PreviewReaction("👍", true, null, MessageKind.Text, "*see* you") };
+        Assert.AreEqual((string.Empty, "You reacted 👍 to \"see you\"", false), ChatRowText.Preview(Row(preview: mine), Text));
+        var theirs = last with { Reaction = new PreviewReaction("❤", false, "Ana", MessageKind.Image, null) };
+        Assert.AreEqual("Reacted ❤ to \"Photo\"", ChatRowText.PreviewLine(Row(preview: theirs), Text), "a chat of two has their name as its title");
+        Assert.AreEqual("Ana reacted ❤ to \"Photo\"", ChatRowText.PreviewLine(Row(ChatKind.Group, preview: theirs), Text));
+        var unnamed = theirs with { Reaction = theirs.Reaction! with { Name = null } };
+        Assert.AreEqual("Unknown reacted ❤ to \"Photo\"", ChatRowText.PreviewLine(Row(ChatKind.Group, preview: unnamed), Text));
     }
 
     public sealed class Item(long id, string text)

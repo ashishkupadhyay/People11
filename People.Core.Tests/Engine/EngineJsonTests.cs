@@ -13,7 +13,8 @@ public sealed class EngineJsonTests
            "avatarId":"a1","unread":2,"markedUnread":false,"mutedUntilMs":-1,"ephemeralExpiryS":0,"historyComplete":true,
            "person":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana","saved":true},
            "preview":{"msgId":9,"kind":7,"text":null,"fileName":null,"durationMs":12000,"revoked":false,"ack":3,
-                      "sendError":null,"sender":{"id":0,"jid":null,"name":null,"saved":false}},
+                      "sendError":null,"sender":{"id":0,"jid":null,"name":null,"saved":false},
+                      "reaction":{"emoji":"👍","byMe":true,"kind":2,"text":"sunset","name":null}},
            "picture":"3-1700000000000.jpg","pictureDue":false},
           {"id":8,"kind":1,"folder":1,"pinnedTsMs":5,"lastTsMs":1,"jid":"1203630@g.us","title":"Group",
            "avatarId":null,"unread":0,"markedUnread":true,"mutedUntilMs":0,"ephemeralExpiryS":86400,"historyComplete":false,
@@ -36,6 +37,7 @@ public sealed class EngineJsonTests
         Assert.AreEqual(12000, ana.Preview.DurationMs);
         Assert.AreEqual(MessageAck.Read, ana.Preview.Ack);
         Assert.IsTrue(ana.Preview.Sender.IsMe);
+        Assert.AreEqual(new PreviewReaction("👍", true, null, MessageKind.Image, "sunset"), ana.Preview.Reaction);
         var group = page.Chats[1];
         Assert.AreEqual(ChatKind.Group, group.Kind);
         Assert.IsTrue(group.IsPinned);

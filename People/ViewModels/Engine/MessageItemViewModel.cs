@@ -214,12 +214,16 @@ public sealed partial class MessageItemViewModel : ObservableObject
     public bool HasVideoLength => VideoLength.Length > 0;
 
     /// <summary>Plain words: a <c>TextBlock</c>, lighter than a <c>RichTextBlock</c> (PERF-LIST-04).</summary>
-    public bool ShowPlainBody => HasBody && !IsBodyNote && !HasLinks;
+    public bool ShowPlainBody => HasBody && !IsBodyNote && MessageSpans.IsPlain(BodySpans);
 
-    /// <summary>Words with web links, which open only through the allowlist of SEC-FILE-05.</summary>
-    public bool ShowLinkBody => HasBody && !IsBodyNote && HasLinks;
+    /// <summary>
+    /// Words with WhatsApp's formatting or web links (UX-CHAT-67), which open only through the
+    /// allowlist of SEC-FILE-05.
+    /// </summary>
+    public bool ShowRichBody => HasBody && !IsBodyNote && !MessageSpans.IsPlain(BodySpans);
 
-    public bool HasLinks => Body.Contains("http", StringComparison.OrdinalIgnoreCase);
+    /// <summary>The words in pieces, for <see cref="ShowRichBody"/>.</summary>
+    public IReadOnlyList<MessageSpan> BodySpans { get; private set; } = Array.Empty<MessageSpan>();
 
     [ObservableProperty] public partial string EditedLabel { get; private set; } = string.Empty;
 
@@ -630,6 +634,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         ShowMedia(row);
         ShowFile(row);
         ShowLink(row);
+        ShowTemplate(row);
         IsRevoked = row.Revoked;
         IsBodyNote = row.Revoked || row.Kind is MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing;
         // A card already says a poll's question, an event's name and an invite's words; a caption shows below the rest.
@@ -637,9 +642,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
             ? string.Empty
             : MessageText.Body(row, Text);
         BodySize = row.Kind == MessageKind.Text && MessageText.EmojiCount(row.Text) > 0 ? 32 : 14;
+        BodySpans = IsBodyNote || BodySize > 14 ? (MessageSpan[])[new MessageSpan(Body)] : MessageSpans.Of(Body);
+        OnPropertyChanged(nameof(BodySpans));
         OnPropertyChanged(nameof(HasBody));
         OnPropertyChanged(nameof(ShowPlainBody));
-        OnPropertyChanged(nameof(ShowLinkBody));
+        OnPropertyChanged(nameof(ShowRichBody));
 
         // UX-CHAT-37: a picture alone is its own bubble; with words, a name, a quote or "Forwarded" it has a frame.
         IsFrameless = HasPicture && Body.Length == 0 && !HasQuote && !HasForwarded && !ShowSender;

@@ -49,6 +49,18 @@ public sealed class MessageTextTests
         ["EngineNotice_remove"] = "{0} removed {1}",
         ["EngineNotice_subject"] = "{0} changed the group name to \u201C{1}\u201D",
         ["EngineNotice_ephemeral"] = "{0} turned on disappearing messages: {1}",
+        ["EngineNotice_locked"] = "{0} let only admins edit",
+        ["EngineNotice_not_announcement"] = "{0} let all members send",
+        ["EngineNotice_icon"] = "{0} changed this group's icon",
+        ["EngineNotice_joined_link"] = "{0} joined using this group's invite link",
+        ["EngineNotice_encrypted"] = "Messages are end-to-end encrypted.",
+        ["EngineCallMissedVoice"] = "Missed voice call",
+        ["EngineCallMissedGroupVideo"] = "Missed group video call",
+        ["EngineCallVoice"] = "Voice call",
+        ["EngineCallNoAnswer"] = "No answer",
+        ["EngineCallVideo"] = "Video call",
+        ["EngineCallAnsweredElsewhere"] = "Answered on another device",
+        ["EngineCallMissed"] = "Missed call",
         ["MessageRowStatusSending"] = "sending",
         ["MessageRowStatusSent"] = "sent",
         ["MessageRowStatusDelivered"] = "delivered",
@@ -80,6 +92,49 @@ public sealed class MessageTextTests
         Assert.AreEqual("You turned off disappearing messages", MessageText.Notice(Notice(Me, """{"type":"ephemeral","values":["0"]}"""), Text));
         Assert.AreEqual("Ana Silva changed the group", MessageText.Notice(Notice(Ana, """{"type":"something_new","values":[]}"""), Text));
         Assert.AreEqual("Ana Silva changed the group", MessageText.Notice(Notice(Ana, "null"), Text), "no details at all");
+    }
+
+    /// <summary>C4 item 2: notices from the phone's history read as the live ones do, not "changed the group".</summary>
+    [TestMethod]
+    public void Notice_FromHistory_HasTheLiveWords()
+    {
+        Assert.AreEqual("Ana Silva added ~Ben", MessageText.Notice(Notice(Ana, """{"type":"GROUP_PARTICIPANT_ADD","values":["b"]}""", Ben), Text));
+        Assert.AreEqual("~Ben left", MessageText.Notice(Notice(Ben, """{"type":"GROUP_PARTICIPANT_LEAVE","values":["b"]}""", Ben), Text));
+        Assert.AreEqual("Ana Silva changed the group name to \u201CTrip\u201D", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_SUBJECT","values":["Trip"]}""", [null]), Text));
+        Assert.AreEqual("Ana Silva let only admins edit", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_RESTRICT","values":["on"]}""", [null]), Text));
+        Assert.AreEqual("Ana Silva let all members send", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_ANNOUNCE","values":["off"]}""", [null]), Text));
+        Assert.AreEqual("Ana Silva turned on disappearing messages: 7 days", MessageText.Notice(Notice(Ana, """{"type":"CHANGE_EPHEMERAL_SETTING","values":["604800"]}"""), Text));
+        Assert.AreEqual("Ana Silva changed this group's icon", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_ICON","values":[]}"""), Text));
+        Assert.AreEqual("~Ben joined using this group's invite link", MessageText.Notice(Notice(Ben, """{"type":"GROUP_PARTICIPANT_INVITE","values":["b"]}""", Ben), Text));
+        Assert.AreEqual("Messages are end-to-end encrypted.", MessageText.Notice(Notice(Ana, """{"type":"E2E_ENCRYPTED","values":[]}"""), Text));
+    }
+
+    /// <summary>C4 items 1 and 2: a missed call is a bubble; a history notice without words doesn't show.</summary>
+    [TestMethod]
+    public void HistoryCallsAndHiddenNotices()
+    {
+        var missed = Notice(Ana, """{"type":"CALL_MISSED_VOICE","values":[]}""");
+        Assert.IsFalse(ConversationLayout.IsNotice(missed), "a call is a bubble");
+        Assert.AreEqual(new MessageCard("\uE717", "Missed voice call", ""), MessageText.Card(missed, Text));
+        Assert.AreEqual("Missed group video call", MessageText.Card(Notice(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""), Text).Title);
+        Assert.AreEqual(new MessageCard("\uE717", "Voice call", "No answer"), MessageText.Card(Notice(Me, """{"type":"CALL_MISSED_VOICE","values":[]}"""), Text));
+
+        Assert.IsTrue(NoticeTypes.IsHidden(Notice(Ana, """{"type":"E2E_IDENTITY_CHANGED","values":[]}""")), "no words for it: hidden");
+        Assert.IsTrue(NoticeTypes.IsHidden(Notice(Ana, """{"type":"BIZ_PRIVACY_MODE_TO_BSP","values":[]}""")));
+        Assert.IsFalse(NoticeTypes.IsHidden(Notice(Ana, """{"type":"something_new","values":[]}""")), "a live change keeps its fallback");
+        Assert.IsFalse(NoticeTypes.IsHidden(missed));
+        Assert.IsFalse(NoticeTypes.IsHidden(Msg(1, 1, text: "hello")));
+    }
+
+    /// <summary>C4 item 1: a call that rang here, answered on the phone, or replayed without its kind.</summary>
+    [TestMethod]
+    public void LiveCalls()
+    {
+        var answered = Notice(Ana, """{"type":"call_answered_video","values":[]}""");
+        Assert.IsFalse(ConversationLayout.IsNotice(answered), "a call is a bubble");
+        Assert.IsFalse(NoticeTypes.IsHidden(answered));
+        Assert.AreEqual(new MessageCard("\uE714", "Video call", "Answered on another device"), MessageText.Card(answered, Text));
+        Assert.AreEqual(new MessageCard("\uE717", "Missed call", ""), MessageText.Card(Notice(Ana, """{"type":"call_missed","values":[]}"""), Text));
     }
 
     [TestMethod]

@@ -208,7 +208,17 @@ public sealed partial class EngineConversationView : UserControl
 
     private static MessageItemViewModel? ItemOf(object sender) => (sender as FrameworkElement)?.DataContext as MessageItemViewModel;
 
-    private void Picture_Click(object sender, RoutedEventArgs e)
+    /// <summary>The open chat a bubble's button is in: the templates live in their own dictionaries (plan-09 C4, item 9).</summary>
+    internal static EngineConversationView? Of(object sender)
+    {
+        for (var at = sender as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at is EngineConversationView view) return view;
+        }
+        return null;
+    }
+
+    internal void Picture_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is not { } item || !item.Activate()) return;
         // UX-CHAT-26: from the bubble into the viewer, unless Windows' animation effects are off (UX-MOTION-05).
@@ -220,21 +230,21 @@ public sealed partial class EngineConversationView : UserControl
         Viewer?.Open(ViewModel.ViewerItems(), item, sender as Control);
     }
 
-    private void CancelDownload_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.CancelDownload();
+    internal void CancelDownload_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.CancelDownload();
 
-    private void Voice_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.PlayVoice();
+    internal void Voice_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.PlayVoice();
 
-    private void VoiceSpeed_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.NextVoiceSpeed();
+    internal void VoiceSpeed_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.NextVoiceSpeed();
 
     // voice-start was 380 to 1086 ms in the C3b retest, nearly all of it Windows opening the file.
-    private void Voice_Prepare(object sender, RoutedEventArgs e) => ItemOf(sender)?.PrepareVoice();
+    internal void Voice_Prepare(object sender, RoutedEventArgs e) => ItemOf(sender)?.PrepareVoice();
 
     /// <summary>
     /// A document's card (C3a test: nothing happened): it downloads, and once here it opens in its
     /// app through <see cref="Helpers.ReceivedFileLauncher"/>: Mark-of-the-Web, TreatAsUntrusted and
     /// never a dangerous type (SEC-FILE-01 to SEC-FILE-03).
     /// </summary>
-    private async void Document_Click(object sender, RoutedEventArgs e)
+    internal async void Document_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is not { } item) return;
         if (item.DocumentToOpen is not { } file)
@@ -356,16 +366,50 @@ public sealed partial class EngineConversationView : UserControl
     }
 
     /// <summary>A link's preview: only http and https got this far (SEC-FILE-05).</summary>
-    private async void Link_Click(object sender, RoutedEventArgs e)
+    internal async void Link_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender)?.LinkUri is { Scheme: "http" or "https" } uri) await Windows.System.Launcher.LaunchUriAsync(uri);
     }
 
+    /// <summary>
+    /// A business message's button (UX-CHAT-65): a link opens only http and https (SEC-FILE-05); a call's
+    /// number or a code goes on the clipboard, kept out of its history, and the tooltip says "Copied".
+    /// </summary>
+    internal async void TemplateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not TemplateButtonItem item) return;
+        if (MessageItemViewModel.TemplateLink(item.Button) is { } uri)
+        {
+            await Windows.System.Launcher.LaunchUriAsync(uri);
+            return;
+        }
+        if (MessageItemViewModel.TemplateCopy(item.Button) is not { } words || sender is not Control button) return;
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(words);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContentWithOptions(package,
+                new Windows.ApplicationModel.DataTransfer.ClipboardContentOptions { IsAllowedInHistory = false, IsRoamable = false });
+        }
+        catch (COMException)
+        {
+            // Another app holds the clipboard for a moment: nothing is said, and the button can be pressed again.
+            return;
+        }
+        var copied = Helpers.AppStrings.Get("EngineTemplateCopied");
+        var tip = new ToolTip { Content = copied };
+        tip.Closed += (_, _) => ToolTipService.SetToolTip(button, item.Tip);
+        ToolTipService.SetToolTip(button, tip);
+        tip.IsOpen = true;
+        FrameworkElementAutomationPeer.FromElement(button)?.RaiseNotificationEvent(
+            AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.ImportantMostRecent, copied, "TemplateCopied");
+    }
+
     /// <summary>A shared contact's "Message": the user's chat with them opens (C3c, UX-CHAT-60).</summary>
-    private void ContactMessage_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.MessageContact();
+    internal void ContactMessage_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.MessageContact();
 
     /// <summary>A shared place, on the map chosen in Settings (plan C3 decision 5).</summary>
-    private async void Place_Click(object sender, RoutedEventArgs e)
+    internal async void Place_Click(object sender, RoutedEventArgs e)
     {
         if (ItemOf(sender) is { } item && ViewModel.PlaceLink(item) is { } uri) await Windows.System.Launcher.LaunchUriAsync(uri);
     }

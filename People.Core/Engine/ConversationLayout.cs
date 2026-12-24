@@ -46,6 +46,8 @@ public static class ConversationLayout
         bool complete,
         TimeZoneInfo zone)
     {
+        // A history notice with no words doesn't show (plan-09 C4, item 2; NoticeTypes).
+        if (rows.Any(NoticeTypes.IsHidden)) rows = rows.Where(row => !NoticeTypes.IsHidden(row)).ToList();
         var entries = new List<ConversationEntry>(rows.Count + 8);
         var unreadAt = unread > 0 ? FirstUnread(rows, read, complete) : -1;
         DateOnly? day = null;
@@ -77,8 +79,8 @@ public static class ConversationLayout
         return entries;
     }
 
-    /// <summary>Notices sit in the middle and belong to no run.</summary>
-    public static bool IsNotice(MessageRow row) => row.Kind == MessageKind.System;
+    /// <summary>Notices sit in the middle and belong to no run. A missed call is a bubble, as on the phone.</summary>
+    public static bool IsNotice(MessageRow row) => row.Kind == MessageKind.System && NoticeTypes.Call(row) is null;
 
     /// <summary>The first message of someone else after the read place; -1 when the line doesn't show here.</summary>
     private static int FirstUnread(IReadOnlyList<MessageRow> rows, MessagePlace read, bool complete)

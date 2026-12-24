@@ -149,8 +149,9 @@ public sealed partial class ChatItemViewModel : ObservableObject
         // The same line in three parts, for the icon after the sender (UX-CHAT-62).
         PreviewSender = !deleted && sender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, sender, string.Empty) : string.Empty;
         PreviewBody = deleted ? string.Empty : body;
-        PreviewKind = !deleted && row.Preview is { } shown ? shown.Kind : MessageKind.Missing;
-        ShowStatusIcon = row.Preview is { Sender.IsMe: true, Revoked: false };
+        // A newer reaction is the whole line: no kind icon, no ticks (C4 item 4).
+        PreviewKind = !deleted && row.Preview is { Reaction: null } shown ? shown.Kind : MessageKind.Missing;
+        ShowStatusIcon = row.Preview is { Sender.IsMe: true, Revoked: false, Reaction: null };
         Status = row.Preview is { } preview ? StatusOf(preview) : default;
 
         Time = ChatRowText.Time(row.LastTsMs, now, Text);

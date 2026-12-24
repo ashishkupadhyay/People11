@@ -1,0 +1,55 @@
+<ResourceDictionary
+    x:Class="People.Views.EngineBubbleShared"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:converters="using:People.Converters"
+    xmlns:helpers="using:People.Helpers"
+    xmlns:views="using:People.Views"
+    xmlns:engine="using:People.ViewModels.Engine">
+
+    <!-- What the bubble templates of an open chat share (EngineMediaTemplates, EngineMessageTemplates).
+         A merged dictionary looks up StaticResource only in itself and what it merges, so the
+         templates merge this rather than finding it in EngineConversationView (plan-09 C4, item 9). -->
+        <!-- The shade under words on a picture (UX-CHAT-39): white on a dark gradient, solid in a contrast theme. -->
+        <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Default">
+                <LinearGradientBrush x:Key="EnginePictureShadeBrush" StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#00000000" Offset="0" />
+                    <GradientStop Color="#99000000" Offset="1" />
+                </LinearGradientBrush>
+                <SolidColorBrush x:Key="EnginePictureTextBrush" Color="White" />
+                <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="#99000000" />
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="HighContrast">
+                <SolidColorBrush x:Key="EnginePictureShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                <SolidColorBrush x:Key="EnginePictureTextBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="{ThemeResource SystemColorWindowColor}" />
+                <!-- The read ticks and a played note's blue: the app's brush has no contrast colour of its own. -->
+                <SolidColorBrush x:Key="ReadTickBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            </ResourceDictionary>
+        </ResourceDictionary.ThemeDictionaries>
+
+        <converters:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
+
+        <converters:StringToVisibilityConverter x:Key="StringToVisibility" />
+        <converters:MessageStatusSendingVisibilityConverter x:Key="MessageStatusSendingVisibilityConverter" />
+        <converters:MessageStatusSentVisibilityConverter x:Key="MessageStatusSentVisibilityConverter" />
+        <converters:MessageStatusDoubleCheckVisibilityConverter x:Key="MessageStatusDoubleCheckVisibilityConverter" />
+
+        <!-- A picture or preview that is a button: no frame or fill of its own, the system focus rect. -->
+        <Style x:Key="EnginePictureButtonStyle" TargetType="Button">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="UseSystemFocusVisuals" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+</ResourceDictionary>

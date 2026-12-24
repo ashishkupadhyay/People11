@@ -359,6 +359,9 @@
   <data name="EngineSelfChatTitle" xml:space="preserve"><value>Personal notes</value><comment>The name of the chat with oneself in the chat list and its header, as WhatsApp names it on the phone.</comment></data>
   <data name="EngineSelfChatName" xml:space="preserve"><value>{0} (You)</value><comment>The line under "Personal notes" in its header. {0} is the user's own profile name.</comment></data>
   <data name="EnginePreviewSender" xml:space="preserve"><value>{0}: {1}</value></data>
+  <data name="EnginePreviewYouReacted" xml:space="preserve"><value>You reacted {0} to "{1}"</value><comment>Chat list row: the user's newest reaction. {0} the emoji, {1} the message's words or kind</comment></data>
+  <data name="EnginePreviewReacted" xml:space="preserve"><value>{0} reacted {1} to "{2}"</value><comment>Chat list row of a group: someone reacted to the user's message. {0} their name, {1} the emoji, {2} the message</comment></data>
+  <data name="EnginePreviewSomeoneReacted" xml:space="preserve"><value>Reacted {0} to "{1}"</value><comment>Chat list row of a chat of two: the other person reacted to the user's message. {0} the emoji, {1} the message</comment></data>
   <data name="EnginePreviewVoice" xml:space="preserve"><value>Voice message {0}</value></data>
   <data name="EngineMsgVoice" xml:space="preserve"><value>Voice message</value></data>
   <data name="EngineYesterday" xml:space="preserve"><value>Yesterday</value></data>
@@ -494,6 +497,11 @@
   <data name="EngineFreeUpSpaceClose" xml:space="preserve"><value>Close</value></data>
   <data name="EngineFreeUpSpaceDone" xml:space="preserve"><value>Freed {0}</value><comment>Read by Narrator after Free up space. {0} is a size.</comment></data>  <data name="EngineContactMessage.Content" xml:space="preserve"><value>Message</value><comment>UX-CHAT-60: under a shared contact who is on WhatsApp; opens the user's chat with them (plan-09 C3c)</comment></data>
   <data name="EngineContactMessageName" xml:space="preserve"><value>Message {0}</value><comment>UX-CHAT-60: Narrator's name for that button; {0} is the contact's name</comment></data>
+  <data name="EngineTemplateNoLink" xml:space="preserve"><value>{0}, a link People doesn't open</value><comment>UX-CHAT-65: Narrator's name for a business message's link button whose address isn't a web page; {0} is the button's words</comment></data>
+  <data name="EngineTemplateCall" xml:space="preserve"><value>{0}, copy the number</value><comment>UX-CHAT-65: a business message's call button; People has no calls yet, so it copies the number; {0} is the button's words</comment></data>
+  <data name="EngineTemplateCopy" xml:space="preserve"><value>{0}, copy the code</value><comment>UX-CHAT-65: a business message's copy-code button; {0} is the button's words</comment></data>
+  <data name="EngineTemplateReply" xml:space="preserve"><value>{0}, a reply you can send from your phone</value><comment>UX-CHAT-65: a business message's quick-reply button, shown but not working until sending comes (phase D); {0} is the button's words</comment></data>
+  <data name="EngineTemplateCopied" xml:space="preserve"><value>Copied</value><comment>UX-CHAT-65: the tooltip after a business message's call or copy button copied its number or code</comment></data>
   <data name="EngineBackToChats" xml:space="preserve"><value>Back to chats</value><comment>The open chat's Back button: its tooltip and Narrator's name (UX-SHELL-10)</comment></data>
   <data name="EngineBackToChat" xml:space="preserve"><value>Back to the previous chat</value><comment>The same button after a contact card's "Message" opened this chat (UX-CHAT-60)</comment></data>
   <data name="EngineBusinessAccount" xml:space="preserve"><value>Business Account</value><comment>UX-CHAT-61: under a verified business's name in the chat's header, as the phone shows it</comment></data>
@@ -506,6 +514,21 @@
     <value>Meta AI</value>
     <comment>The title of the chat with Meta AI, as the phone names it (a product name)</comment>
   </data>
+  <data name="EngineNotice_icon" xml:space="preserve"><value>{0} changed this group's icon</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_invite_link" xml:space="preserve"><value>{0} reset this group's invite link</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_joined_link" xml:space="preserve"><value>{0} joined using this group's invite link</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_changed_number" xml:space="preserve"><value>{0} changed their phone number to a new number</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_pinned" xml:space="preserve"><value>{0} pinned a message</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_encrypted" xml:space="preserve"><value>Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them.</value><comment>The notice at the start of a chat, as the phone words it</comment></data>
+  <data name="EngineCallMissedVoice" xml:space="preserve"><value>Missed voice call</value><comment>A call card in a chat</comment></data>
+  <data name="EngineCallMissedVideo" xml:space="preserve"><value>Missed video call</value><comment>A call card in a chat</comment></data>
+  <data name="EngineCallMissedGroupVoice" xml:space="preserve"><value>Missed group voice call</value><comment>A call card in a chat</comment></data>
+  <data name="EngineCallMissedGroupVideo" xml:space="preserve"><value>Missed group video call</value><comment>A call card in a chat</comment></data>
+  <data name="EngineCallVoice" xml:space="preserve"><value>Voice call</value><comment>The user's own call card in a chat</comment></data>
+  <data name="EngineCallVideo" xml:space="preserve"><value>Video call</value><comment>The user's own call card in a chat</comment></data>
+  <data name="EngineCallNoAnswer" xml:space="preserve"><value>No answer</value><comment>Under the user's own call that nobody answered</comment></data>
+  <data name="EngineCallAnsweredElsewhere" xml:space="preserve"><value>Answered on another device</value><comment>Under a call that rang in People and was answered on the phone or another linked device</comment></data>
+  <data name="EngineCallMissed" xml:space="preserve"><value>Missed call</value><comment>A call that rang while People was offline: WhatsApp doesn't say if it was voice or video</comment></data>
 </root>
 
 

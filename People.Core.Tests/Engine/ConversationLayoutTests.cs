@@ -18,6 +18,16 @@ public sealed class ConversationLayoutTests
         _ => $"{e.Key}{(e.StartsRun ? "<" : "")}{(e.EndsRun ? ">" : "")}",
     }));
 
+    /// <summary>C4 item 2: a history notice People has no words for leaves no gap and no entry.</summary>
+    [TestMethod]
+    public void Build_LeavesOutHiddenNotices()
+    {
+        var hidden = Msg(2, Day + 2 * Minute, kind: MessageKind.System) with { Details = System.Text.Json.JsonDocument.Parse("""{"type":"E2E_IDENTITY_CHANGED","values":[]}""").RootElement.Clone() };
+        var rows = new[] { Msg(1, Day + Minute), hidden, Msg(3, Day + 3 * Minute) };
+
+        Assert.AreEqual("| 1< 3>", Shape(ConversationLayout.Build(rows, MessagePlace.Start, 0, true, Zone)));
+    }
+
     [TestMethod]
     public void Build_DaysAndRuns()
     {

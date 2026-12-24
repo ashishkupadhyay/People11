@@ -53,6 +53,8 @@ public static class MessageText
     [
         "add", "remove", "promote", "demote", "subject", "description", "locked", "unlocked",
         "announcement", "not_announcement", "create", "ephemeral",
+        // From the phone's history (plan-09 C4, item 2; NoticeTypes).
+        "icon", "invite_link", "joined_link", "changed_number", "pinned",
     ];
 
     /// <summary>A sender's name in a bubble: the saved name, "~" and the name they chose, or their number (ADR-006).</summary>
@@ -131,6 +133,7 @@ public static class MessageText
     /// <summary>The card of a message without a picture or words of its own.</summary>
     public static MessageCard Card(MessageRow row, Func<string, string> text)
     {
+        if (NoticeTypes.Call(row) is { } call) return CallCard(row, call, text);
         var kindWord = KindWord(row.Kind, text);
         var media = row.Media;
         switch (row.Kind)
@@ -173,11 +176,32 @@ public static class MessageText
         }
     }
 
+    /// <summary>
+    /// A call (plan-09 C4, item 1), on the caller's side as on the phone: "Missed voice call" for
+    /// someone else's, "Voice call" and "No answer" for the user's own, "Voice call" and "Answered on
+    /// another device" for one the phone took, and "Missed call" when the kind isn't known.
+    /// </summary>
+    private static MessageCard CallCard(MessageRow row, CallNotice call, Func<string, string> text)
+    {
+        var glyph = call.Video ? "\uE714" : "\uE717";
+        if (!call.KindKnown) return new(glyph, text("EngineCallMissed"), string.Empty);
+        if (call.Answered) return new(glyph, text(call.Video ? "EngineCallVideo" : "EngineCallVoice"), text("EngineCallAnsweredElsewhere"));
+        if (row.IsMine) return new(glyph, text(call.Video ? "EngineCallVideo" : "EngineCallVoice"), text("EngineCallNoAnswer"));
+        var key = (call.Group, call.Video) switch
+        {
+            (true, true) => "EngineCallMissedGroupVideo",
+            (true, false) => "EngineCallMissedGroupVoice",
+            (false, true) => "EngineCallMissedVideo",
+            _ => "EngineCallMissedVoice",
+        };
+        return new(glyph, text(key), string.Empty);
+    }
+
     /// <summary>A notice in words: "Ana added Ben", "You changed the group name to "Trip"".</summary>
     public static string Notice(MessageRow row, Func<string, string> text)
     {
-        var type = Words(row.Details, "type") ?? string.Empty;
         var values = Values(row.Details);
+        var type = NoticeTypes.Live(Words(row.Details, "type"), values) ?? string.Empty;
         var actor = SenderName(row.Sender, text);
         string Person(int index) =>
             row.Named is { } named && index < named.Count && named[index] is { } person
@@ -198,6 +222,10 @@ public static class MessageText
                     : string.Format(CultureInfo.CurrentCulture, text("EngineNotice_ephemeral"), actor, TimerLength(seconds, text));
             case "subject":
                 return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_subject"), actor, values.FirstOrDefault() ?? string.Empty);
+            case "left" or "joined":
+                return string.Format(CultureInfo.CurrentCulture, text($"EngineNotice_{type}"), actor);
+            case "encrypted":
+                return text("EngineNotice_encrypted");
         }
         var key = KnownNotices.Contains(type) ? $"EngineNotice_{type}" : NoticeOther;
         return string.Format(CultureInfo.CurrentCulture, text(key), actor, people);

@@ -82,7 +82,16 @@ public sealed record PreviewRow(
     bool Revoked,
     MessageAck Ack,
     long? SendError,
-    PersonRow Sender);
+    PersonRow Sender,
+    PreviewReaction? Reaction = null);
+
+/// <summary>
+/// A reaction newer than the chat's last message, which its row shows instead (plan-09 C4 item 4):
+/// the user's own, or someone's to the user's message.
+/// </summary>
+/// <param name="Name">Who reacted, for someone else: the first name from the contacts, or their own.</param>
+/// <param name="Kind">The kind of the message reacted to; <paramref name="Text"/> its words, if any.</param>
+public sealed record PreviewReaction(string Emoji, bool ByMe, string? Name, MessageKind Kind, string? Text);
 
 /// <summary>One row of the chat list.</summary>
 /// <param name="LastTsMs">The preview's time; without one, the last time something happened.</param>
