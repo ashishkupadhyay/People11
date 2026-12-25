@@ -679,7 +679,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
             ? string.Empty
             : MessageText.Body(row, Text);
         BodySize = row.Kind == MessageKind.Text && MessageText.EmojiCount(row.Text) > 0 ? 32 : 14;
-        BodySpans = IsBodyNote || BodySize > 14 ? (MessageSpan[])[new MessageSpan(Body)] : MessageSpans.Of(Body);
+        BodySpans = IsBodyNote || BodySize > 14 ? (MessageSpan[])[new MessageSpan(Body)] : MessageSpans.Of(Body, MessageWords.Of(row, Text));
         OnPropertyChanged(nameof(BodySpans));
         OnPropertyChanged(nameof(HasBody));
         OnPropertyChanged(nameof(ShowPlainBody));

@@ -9,6 +9,7 @@ internal sealed partial class FakeEngine
     private readonly List<(long Person, long Rev)> _renamed = [];
     private readonly Dictionary<long, long> _movedTo = [];
     private readonly Dictionary<long, (MessagePlace Read, long Unread)> _read = [];
+    private readonly HashSet<long> _markedUnread = [];
 
     private sealed record Stored(long Chat, MessageRow Row, long Rev, bool Deleted);
 
@@ -53,6 +54,12 @@ internal sealed partial class FakeEngine
         lock (_chats) _read[chat] = (read, unread);
     }
 
+    /// <summary>Marked unread, as on the phone; reading the chat clears it.</summary>
+    public void SetMarkedUnread(long chat)
+    {
+        lock (_chats) _markedUnread.Add(chat);
+    }
+
     /// <summary>What the chat shows, read from scratch: its message IDs, oldest first.</summary>
     public long[] MessageTruth(long chat)
     {
@@ -68,7 +75,7 @@ internal sealed partial class FakeEngine
             if (rows.Count == 0 && !_read.ContainsKey(chat) && !_messages.Values.Any(m => m.Chat == chat)) return Task.FromResult<ChatOpening?>(null);
             var (read, unread) = _read.GetValueOrDefault(chat);
             var newest = rows.TakeLast(count).ToArray();
-            return Task.FromResult<ChatOpening?>(new ChatOpening(_rev, read, unread, [], null, newest, rows.Count > count));
+            return Task.FromResult<ChatOpening?>(new ChatOpening(_rev, read, unread, [], null, newest, rows.Count > count, _markedUnread.Contains(chat)));
         }
     }
 
@@ -220,8 +227,9 @@ internal sealed partial class FakeEngine
         {
             MarkedRead.Add((chat, upTo));
             var (read, _) = _read.GetValueOrDefault(chat);
-            if (upTo <= read) return Task.FromResult(false);
-            _read[chat] = (upTo, 0);
+            var marked = _markedUnread.Remove(chat);
+            if (upTo <= read && !marked) return Task.FromResult(false);
+            _read[chat] = (upTo > read ? upTo : read, 0);
             return Task.FromResult(true);
         }
     }

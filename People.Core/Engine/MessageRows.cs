@@ -82,12 +82,17 @@ public sealed record SharpPreviewRow(MediaState State, long? Width, long? Height
 
 public sealed record ReactionRow(string Emoji, long TsMs, PersonRow Sender);
 
+/// <summary>A person the words mention, and their chat with the user, if there is one (plan-09 C4 item 5).</summary>
+public sealed record MentionRow(PersonRow Person, long? Chat);
+
 /// <summary>One message.</summary>
 /// <param name="Details">What a kind has beside its words: a notice's type and values, a poll's options, a place.</param>
 /// <param name="Named">A notice's people, in the order of its values; null where a value isn't one.</param>
 /// <param name="Forwarded">0, or how often it was forwarded: 5 and more is "forwarded many times".</param>
 /// <param name="EditedTsMs">When it was last edited; 0 never.</param>
 /// <param name="ExpiresMs">When a disappearing message goes; 0 never.</param>
+/// <param name="Mentioned">The mentions in the words the core knows, by their digits ("@491111").</param>
+/// <param name="Numbers">The phone numbers in the words that have a chat here, by their digits as written.</param>
 public sealed record MessageRow(
     long Id,
     string WaId,
@@ -110,7 +115,9 @@ public sealed record MessageRow(
     QuoteRow? Quote,
     MediaRow? Media,
     SharpPreviewRow? Preview,
-    IReadOnlyList<ReactionRow> Reactions)
+    IReadOnlyList<ReactionRow> Reactions,
+    IReadOnlyDictionary<string, MentionRow>? Mentioned = null,
+    IReadOnlyDictionary<string, long>? Numbers = null)
 {
     public MessagePlace Place => new(TsMs, Id);
 
@@ -120,12 +127,18 @@ public sealed record MessageRow(
 
     /// <summary>Records compare lists by reference; rows from the core are new each time, so compare what shows.</summary>
     public bool SameAs(MessageRow other) =>
-        this with { Details = null, Named = null, Reactions = [], Media = Media is null ? null : Media with { Waveform = null } }
-            == other with { Details = null, Named = null, Reactions = [], Media = other.Media is null ? null : other.Media with { Waveform = null } }
+        this with { Details = null, Named = null, Reactions = [], Mentioned = null, Numbers = null, Media = Media is null ? null : Media with { Waveform = null } }
+            == other with { Details = null, Named = null, Reactions = [], Mentioned = null, Numbers = null, Media = other.Media is null ? null : other.Media with { Waveform = null } }
+        && Same(Mentioned, other.Mentioned)
+        && Same(Numbers, other.Numbers)
         && (Media?.Waveform ?? []).AsSpan().SequenceEqual(other.Media?.Waveform ?? [])
         && Reactions.SequenceEqual(other.Reactions)
         && (Named ?? []).SequenceEqual(other.Named ?? [])
         && (Details?.GetRawText() ?? string.Empty) == (other.Details?.GetRawText() ?? string.Empty);
+
+    private static bool Same<T>(IReadOnlyDictionary<string, T>? a, IReadOnlyDictionary<string, T>? b) =>
+        (a?.Count ?? 0) == (b?.Count ?? 0)
+        && (a is null || a.All(pair => b!.TryGetValue(pair.Key, out var value) && EqualityComparer<T>.Default.Equals(pair.Value, value)));
 }
 
 /// <summary>A chat as it opens.</summary>
@@ -134,6 +147,7 @@ public sealed record MessageRow(
 /// <param name="MovedTo">The chat became part of this one: open it instead.</param>
 /// <param name="Messages">The newest messages, oldest first.</param>
 /// <param name="More">There are older ones.</param>
+/// <param name="MarkedUnread">Marked unread, on the phone or here: opening it reads it, even with nothing new (C4).</param>
 public sealed record ChatOpening(
     long Rev,
     MessagePlace Read,
@@ -141,7 +155,8 @@ public sealed record ChatOpening(
     IReadOnlyList<PersonRow> Members,
     long? MovedTo,
     IReadOnlyList<MessageRow> Messages,
-    bool More);
+    bool More,
+    bool MarkedUnread = false);
 
 /// <summary>A page of messages, oldest first. <paramref name="More"/>: there are more in the direction read.</summary>
 public sealed record MessagePage(long Rev, IReadOnlyList<MessageRow> Messages, bool More);

@@ -69,6 +69,9 @@ public sealed class ConversationStore : IDisposable
 
     public long UnreadAtOpen { get; private set; }
 
+    /// <summary>Marked unread when it opened, on the phone or here.</summary>
+    public bool MarkedAtOpen { get; private set; }
+
     public IReadOnlyList<PersonRow> Members { get; private set; } = [];
 
     public bool HasOlder { get; private set; }
@@ -122,6 +125,13 @@ public sealed class ConversationStore : IDisposable
             }
             ReadAtOpen = opening.Read;
             UnreadAtOpen = opening.Unread;
+            MarkedAtOpen = opening.MarkedUnread;
+            if (opening.MarkedUnread)
+            {
+                // Opened again after the phone marked it unread: this open reads it. While it stays
+                // open, a mark from the phone stands until something new is read (C4).
+                lock (_lock) _markedUpTo = default;
+            }
             Members = opening.Members;
             Changed?.Invoke(this, new(ConversationChangeKind.Opened));
             await CatchUpAsync(since, ct).ConfigureAwait(false);
@@ -208,7 +218,7 @@ public sealed class ConversationStore : IDisposable
         {
             if (!IsOpen || _rows.Count == 0) return false;
             newest = _rows[^1].Place;
-            if (newest <= _markedUpTo || newest <= ReadAtOpen && UnreadAtOpen == 0) return false;
+            if (newest <= _markedUpTo || newest <= ReadAtOpen && UnreadAtOpen == 0 && !MarkedAtOpen) return false;
             _markedUpTo = newest;
         }
         return await _engine.MarkReadAsync(Chat, newest, ct).ConfigureAwait(false);

@@ -38,7 +38,7 @@
                             Visibility="{x:Bind IsFramed, Mode=OneWay}" />
                     <StackPanel Spacing="4" Margin="{x:Bind helpers:EngineBubbleShape.Inside(IsFrameless), Mode=OneWay}">
                         <!-- "~name" with the number at the right, as on the phone; the name gives way first (C3c retest). -->
-                        <Grid Visibility="{x:Bind ShowSender, Mode=OneWay}">
+                        <Grid x:Name="SenderIn" x:Load="{x:Bind ShowSender, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
@@ -49,13 +49,13 @@
                             <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{x:Bind SenderNumber, Mode=OneWay}" FontSize="12" MaxLines="1"
                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}" Visibility="{x:Bind HasSenderNumber, Mode=OneWay}" />
                         </Grid>
-                        <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind HasForwarded, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="4" x:Name="ForwardedIn" x:Load="{x:Bind HasForwarded, Mode=OneWay}">
                             <FontIcon Glyph="&#xE72D;" FontSize="11" Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
                             <TextBlock Text="{x:Bind Forwarded, Mode=OneWay}" FontSize="11" FontStyle="Italic"
                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
                         </StackPanel>
                         <Border Background="{ThemeResource QuotedIncomingBackgroundBrush}" BorderThickness="3,0,0,0"
-                                CornerRadius="4" Padding="8,4" Visibility="{x:Bind HasQuote, Mode=OneWay}"
+                                CornerRadius="4" Padding="8,4" x:Name="QuoteIn" x:Load="{x:Bind HasQuote, Mode=OneWay}"
                                 helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind QuoteSeed, Mode=OneWay}">
                             <StackPanel Spacing="2">
                                 <Grid>
@@ -73,13 +73,13 @@
                                            Foreground="{ThemeResource QuotedIncomingTextBrush}" />
                             </StackPanel>
                         </Border>
-                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" Visibility="{x:Bind HasPicture, Mode=OneWay}"
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" x:Name="PictureIn" x:Load="{x:Bind HasPicture, Mode=OneWay}"
                                           Margin="{x:Bind helpers:EngineBubbleShape.PictureInset(IsFrameless), Mode=OneWay}" />
                         <!-- A place: its map across the top, its name, address and website below (C3a test, as on the phone). -->
-                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" Visibility="{x:Bind HasPlacePicture, Mode=OneWay}"
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" x:Name="PlacePictureIn" x:Load="{x:Bind HasPlacePicture, Mode=OneWay}"
                                           Margin="-4,-2,-4,0" />
                         <ContentPresenter x:Name="VoiceIn" x:Load="{x:Bind IsVoice, Mode=OneWay}" Content="{x:Bind}" ContentTemplate="{StaticResource VoiceIncomingTemplate}" />
-                        <Grid ColumnSpacing="10" Visibility="{x:Bind ShowCardText, Mode=OneWay}">
+                        <Grid ColumnSpacing="10" x:Name="CardTextIn" x:Load="{x:Bind ShowCardText, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -120,7 +120,7 @@
                         </StackPanel>
                         <!-- A document (C3a test): its first page across the top, then its name, pages, size and type, and
                              what a click does; it downloads, then opens in its app (SEC-FILE-01 to SEC-FILE-03). -->
-                        <Grid Margin="-4,-2,-4,0" Visibility="{x:Bind IsDocument, Mode=OneWay}">
+                        <Grid Margin="-4,-2,-4,0" x:Name="DocumentIn" x:Load="{x:Bind IsDocument, Mode=OneWay}">
                             <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Document_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     AutomationProperties.Name="{x:Bind PictureAction, Mode=OneWay}">
                                 <StackPanel Background="{ThemeResource QuotedIncomingBackgroundBrush}" CornerRadius="4">
@@ -171,7 +171,7 @@
                              a small one beside the words, then the title, description and the real host; it opens only
                              http and https (UX-CHAT-31, SEC-FILE-05). -->
                         <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Link_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                Margin="-4,-2,-4,0" Visibility="{x:Bind HasLink, Mode=OneWay}" AutomationProperties.Name="{x:Bind LinkName, Mode=OneWay}"
+                                Margin="-4,-2,-4,0" x:Name="LinkIn" x:Load="{x:Bind HasLink, Mode=OneWay}" AutomationProperties.Name="{x:Bind LinkName, Mode=OneWay}"
                                 ToolTipService.ToolTip="{x:Bind LinkHost, Mode=OneWay}">
                             <Grid Background="{ThemeResource QuotedIncomingBackgroundBrush}" CornerRadius="4">
                                 <Grid.RowDefinitions>
@@ -210,8 +210,8 @@
                         </Button>
                         <!-- A business message's bold title above its words (UX-CHAT-65). -->
                         <TextBlock Text="{x:Bind TemplateTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                   Foreground="{ThemeResource IncomingBubbleTextBrush}" Visibility="{x:Bind HasTemplateTitle, Mode=OneWay}" />
-                        <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind IsBodyNote, Mode=OneWay}">
+                                   Foreground="{ThemeResource IncomingBubbleTextBrush}" x:Name="TemplateTitleIn" x:Load="{x:Bind HasTemplateTitle, Mode=OneWay}" />
+                        <StackPanel Orientation="Horizontal" Spacing="4" x:Name="BodyNoteIn" x:Load="{x:Bind IsBodyNote, Mode=OneWay}">
                             <FontIcon Glyph="&#xF140;" FontSize="14" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                       Visibility="{x:Bind IsRevoked, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Body, Mode=OneWay}" FontStyle="Italic" TextWrapping="Wrap"
@@ -223,10 +223,11 @@
                         <!-- Words with formatting or links (UX-CHAT-67); plain words are the TextBlock above. -->
                         <RichTextBlock helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
                                        Foreground="{ThemeResource IncomingBubbleTextBrush}"
-                                       Visibility="{x:Bind ShowRichBody, Mode=OneWay}" />
+                                       helpers:EngineRichText.MentionForeground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                       x:Name="RichBodyIn" x:Load="{x:Bind ShowRichBody, Mode=OneWay}" />
                         <!-- Its grey footer below them (UX-CHAT-65). -->
                         <TextBlock Text="{x:Bind TemplateFooter, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
-                                   Foreground="{ThemeResource IncomingBubbleSubtextBrush}" Visibility="{x:Bind HasTemplateFooter, Mode=OneWay}" />
+                                   Foreground="{ThemeResource IncomingBubbleSubtextBrush}" x:Name="TemplateFooterIn" x:Load="{x:Bind HasTemplateFooter, Mode=OneWay}" />
                         <!-- Time at the bubble's bottom corner (UX-CHAT-16). -->
                         <!-- A voice note's length sits on the time's line, under the waveform's start (UX-CHAT-56). -->
                         <Grid Visibility="{x:Bind IsFramed, Mode=OneWay}">
@@ -235,9 +236,9 @@
                                    Foreground="{ThemeResource IncomingBubbleSubtextBrush}" AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="{x:Bind helpers:EngineBubbleShape.TheirVoiceTime(IsVoice), Mode=OneWay}">
                             <FontIcon Glyph="&#xE735;" FontSize="10" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
-                                      Visibility="{x:Bind IsStarred, Mode=OneWay}" />
+                                      x:Name="StarIn" x:Load="{x:Bind IsStarred, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind EditedLabel, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource IncomingBubbleSubtextBrush}" Visibility="{x:Bind IsEdited, Mode=OneWay}" />
+                                       Foreground="{ThemeResource IncomingBubbleSubtextBrush}" x:Name="EditedIn" x:Load="{x:Bind IsEdited, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Time, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
                         </StackPanel>
@@ -269,7 +270,7 @@
                 <Border Grid.Row="1" HorizontalAlignment="Left" Margin="8,-2,0,0" Padding="6,1" CornerRadius="10"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                        Visibility="{x:Bind HasReactions, Mode=OneWay}">
+                        x:Name="ReactionsIn" x:Load="{x:Bind HasReactions, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" FontSize="12" />
                 </Border>
             </Grid>
@@ -291,13 +292,13 @@
                     <Border Background="{ThemeResource OutgoingBubbleBrush}" CornerRadius="{x:Bind helpers:EngineBubbleShape.Corners(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}"
                             Visibility="{x:Bind IsFramed, Mode=OneWay}" />
                     <StackPanel Spacing="4" Margin="{x:Bind helpers:EngineBubbleShape.Inside(IsFrameless), Mode=OneWay}">
-                        <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind HasForwarded, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="4" x:Name="ForwardedOut" x:Load="{x:Bind HasForwarded, Mode=OneWay}">
                             <FontIcon Glyph="&#xE72D;" FontSize="11" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
                             <TextBlock Text="{x:Bind Forwarded, Mode=OneWay}" FontSize="11" FontStyle="Italic"
                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
                         </StackPanel>
                         <Border Background="{ThemeResource QuotedOutgoingBackgroundBrush}" BorderThickness="3,0,0,0"
-                                CornerRadius="4" Padding="8,4" Visibility="{x:Bind HasQuote, Mode=OneWay}"
+                                CornerRadius="4" Padding="8,4" x:Name="QuoteOut" x:Load="{x:Bind HasQuote, Mode=OneWay}"
                                 helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind QuoteSeed, Mode=OneWay}">
                             <StackPanel Spacing="2">
                                 <Grid>
@@ -315,13 +316,13 @@
                                            Foreground="{ThemeResource QuotedOutgoingTextBrush}" />
                             </StackPanel>
                         </Border>
-                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" Visibility="{x:Bind HasPicture, Mode=OneWay}"
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" x:Name="PictureOut" x:Load="{x:Bind HasPicture, Mode=OneWay}"
                                           Margin="{x:Bind helpers:EngineBubbleShape.PictureInset(IsFrameless), Mode=OneWay}" />
                         <!-- A place: its map across the top, its name, address and website below (C3a test, as on the phone). -->
-                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" Visibility="{x:Bind HasPlacePicture, Mode=OneWay}"
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" x:Name="PlacePictureOut" x:Load="{x:Bind HasPlacePicture, Mode=OneWay}"
                                           Margin="-4,-2,-4,0" />
                         <ContentPresenter x:Name="VoiceOut" x:Load="{x:Bind IsVoice, Mode=OneWay}" Content="{x:Bind}" ContentTemplate="{StaticResource VoiceOutgoingTemplate}" />
-                        <Grid ColumnSpacing="10" Visibility="{x:Bind ShowCardText, Mode=OneWay}">
+                        <Grid ColumnSpacing="10" x:Name="CardTextOut" x:Load="{x:Bind ShowCardText, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -361,7 +362,7 @@
                         </StackPanel>
                         <!-- A document (C3a test): its first page across the top, then its name, pages, size and type, and
                              what a click does; it downloads, then opens in its app (SEC-FILE-01 to SEC-FILE-03). -->
-                        <Grid Margin="-4,-2,-4,0" Visibility="{x:Bind IsDocument, Mode=OneWay}">
+                        <Grid Margin="-4,-2,-4,0" x:Name="DocumentOut" x:Load="{x:Bind IsDocument, Mode=OneWay}">
                             <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Document_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     AutomationProperties.Name="{x:Bind PictureAction, Mode=OneWay}">
                                 <StackPanel Background="{ThemeResource QuotedOutgoingBackgroundBrush}" CornerRadius="4">
@@ -412,7 +413,7 @@
                              a small one beside the words, then the title, description and the real host; it opens only
                              http and https (UX-CHAT-31, SEC-FILE-05). -->
                         <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Link_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                Margin="-4,-2,-4,0" Visibility="{x:Bind HasLink, Mode=OneWay}" AutomationProperties.Name="{x:Bind LinkName, Mode=OneWay}"
+                                Margin="-4,-2,-4,0" x:Name="LinkOut" x:Load="{x:Bind HasLink, Mode=OneWay}" AutomationProperties.Name="{x:Bind LinkName, Mode=OneWay}"
                                 ToolTipService.ToolTip="{x:Bind LinkHost, Mode=OneWay}">
                             <Grid Background="{ThemeResource QuotedOutgoingBackgroundBrush}" CornerRadius="4">
                                 <Grid.RowDefinitions>
@@ -449,7 +450,7 @@
                                 </StackPanel>
                             </Grid>
                         </Button>
-                        <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind IsBodyNote, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="4" x:Name="BodyNoteOut" x:Load="{x:Bind IsBodyNote, Mode=OneWay}">
                             <FontIcon Glyph="&#xF140;" FontSize="14" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                       Visibility="{x:Bind IsRevoked, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Body, Mode=OneWay}" FontStyle="Italic" TextWrapping="Wrap"
@@ -462,16 +463,16 @@
                         <RichTextBlock helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
                                        Foreground="{ThemeResource OutgoingBubbleTextBrush}"
                                        helpers:EngineRichText.LinkForeground="{ThemeResource OutgoingBubbleTextBrush}"
-                                       Visibility="{x:Bind ShowRichBody, Mode=OneWay}" />
+                                       x:Name="RichBodyOut" x:Load="{x:Bind ShowRichBody, Mode=OneWay}" />
                         <Grid Visibility="{x:Bind IsFramed, Mode=OneWay}">
                         <TextBlock x:Name="VoiceLengthOut" x:Load="{x:Bind IsVoice, Mode=OneWay}" Margin="97,0,0,0" HorizontalAlignment="Left"
                                    Text="{x:Bind VoiceTime, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
                             <FontIcon Glyph="&#xE735;" FontSize="10" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
-                                      Visibility="{x:Bind IsStarred, Mode=OneWay}" />
+                                      x:Name="StarOut" x:Load="{x:Bind IsStarred, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind EditedLabel, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" Visibility="{x:Bind IsEdited, Mode=OneWay}" />
+                                       Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" x:Name="EditedOut" x:Load="{x:Bind IsEdited, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Time, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
                             <!-- Distinct glyphs per status, never colour alone (UX-CHAT-16). -->
@@ -498,7 +499,7 @@
                 <Border Grid.Row="1" HorizontalAlignment="Right" Margin="0,-2,8,0" Padding="6,1" CornerRadius="10"
                         Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                         BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
-                        Visibility="{x:Bind HasReactions, Mode=OneWay}">
+                        x:Name="ReactionsOut" x:Load="{x:Bind HasReactions, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" FontSize="12" />
                 </Border>
             </Grid>

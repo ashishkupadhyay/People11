@@ -85,7 +85,7 @@ public sealed partial class PerfLogTests
         recorder.EndChatOpen();
 
         Assert.HasCount(1, logger.Lines);
-        StringAssert.StartsWith(logger.Lines[0], "chat-open memory 30 messages in 95 ms (working set ");
+        StringAssert.StartsWith(logger.Lines[0], "chat-open-built memory 30 messages in 95 ms (working set ");
     }
 
     [TestMethod]
@@ -103,7 +103,7 @@ public sealed partial class PerfLogTests
         clock.Ms += 40;
         recorder.EndChatOpen();
 
-        StringAssert.StartsWith(logger.Lines.Single(), "chat-open database 25 messages in 40 ms");
+        StringAssert.StartsWith(logger.Lines.Single(), "chat-open-built database 25 messages in 40 ms");
     }
 
     [TestMethod]
@@ -123,7 +123,7 @@ public sealed partial class PerfLogTests
 
         Assert.HasCount(2, logger.Lines);
         Assert.AreEqual("chat-open superseded after 50 ms", logger.Lines[0]);
-        StringAssert.StartsWith(logger.Lines[1], "chat-open bridge 12 messages in 80 ms");
+        StringAssert.StartsWith(logger.Lines[1], "chat-open-built bridge 12 messages in 80 ms");
     }
 
     [TestMethod]

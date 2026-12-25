@@ -15,6 +15,9 @@ namespace People.Helpers;
 /// a <see cref="Hyperlink"/> with its <see cref="Hyperlink.NavigateUri"/>, which WinUI opens in the
 /// browser; <see cref="MessageSpans"/> lets only <c>http</c> and <c>https</c> through (SEC-FILE-05).
 /// Only bubbles with formatting or links use this: plain words stay a <c>TextBlock</c> (PERF-LIST-04).
+/// A mention with a chat and a phone number are hyperlinks without a page: the open chat handles their
+/// click (<see cref="Views.EngineConversationView"/>, UX-CHAT-76). A mention without one and "@all" are
+/// in the link colour and semibold, so that colour isn't all that marks them (UX-A11Y-10).
 /// </summary>
 public static class EngineRichText
 {
@@ -35,6 +38,14 @@ public static class EngineRichText
 
     public static void SetLinkForeground(DependencyObject element, Brush? value) => element.SetValue(LinkForegroundProperty, value);
 
+    /// <summary>The colour of a mention that opens nothing, and of "@all": the bubble's link colour.</summary>
+    public static readonly DependencyProperty MentionForegroundProperty =
+        DependencyProperty.RegisterAttached("MentionForeground", typeof(Brush), typeof(EngineRichText), new PropertyMetadata(null, OnChanged));
+
+    public static Brush? GetMentionForeground(DependencyObject element) => (Brush?)element.GetValue(MentionForegroundProperty);
+
+    public static void SetMentionForeground(DependencyObject element, Brush? value) => element.SetValue(MentionForegroundProperty, value);
+
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not RichTextBlock block) return;
@@ -45,7 +56,24 @@ public static class EngineRichText
         foreach (var span in spans)
         {
             var run = Styled(new Run { Text = span.Text }, span.Style);
-            if (span.Link is { } uri)
+            if (span.Target is { } target)
+            {
+                if (target.Kind == SpanTargetKind.Number || target.Chat is not null)
+                {
+                    var opens = new Hyperlink();
+                    if (linkBrush is not null) opens.Foreground = linkBrush;
+                    opens.Click += (sender, _) => Views.EngineConversationView.Of(block)?.SpanTarget_Click(block, sender, target, span.Text);
+                    opens.Inlines.Add(run);
+                    paragraph.Inlines.Add(opens);
+                }
+                else
+                {
+                    run.FontWeight = FontWeights.SemiBold;
+                    if ((linkBrush ?? GetMentionForeground(block)) is { } brush) run.Foreground = brush;
+                    paragraph.Inlines.Add(run);
+                }
+            }
+            else if (span.Link is { } uri)
             {
                 var link = new Hyperlink { NavigateUri = uri };
                 if (linkBrush is not null) link.Foreground = linkBrush;

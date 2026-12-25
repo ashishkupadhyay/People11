@@ -229,7 +229,9 @@ internal sealed class PerfRecorder
         var total = Math.Max(0, now - open.StartMs);
         var source = open.Source ?? "unknown";
         PerfEventSource.Log.ChatOpenStop(source, open.Messages, total);
-        Emit($"chat-open {source} {open.Messages} messages in {FormatMs(total)} (working set {FormatMb(Environment.WorkingSet)}{FormatPrivateWorkingSet(ProcessMemory.PrivateWorkingSet())})");
+        // "built", not "open": this stops before layout and drawing. The open's time as the eye sees it is
+        // chat-open-shown (PerfProbe.ChatOpenShown); a median of this line was once quoted as it (C4 retest 3).
+        Emit($"chat-open-built {source} {open.Messages} messages in {FormatMs(total)} (working set {FormatMb(Environment.WorkingSet)}{FormatPrivateWorkingSet(ProcessMemory.PrivateWorkingSet())})");
     }
 
     public void OlderPage(int messages, long bridgeMs, long totalMs)

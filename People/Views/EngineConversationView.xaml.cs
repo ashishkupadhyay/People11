@@ -196,7 +196,21 @@ public sealed partial class EngineConversationView : UserControl
     private int _madeSinceOpen;
     private int _layoutsSinceOpen;
     private long _firstLayoutTicks;
+    private long _firstMadeTicks;
     private EventHandler<object>? _firstFrame;
+
+    /// <summary>The list's cache of screens above and below, once the first screen is drawn (CacheLength 2 in the XAML).</summary>
+    private const double CacheScreens = 2;
+
+    /// <summary>
+    /// Until an opening chat's first screen is drawn, the list makes only the bubbles in view: in the test
+    /// app with People's bubbles the first frame came 8 ms sooner (C4 retest 3). The screens above and
+    /// below are made right after it, while the messages slide in on the compositor.
+    /// </summary>
+    private void CacheOnlyTheScreen(bool only)
+    {
+        if (MessagesList.ItemsPanelRoot is ItemsStackPanel panel) panel.CacheLength = only ? 0 : CacheScreens;
+    }
 
     /// <summary>
     /// The open's time as the user sees it (C4 retest: the log said 65 ms, the eye a few hundred): from
@@ -210,6 +224,8 @@ public sealed partial class EngineConversationView : UserControl
         var giveUp = System.Diagnostics.Stopwatch.GetTimestamp();
         _layoutsSinceOpen = 0;
         _firstLayoutTicks = 0;
+        _firstMadeTicks = 0;
+        CacheOnlyTheScreen(true);
         var frames = 0;
         _firstFrame = (_, _) =>
         {
@@ -222,13 +238,15 @@ public sealed partial class EngineConversationView : UserControl
             CompositionTarget.Rendered -= OnRendered;
             MessagesList.LayoutUpdated -= OnListLaidOut;
             _firstFrame = null;
+            CacheOnlyTheScreen(false);
             // The first screen is drawn in its final place: now it moves, as one surface (UX-MOTION-07).
             PlayEntrance();
             ViewModel.FirstScreenShown = true;
             if (timedOut) return;
             var firstLayout = _firstLayoutTicks == 0 ? -1 : (long)System.Diagnostics.Stopwatch.GetElapsedTime(giveUp, _firstLayoutTicks).TotalMilliseconds;
+            var firstMade = _firstMadeTicks == 0 ? -1 : (long)System.Diagnostics.Stopwatch.GetElapsedTime(giveUp, _firstMadeTicks).TotalMilliseconds;
             People.Core.Diagnostics.PerfProbe.ChatOpenShown(_madeSinceOpen,
-                (long)System.Diagnostics.Stopwatch.GetElapsedTime(giveUp).TotalMilliseconds, firstLayout, _layoutsSinceOpen, frames);
+                (long)System.Diagnostics.Stopwatch.GetElapsedTime(giveUp).TotalMilliseconds, firstLayout, _layoutsSinceOpen, frames, firstMade);
         };
         MessagesList.LayoutUpdated += OnListLaidOut;
         CompositionTarget.Rendered += OnRendered;
@@ -359,6 +377,7 @@ public sealed partial class EngineConversationView : UserControl
     {
         if (args.InRecycleQueue || args.Item is not MessageItemViewModel item) return;
         if (args.Phase == 0) _madeSinceOpen++;
+        if (_firstMadeTicks == 0) _firstMadeTicks = System.Diagnostics.Stopwatch.GetTimestamp();
         item.ShowPicture();
     }
 

@@ -57,6 +57,8 @@ public sealed class MessageTextTests
         ["EngineNotice_subject_from"] = "{0} changed the group name from \u201C{2}\u201D to \u201C{1}\u201D",
         ["EngineNotice_create_named"] = "{0} created group \u201C{1}\u201D",
         ["EngineNotice_pinned"] = "{0} pinned a message",
+        ["EngineNotice_history_shared"] = "{0} shared recent messages with new members",
+        ["EngineMsgPhoneOnly"] = "Open WhatsApp on your phone to see this message",
         ["EngineNoticeSomeone"] = "Someone",
         ["EngineNoticeListAnd"] = "{0} and {1}",
         ["EngineUnknownPerson"] = "Unknown",
@@ -97,6 +99,17 @@ public sealed class MessageTextTests
 
     private static MessageRow Notice(PersonRow actor, string details, params PersonRow?[] named) =>
         Msg(1, 1000, kind: MessageKind.System) with { Text = null, Sender = actor, Details = Json(details), Named = named.Length == 0 ? null : named };
+
+    /// <summary>UX-CHAT-77: shared history and a message the phone keeps from linked devices.</summary>
+    [TestMethod]
+    public void NoticeAndBody_SharedHistoryAndPhoneOnly()
+    {
+        Assert.AreEqual("Ana Silva shared recent messages with new members", MessageText.Notice(Notice(Ana, """{"type":"history_shared","values":[],"count":12}"""), Text));
+        var kept = Msg(2, 2000, kind: MessageKind.Unsupported) with { Text = null, Details = Json("""{"fields":[80]}""") };
+        Assert.AreEqual("Open WhatsApp on your phone to see this message", MessageText.Body(kept, Text));
+        var other = kept with { Details = Json("""{"fields":[99]}""") };
+        Assert.AreNotEqual(MessageText.PhoneOnly, MessageText.Body(other, key => key), "another field: can't be shown");
+    }
 
     [TestMethod]
     public void Notice_SaysWhoDidWhatToWhom()

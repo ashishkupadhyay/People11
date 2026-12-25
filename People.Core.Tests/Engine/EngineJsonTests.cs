@@ -136,6 +136,19 @@ public sealed class EngineJsonTests
     {
         Assert.IsNull(EngineJson.ReadOpening(string.Empty), "no such chat");
         Assert.AreEqual(9, EngineJson.ReadOpening("""{"rev":1,"read":{"tsMs":0,"id":0},"unread":0,"members":[],"movedTo":9,"messages":[],"more":false}""")!.MovedTo);
+        Assert.IsTrue(EngineJson.ReadOpening("""{"rev":1,"read":{"tsMs":0,"id":0},"unread":0,"markedUnread":true,"members":[],"movedTo":null,"messages":[],"more":false}""")!.MarkedUnread);
+        Assert.IsFalse(EngineJson.ReadOpening("""{"rev":1,"read":{"tsMs":0,"id":0},"unread":0,"members":[],"movedTo":null,"messages":[],"more":false}""")!.MarkedUnread, "an older bridge");
+        // C4 item 5: the mentions and numbers the core knows, by their digits.
+        var mentioning = EngineJson.ReadOpening("""
+            {"rev":1,"read":{"tsMs":0,"id":0},"unread":0,"members":[],"movedTo":null,"more":false,"messages":[{"id":1,"waId":"W1","tsMs":1,"tsSource":0,"kind":1,
+             "text":"@491111 call +49 30 123456","caption":null,"details":{"mentions":["491111@s.whatsapp.net"]},"named":null,
+             "mentioned":{"491111":{"person":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true},"chat":5}},"numbers":{"4930123456":9},
+             "forwarded":0,"ack":0,"sendError":null,"editedTsMs":0,"expiresMs":0,"revoked":false,"starred":false,"hasThumbnail":false,
+             "sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true},"quote":null,"media":null,"preview":null,"reactions":[]}]}
+            """)!.Messages[0];
+        Assert.AreEqual(5, mentioning.Mentioned!["491111"].Chat);
+        Assert.AreEqual("Ana Silva", mentioning.Mentioned["491111"].Person.Name);
+        Assert.AreEqual(9, mentioning.Numbers!["4930123456"]);
         var changes = EngineJson.ReadMessageChanges("""{"rev":7,"messages":[],"gone":[4,5],"count":30,"people":[3],"movedTo":null}""");
         Assert.AreEqual(new MessageChanges(7, changes.Messages, changes.Gone, 30, changes.People, null), changes);
         CollectionAssert.AreEqual(new long[] { 4, 5 }, changes.Gone.ToArray());

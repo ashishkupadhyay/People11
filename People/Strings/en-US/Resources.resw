@@ -501,6 +501,8 @@
   <data name="EngineTemplateCall" xml:space="preserve"><value>{0}, copy the number</value><comment>UX-CHAT-65: a business message's call button; People has no calls yet, so it copies the number; {0} is the button's words</comment></data>
   <data name="EngineTemplateCopy" xml:space="preserve"><value>{0}, copy the code</value><comment>UX-CHAT-65: a business message's copy-code button; {0} is the button's words</comment></data>
   <data name="EngineTemplateReply" xml:space="preserve"><value>{0}, a reply you can send from your phone</value><comment>UX-CHAT-65: a business message's quick-reply button, shown but not working until sending comes (phase D); {0} is the button's words</comment></data>
+  <data name="EngineNumberChatWith" xml:space="preserve"><value>Chat with {0}</value><comment>UX-CHAT-76: the menu of a phone number in a message, when People has a chat with that number. {0} is the number as the message writes it</comment></data>
+  <data name="EngineNumberCopy" xml:space="preserve"><value>Copy number</value><comment>UX-CHAT-76: the menu of a phone number in a message; it copies the number as written</comment></data>
   <data name="EngineTemplateCopied" xml:space="preserve"><value>Copied</value><comment>UX-CHAT-65: the tooltip after a business message's call or copy button copied its number or code</comment></data>
   <data name="EngineBackToChats" xml:space="preserve"><value>Back to chats</value><comment>The open chat's Back button: its tooltip and Narrator's name (UX-SHELL-10)</comment></data>
   <data name="EngineBackToChat" xml:space="preserve"><value>Back to the previous chat</value><comment>The same button after a contact card's "Message" opened this chat (UX-CHAT-60)</comment></data>
@@ -518,6 +520,8 @@
   <data name="EngineNotice_invite_link" xml:space="preserve"><value>{0} reset this group's invite link</value><comment>{0} who</comment></data>
   <data name="EngineNotice_joined_link" xml:space="preserve"><value>{0} joined using this group's invite link</value><comment>{0} who</comment></data>
   <data name="EngineNotice_changed_number" xml:space="preserve"><value>{0} changed their phone number to a new number</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_history_shared" xml:space="preserve"><value>{0} shared recent messages with new members</value><comment>A group notice (UX-CHAT-77): someone shared the group's recent messages with people who joined. {0} who. To be checked against the phone's words</comment></data>
+  <data name="EngineMsgPhoneOnly" xml:space="preserve"><value>Open WhatsApp on your phone to see this message</value><comment>UX-CHAT-77: in the bubble of a message the phone keeps from linked devices. To be checked against the phone's words</comment></data>
   <data name="EngineNotice_pinned" xml:space="preserve"><value>{0} pinned a message</value><comment>{0} who</comment></data>
   <data name="EngineNotice_encrypted" xml:space="preserve"><value>Messages and calls are end-to-end encrypted. Only people in this chat can read, listen to, or share them.</value><comment>The notice at the start of a chat, as the phone words it</comment></data>
   <data name="EngineCallMissedVoice" xml:space="preserve"><value>Missed voice call</value><comment>A call card in a chat</comment></data>

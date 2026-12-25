@@ -155,12 +155,13 @@ public static class PerfProbe
     /// <param name="firstLayoutMs">From the same point to the list's first layout pass ending.</param>
     /// <param name="layouts">Layout passes of the list before that frame.</param>
     /// <param name="frames">Frames drawn before it, without the bubble in place.</param>
-    public static void ChatOpenShown(int made, long shownMs = -1, long firstLayoutMs = -1, int layouts = 0, int frames = 0)
+    /// <param name="firstMadeMs">From the same point to the first bubble being made: until then the UI thread did other work.</param>
+    public static void ChatOpenShown(int made, long shownMs = -1, long firstLayoutMs = -1, int layouts = 0, int frames = 0, long firstMadeMs = -1)
     {
         var started = Interlocked.Read(ref s_chatOpenStarted);
         if (started == 0) return;
         PerfLog.Detail("chat-open-shown", Invariant(
-            $"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after the click, {made} bubbles made before it, {shownMs} ms after the bubbles were on the list, first layout after {firstLayoutMs} ms, {layouts} layout passes, {frames} frames before it"));
+            $"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after the click, {made} bubbles made before it, {shownMs} ms after the bubbles were on the list, first bubble made after {firstMadeMs} ms, first layout after {firstLayoutMs} ms, {layouts} layout passes, {frames} frames before it"));
     }
 
     // The UI thread

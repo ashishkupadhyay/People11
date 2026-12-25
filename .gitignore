@@ -104,3 +104,7 @@ BundleArtifacts/
 *.har
 *.dmp
 *.trx
+
+# Kept files the rules above would hide (SEC-REL-04: each one is looked at first and holds nothing
+# from the owner's account). The README's mock-up screenshots, made with made-up chats.
+!/docs/screenshots/

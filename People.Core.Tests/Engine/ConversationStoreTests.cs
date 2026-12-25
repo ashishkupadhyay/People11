@@ -244,4 +244,32 @@ public sealed class ConversationStoreTests
         Assert.IsFalse(await store.MarkReadAsync());
         Assert.IsEmpty(engine.MarkedRead);
     }
+
+    /// <summary>
+    /// C4 (Ashish's yes of 25 Dec): a chat marked unread on the phone is read by opening it, though
+    /// nothing is new; once. A mark from the phone while it stays open stands until it is opened again.
+    /// </summary>
+    [TestMethod]
+    public async Task MarkReadAsync_MarkedUnread_ReadsItOnOpenOnlyAndOnce()
+    {
+        var engine = WithMessages(3);
+        engine.SetRead(ChatId, new MessagePlace(3000, 3), unread: 0);
+        engine.SetMarkedUnread(ChatId);
+        using var store = new ConversationStore(engine, ChatId);
+        await store.OpenAsync();
+
+        Assert.IsTrue(store.MarkedAtOpen);
+        Assert.IsTrue(await store.MarkReadAsync());
+        Assert.IsFalse(await store.MarkReadAsync(), "once");
+
+        // Marked unread on the phone while the chat stays open here: People doesn't undo it.
+        engine.SetMarkedUnread(ChatId);
+        Assert.IsFalse(await store.MarkReadAsync());
+        Assert.HasCount(1, engine.MarkedRead);
+
+        // Opened again: that reads it.
+        await store.OpenAsync();
+        Assert.IsTrue(await store.MarkReadAsync());
+        Assert.HasCount(2, engine.MarkedRead);
+    }
 }

@@ -53,6 +53,19 @@ public static class MessageText
     /// <summary>"Voice message" without its length: the preview's words have a place for it (C2 test).</summary>
     public const string VoiceWord = "EngineMsgVoice";
 
+    /// <summary>
+    /// A message the phone keeps from linked devices (`placeholderMessage`, field 80; 11 in the C4 store
+    /// copy): it says where to see it, not that this version can't show it.
+    /// </summary>
+    public const string PhoneOnly = "EngineMsgPhoneOnly";
+    private const long PlaceholderField = 80;
+
+    /// <summary>The message's fields a version that couldn't show it kept (the core's <c>details.fields</c>).</summary>
+    private static IReadOnlyList<long> Fields(System.Text.Json.JsonElement? details) =>
+        details is { ValueKind: System.Text.Json.JsonValueKind.Object } all && all.TryGetProperty("fields", out var fields) && fields.ValueKind == System.Text.Json.JsonValueKind.Array
+            ? fields.EnumerateArray().Where(field => field.ValueKind == System.Text.Json.JsonValueKind.Number).Select(field => field.GetInt64()).ToArray()
+            : [];
+
     /// <summary>A kind in words, as a message's title or a quote shows it.</summary>
     public static string KindWord(MessageKind kind, Func<string, string> text) =>
         kind == MessageKind.Voice ? text(VoiceWord) : text(ChatRowText.KindKey(kind));
@@ -67,6 +80,8 @@ public static class MessageText
         "announcement", "not_announcement", "create", "ephemeral",
         // From the phone's history (plan-09 C4, item 2; NoticeTypes).
         "icon", "invite_link", "joined_link", "changed_number", "pinned",
+        // Recent messages shared with new members (C4 follow-up; `messageHistoryNotice`).
+        "history_shared",
     ];
 
     /// <summary>A sender's name in a bubble: the saved name, "~" and the name they chose, or their number (ADR-006).</summary>
@@ -136,6 +151,7 @@ public static class MessageText
         return row.Kind switch
         {
             MessageKind.Text => row.Text ?? string.Empty,
+            MessageKind.Unsupported when Fields(row.Details).Contains(PlaceholderField) => text(PhoneOnly),
             MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing => KindWord(row.Kind, text),
             MessageKind.Poll or MessageKind.Event => row.Text ?? string.Empty,
             _ => row.Caption ?? string.Empty,
