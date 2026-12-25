@@ -173,7 +173,9 @@ public sealed partial class EngineChatListPage : Page
     /// <summary>
     /// Alone in a narrow window (now, and the taskbar flyout later) a chat is another page: it drills in
     /// from the list and drills out back to it, with WinUI's own drill animations (UX-MOTION-02). The list
-    /// stays on screen until the chat's first screen is drawn, so the whole chat comes in at once.
+    /// stays on screen until the chat's first screen is drawn, so the whole chat comes in at once. Both
+    /// targets are set: with the entering one alone the animation moves nothing (C4 retest 3, measured in
+    /// a test app: the page just appeared; with both it fades and grows in over about 400 ms).
     /// Beside the list, the chat's messages slide up instead (UX-MOTION-07, in the chat's view).
     /// </summary>
     private void StagedOpen()
@@ -183,7 +185,7 @@ public sealed partial class EngineChatListPage : Page
         if (conversation.HasNoChat)
         {
             ShowDetailNow();
-            if (animate) Drill(new Microsoft.UI.Xaml.Media.Animation.DrillOutThemeAnimation { EntranceTarget = ListGrid });
+            if (animate) Drill(new Microsoft.UI.Xaml.Media.Animation.DrillOutThemeAnimation { EntranceTarget = ListGrid, ExitTarget = DetailGrid });
             return;
         }
         if (!animate || conversation.FirstScreenShown) return;
@@ -196,7 +198,7 @@ public sealed partial class EngineChatListPage : Page
     {
         if (!_drillWaiting) return;
         ShowDetailNow();
-        Drill(new Microsoft.UI.Xaml.Media.Animation.DrillInThemeAnimation { EntranceTarget = DetailGrid });
+        Drill(new Microsoft.UI.Xaml.Media.Animation.DrillInThemeAnimation { EntranceTarget = DetailGrid, ExitTarget = ListGrid });
     }
 
     private void ShowDetailNow()

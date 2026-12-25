@@ -13,6 +13,8 @@ public static class ChatRowText
     public const string UnknownPerson = "EngineUnknownPerson";
     public const string UnnamedGroup = "EngineUnnamedGroup";
     public const string You = "EnginePreviewYou";
+    /// <summary>The core's type of a live pin's notice (<c>ingest/content.rs</c>).</summary>
+    public const string PinnedNotice = "pinned";
     public const string SenderFormat = "EnginePreviewSender";
     public const string YouDeleted = "MessageRowYouDeleted";
     public const string Deleted = "MessageRowDeleted";
@@ -104,6 +106,15 @@ public static class ChatRowText
         if (preview.Revoked)
         {
             return (sender, text(preview.Sender.IsMe ? YouDeleted : Deleted), true);
+        }
+
+        // A pin is the chat's line as the phone has it, "~Ben pinned a message", also in a chat of two
+        // (C4 retest 3). The core makes only a live pin the line: the history's say who pinned in their
+        // values, which the preview doesn't carry.
+        if (preview.Kind == MessageKind.System && preview.Text == PinnedNotice)
+        {
+            var who = preview.Sender.IsMe ? text(You) : PersonName(preview.Sender) ?? text(UnknownPerson);
+            return (string.Empty, string.Format(CultureInfo.CurrentCulture, text("EngineNotice_" + PinnedNotice), who), false);
         }
 
         return (sender, Body(preview.Kind, preview.Text, preview.FileName, preview.DurationMs, text, preview.Sender.IsMe), false);

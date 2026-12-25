@@ -48,6 +48,8 @@
 
         <!-- A message's photo, video or sticker, the same on both sides (UX-CHAT-25, UX-CHAT-38). -->
         <DataTemplate x:Key="PictureTemplate" x:DataType="engine:MessageItemViewModel">
+            <!-- In a window too narrow for the box the whole picture gets smaller, never cut (C4 retest 3). -->
+            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
             <Grid Width="{x:Bind PictureBoxWidth, Mode=OneWay}" Height="{x:Bind PictureBoxHeight, Mode=OneWay}"
                   CornerRadius="{x:Bind helpers:EngineBubbleShape.Picture(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}">
                 <!-- The picture is one button: it downloads, opens the viewer or plays (UX-CHAT-26, UX-CHAT-40).
@@ -141,6 +143,7 @@
                     </Grid>
                 </Grid>
             </Grid>
+            </Viewbox>
         </DataTemplate>
 
         <!-- A shared place's map, as the sender attached it; it opens on the map chosen in Settings. -->
@@ -154,23 +157,31 @@
                  waveform with its dot, and the sender's photo at the right with the microphone at its lower left.
                  The length sits under the waveform's start and the time under its end. In this order for the
                  keyboard and Narrator too: play, the slider, then the speed while it plays. -->
+            <!-- In a narrow window the waveform gives way first, and the photo is never cut (C4 retest 3: cut at
+                 about 460 epx, gone at 410): the waveform's column takes what is left, and its Viewbox only ever
+                 makes it narrower. -->
             <Grid ColumnSpacing="6" Height="44" Margin="0,2,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="32" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="44" />
                 </Grid.ColumnDefinitions>
                 <Button Width="32" Height="32" CornerRadius="16" Padding="0" VerticalAlignment="Center"
                         Style="{StaticResource EnginePictureButtonStyle}" Click="Voice_Click" PointerEntered="Voice_Prepare" GotFocus="Voice_Prepare"
                         AutomationProperties.Name="{x:Bind VoiceAction, Mode=OneWay}">
                     <Grid Width="32" Height="32">
-                        <FontIcon Glyph="{x:Bind VoiceGlyph, Mode=OneWay}" FontSize="20" Foreground="{ThemeResource IncomingBubbleTextBrush}" />
+                        <FontIcon Glyph="{x:Bind VoiceGlyph, Mode=OneWay}" FontSize="20" Foreground="{ThemeResource IncomingBubbleTextBrush}"
+                                  FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False"
+                                  Visibility="{x:Bind VoiceCanPlay, Mode=OneWay}" />
+                        <FontIcon Glyph="&#xE896;" FontSize="20" Foreground="{ThemeResource IncomingBubbleTextBrush}"
+                                  Visibility="{x:Bind VoiceNeedsDownload, Mode=OneWay}" />
                         <ProgressRing Width="30" Height="30" IsActive="{x:Bind IsDownloading, Mode=OneWay}"
                                       Foreground="{ThemeResource IncomingBubbleTextBrush}" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
                 </Button>
                 <!-- The bars start and end where the dot's middle can go, 9 epx in from each side. -->
-                <Grid Grid.Column="1" Width="209" Height="32" VerticalAlignment="Center">
+                <Viewbox Grid.Column="1" Height="32" Stretch="Fill" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Grid Width="209" Height="32">
                     <Path Margin="9,0" Width="191" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center"
                           Stroke="{ThemeResource IncomingBubbleSubtextBrush}" helpers:VoiceWaveShape.Bars="{x:Bind VoiceBars, Mode=OneWay}"
                           AutomationProperties.AccessibilityView="Raw" />
@@ -215,6 +226,7 @@
                         </Slider.Resources>
                     </Slider>
                 </Grid>
+                </Viewbox>
                 <Grid Grid.Column="2" Visibility="{x:Bind ShowVoiceMic, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw">
                     <PersonPicture Width="44" Height="44" DisplayName="{x:Bind helpers:EngineAvatar.Name(VoicePersonName), Mode=OneWay}"
                                    Initials="{x:Bind VoiceInitials, Mode=OneWay}"
@@ -223,9 +235,12 @@
                     <Border Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Left" VerticalAlignment="Bottom"
                             Margin="-4,0,0,-2" Background="{ThemeResource IncomingBubbleBrush}">
                         <Grid>
-                            <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
+                            <!-- The filled microphone, in the dot's colour (C4 retest 3). -->
+                            <FontIcon Glyph="&#xE002;" FontSize="12" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
+                                      FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False"
                                       Visibility="{x:Bind IsVoiceUnplayed, Mode=OneWay}" />
-                            <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource ReadTickBrush}"
+                            <FontIcon Glyph="&#xE002;" FontSize="12" Foreground="{ThemeResource ReadTickBrush}"
+                                      FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False"
                                       Visibility="{x:Bind IsVoicePlayed, Mode=OneWay}" />
                         </Grid>
                     </Border>
@@ -247,7 +262,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="44" />
                     <ColumnDefinition Width="32" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid Visibility="{x:Bind ShowVoiceMic, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw">
                     <PersonPicture Width="44" Height="44" DisplayName="{x:Bind helpers:EngineAvatar.Name(VoicePersonName), Mode=OneWay}"
@@ -257,9 +272,13 @@
                     <Border Width="20" Height="20" CornerRadius="10" HorizontalAlignment="Right" VerticalAlignment="Bottom"
                             Margin="0,0,-4,-2" Background="{ThemeResource OutgoingBubbleBrush}">
                         <Grid>
-                            <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
+                            <!-- The filled microphone in the circle's colour: the bubble's text until it is played
+                                 (white on the phone's green), then the read ticks' blue (C4 retest 3). -->
+                            <FontIcon Glyph="&#xE002;" FontSize="12" Foreground="{ThemeResource OutgoingBubbleTextBrush}"
+                                      FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False"
                                       Visibility="{x:Bind IsVoiceUnplayed, Mode=OneWay}" />
-                            <FontIcon Glyph="&#xE720;" FontSize="12" Foreground="{ThemeResource ReadTickBrush}"
+                            <FontIcon Glyph="&#xE002;" FontSize="12" Foreground="{ThemeResource ReadTickBrush}"
+                                      FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False"
                                       Visibility="{x:Bind IsVoicePlayed, Mode=OneWay}" />
                         </Grid>
                     </Border>
@@ -276,13 +295,19 @@
                         Style="{StaticResource EnginePictureButtonStyle}" Click="Voice_Click" PointerEntered="Voice_Prepare" GotFocus="Voice_Prepare"
                         AutomationProperties.Name="{x:Bind VoiceAction, Mode=OneWay}">
                     <Grid Width="32" Height="32">
-                        <FontIcon Glyph="{x:Bind VoiceGlyph, Mode=OneWay}" FontSize="20" Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
+                        <FontIcon Glyph="{x:Bind VoiceGlyph, Mode=OneWay}" FontSize="20" Foreground="{ThemeResource OutgoingBubbleTextBrush}"
+                                  FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False"
+                                  Visibility="{x:Bind VoiceCanPlay, Mode=OneWay}" />
+                        <FontIcon Glyph="&#xE896;" FontSize="20" Foreground="{ThemeResource OutgoingBubbleTextBrush}"
+                                  Visibility="{x:Bind VoiceNeedsDownload, Mode=OneWay}" />
                         <ProgressRing Width="30" Height="30" IsActive="{x:Bind IsDownloading, Mode=OneWay}"
                                       Foreground="{ThemeResource OutgoingBubbleTextBrush}" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
                 </Button>
-                <!-- The bars start and end where the thumb's middle can go, 9 epx in from each side. -->
-                <Grid Grid.Column="2" Width="209" Height="32" VerticalAlignment="Center">
+                <!-- The bars start and end where the dot's middle can go, 9 epx in from each side. It gives way
+                 first in a narrow window, as a received note's does. -->
+                <Viewbox Grid.Column="2" Height="32" Stretch="Fill" StretchDirection="DownOnly" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <Grid Width="209" Height="32">
                     <Path Margin="9,0" Width="191" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center"
                           Stroke="{ThemeResource OutgoingBubbleSubtextBrush}" helpers:VoiceWaveShape.Bars="{x:Bind VoiceBars, Mode=OneWay}"
                           AutomationProperties.AccessibilityView="Raw" />
@@ -292,9 +317,19 @@
                               Stroke="{ThemeResource OutgoingBubbleTextBrush}" helpers:VoiceWaveShape.Bars="{x:Bind VoiceBars, Mode=OneWay}"
                               AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
-                    <!-- Seeking by click, drag and the arrow keys; only its thumb shows. The track's brushes are
-                         this slider's own (lightweight styling): set on the whole view, they also hid the video
-                         player's seek bar and volume, which are in the view too (C3b retest, 2026-12-23). -->
+                    <!-- The same plain dot as a received note's, in the microphone's colour (C4 retest 3: the slider's
+                         own thumb showed here, accent with a grey ring, and a plain dot there). -->
+                    <Grid Width="12" Height="12" Margin="3,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          AutomationProperties.AccessibilityView="Raw">
+                        <Grid.RenderTransform>
+                            <TranslateTransform X="{x:Bind VoicePlayedWidth, Mode=OneWay}" />
+                        </Grid.RenderTransform>
+                        <Ellipse Fill="{ThemeResource OutgoingBubbleTextBrush}" Visibility="{x:Bind IsVoiceUnplayed, Mode=OneWay}" />
+                        <Ellipse Fill="{ThemeResource ReadTickBrush}" Visibility="{x:Bind IsVoicePlayed, Mode=OneWay}" />
+                    </Grid>
+                    <!-- Seeking by click, drag and the arrow keys; nothing of it shows but its focus rectangle. Its
+                         brushes are this slider's own (lightweight styling): set on the whole view, they also hid
+                         the video player's seek bar and volume, which are in the view too (C3b retest, 2026-12-23). -->
                     <Slider Maximum="100" SmallChange="5" LargeChange="10" IsThumbToolTipEnabled="False" VerticalAlignment="Center"
                             Value="{x:Bind VoicePercent, Mode=TwoWay}" IsEnabled="{x:Bind IsHere, Mode=OneWay}"
                             AutomationProperties.Name="{x:Bind VoiceName, Mode=OneWay}">
@@ -307,19 +342,28 @@
                             <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="Transparent" />
                             <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="Transparent" />
                             <SolidColorBrush x:Key="SliderTrackValueFillDisabled" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderOuterThumbBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBorderBrush" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBackground" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="Transparent" />
+                            <SolidColorBrush x:Key="SliderThumbBackgroundDisabled" Color="Transparent" />
                         </Slider.Resources>
                     </Slider>
                 </Grid>
+                </Viewbox>
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="CardPictureTemplate" x:DataType="engine:MessageItemViewModel">
             <Grid>
                 <Button x:Name="PlacePicture" x:Load="{x:Bind IsPlace, Mode=OneWay}" Style="{StaticResource EnginePictureButtonStyle}"
                         Click="Place_Click" AutomationProperties.Name="{x:Bind CardAction, Mode=OneWay}">
+                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
                     <Grid Width="260" Height="130" CornerRadius="4">
                         <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
                                Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
+                    </Viewbox>
                 </Button>
             </Grid>
         </DataTemplate>

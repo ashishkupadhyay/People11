@@ -35,7 +35,10 @@ public sealed class ChatRowTextTests
         ["EngineCallVoice"] = "Voice call",
         ["EngineCallVideo"] = "Video call",
         ["EngineCallNoAnswer"] = "No answer",
-        ["EngineCallAnsweredElsewhere"] = "Answered on another device",
+        ["EngineCallAnsweredElsewhere"] = "Answered",
+        ["EngineCallRingingVoice"] = "Incoming voice call",
+        ["EngineCallRingingVideo"] = "Incoming video call",
+        ["EngineNotice_pinned"] = "{0} pinned a message",
     };
 
     private static string Text(string key) => Strings[key];
@@ -280,6 +283,9 @@ public sealed class ChatRowTextTests
     public void Preview_ACallSaysWhatItWas()
     {
         Assert.AreEqual("Missed voice call", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.System, Ana, "CALL_MISSED_VOICE")), Text));
+        Assert.AreEqual("Incoming voice call", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.System, Ana, "call_ringing_voice")), Text), "C4 retest 3: not missed while it rings");
+        Assert.AreEqual("~Ben pinned a message", ChatRowText.PreviewLine(Row(ChatKind.Group, title: "G", preview: Message(MessageKind.System, Ben, "pinned")), Text), "C4 retest 3: as the phone has it");
+        Assert.AreEqual("You pinned a message", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.System, Me, "pinned")), Text));
         Assert.AreEqual("You: Video call", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.System, Me, "CALL_MISSED_VIDEO")), Text));
         Assert.AreEqual("Message", ChatRowText.PreviewLine(Row(preview: Message(MessageKind.System, Ana, "something_else")), Text));
     }

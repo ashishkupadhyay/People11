@@ -82,3 +82,25 @@ BundleArtifacts/
 # SyncNativeWhatsAppBridge target in People.Interop.csproj; it is never committed.
 *.dll
 *.pdb
+
+# Personal data never leaves this PC (SEC-REL-04). Tests that use data from the owner's account live
+# in a local-tests folder; recordings, captures, logs, databases, store copies, keys, traces and test
+# output stay unpushed. Made-up fixtures in the tracked test folders stay tracked.
+**/local-tests/
+**/fixtures-local/
+**/store-copy*/
+**/recordings/
+**/captures/
+**/screenshots/
+**/TestResults/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.dpapi
+*.log
+*.etl
+*.jsonl
+*.har
+*.dmp
+*.trx

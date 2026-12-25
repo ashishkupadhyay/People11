@@ -26,6 +26,10 @@ public static class PeopleIcons
     public const string GroupCall = "\uE00E";
     public const string GroupVideoCall = "\uE00F";
 
+    // Filled, 20 px: a voice note's play and pause, as on the phone (C4 retest 3).
+    public const string VoicePlay = "\uE010";
+    public const string VoicePause = "\uE011";
+
     // Regular, 20 px: a call card's icon where Segoe Fluent Icons has none (UX-CHAT-70).
     public const string CardCallOutbound = "\uE100";
     public const string CardGroupCall = "\uE101";

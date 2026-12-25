@@ -40,8 +40,13 @@ public sealed partial class MessageItemViewModel
 
     [ObservableProperty] public partial string VoiceSpeed { get; private set; } = string.Empty;
 
-    /// <summary>Play, pause, or download first.</summary>
-    [ObservableProperty] public partial string VoiceGlyph { get; private set; } = "\uE768";
+    /// <summary>Play or pause, filled as on the phone (People Icons, C4 retest 3).</summary>
+    [ObservableProperty] public partial string VoiceGlyph { get; private set; } = PeopleIcons.VoicePlay;
+
+    /// <summary>The note isn't here: its button downloads it, with Segoe Fluent Icons' download glyph.</summary>
+    [ObservableProperty] public partial bool VoiceNeedsDownload { get; private set; }
+
+    [ObservableProperty] public partial bool VoiceCanPlay { get; private set; } = true;
 
     [ObservableProperty] public partial string VoiceAction { get; private set; } = string.Empty;
 
@@ -139,7 +144,9 @@ public sealed partial class MessageItemViewModel
         var lengthText = MessageText.Duration((long)length.TotalMilliseconds);
         VoiceTime = shown ? MessageText.Duration((long)at.TotalMilliseconds) : lengthText;
         VoiceSpeed = current ? VoiceWave.SpeedLabel(player!.Speed, Text("EngineVoiceSpeed")) : string.Empty;
-        VoiceGlyph = !IsHere ? "\uE896" : IsVoicePlaying ? "\uE769" : "\uE768";
+        VoiceGlyph = IsVoicePlaying ? PeopleIcons.VoicePause : PeopleIcons.VoicePlay;
+        VoiceNeedsDownload = !IsHere;
+        VoiceCanPlay = IsHere;
         var kind = MessageText.KindWord(row.Kind, Text);
         VoiceAction = !IsHere ? PictureAction
             : string.Format(CultureInfo.CurrentCulture, Text(IsVoicePlaying ? "EngineVoicePause" : "EngineVoicePlay"), kind);

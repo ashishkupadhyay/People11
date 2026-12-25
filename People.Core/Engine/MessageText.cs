@@ -193,6 +193,8 @@ public static class MessageText
     /// someone else's, "Voice call" and "No answer" for the user's own, "Voice call" and its length (or
     /// "Answered on another device") for one the phone took, "Declined on another device" for one it
     /// declined, and "Missed call" when the kind isn't known. Each case has its own icon (UX-CHAT-70).
+    /// While it rings it is "Incoming voice call", not yet red (C4 retest 3: it read "Missed" while the
+    /// phone still rang). "Answered" alone when the length isn't known (UX-CHAT-64).
     /// </summary>
     public static MessageCard CallCard(CallNotice call, bool mine, long? seconds, Func<string, string> text)
     {
@@ -212,6 +214,7 @@ public static class MessageText
         // A missed call is the incoming call in red, as the phone draws it (C4 retest 2: Fluent's own
         // "call missed" is a desk phone with a clock).
         if (!call.KindKnown) return new(IncomingCallGlyph, text("EngineCallMissed"), string.Empty, Missed: true);
+        if (call.Ringing) return Card(IncomingCallGlyph, string.Empty, text(call.Video ? "EngineCallRingingVideo" : "EngineCallRingingVoice"), string.Empty);
         if (call.Declined) return new(DeclinedCallGlyph, title, text("EngineCallDeclinedElsewhere"));
         var length = seconds is > 0 ? CallLength(seconds.Value, text) : null;
         if (call.Answered) return Card(IncomingCallGlyph, string.Empty, title, length ?? text("EngineCallAnsweredElsewhere"));

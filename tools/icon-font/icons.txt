@@ -4,7 +4,8 @@
 # People.Core/Engine/PeopleIcons.cs names each code point; a test checks the two agree with the font.
 #
 # code point  upstream glyph                     PeopleIcons constant
-# Filled: the list's preview and reaction lines (C4 retest 2, Ashish: "use filled icon for these").
+# Filled: the list's preview and reaction lines (C4 retest 2, Ashish: "use filled icon for these"). The poll is
+# the horizontal one, as the official client has it (C4 retest 3, Ashish).
 E000  ic_fluent_camera_20_filled             Photo
 E001  ic_fluent_video_20_filled              Video
 E002  ic_fluent_mic_20_filled                Voice
@@ -13,7 +14,7 @@ E004  ic_fluent_document_20_filled           Document
 E005  ic_fluent_sticker_20_filled            Sticker
 E006  ic_fluent_location_20_filled           Location
 E007  ic_fluent_person_20_filled             Contact
-E008  ic_fluent_poll_20_filled               Poll
+E008  ic_fluent_poll_horizontal_20_filled    Poll
 E009  ic_fluent_calendar_ltr_20_filled       Event
 E00A  ic_fluent_call_20_filled               Call
 E00B  ic_fluent_call_inbound_20_filled       CallInbound
@@ -21,6 +22,9 @@ E00C  ic_fluent_call_outbound_20_filled      CallOutbound
 E00D  ic_fluent_call_dismiss_20_filled       CallDeclined
 E00E  ic_fluent_people_call_20_filled        GroupCall
 E00F  ic_fluent_video_chat_20_filled         GroupVideoCall
+# Filled: a voice note's play and pause, as on the phone (C4 retest 3); its microphone is Voice above.
+E010  ic_fluent_play_20_filled               VoicePlay
+E011  ic_fluent_pause_20_filled              VoicePause
 # Regular: the call cards in a chat, for the two calls Segoe Fluent Icons has no glyph for.
 E100  ic_fluent_call_outbound_20_regular     CardCallOutbound
 E101  ic_fluent_people_call_20_regular       CardGroupCall

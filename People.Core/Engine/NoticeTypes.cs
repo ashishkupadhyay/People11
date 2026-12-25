@@ -9,7 +9,8 @@ namespace People.Core.Engine;
 /// <param name="Answered">Another of the user's devices answered it, so it wasn't missed.</param>
 /// <param name="KindKnown">An offer replayed after People was offline doesn't say voice or video.</param>
 /// <param name="Declined">Another of the user's devices declined it (C4 retest).</param>
-public sealed record CallNotice(bool Video, bool Group, bool Answered = false, bool KindKnown = true, bool Declined = false);
+/// <param name="Ringing">It rings now: its end hasn't come (C4 retest 3).</param>
+public sealed record CallNotice(bool Video, bool Group, bool Answered = false, bool KindKnown = true, bool Declined = false, bool Ringing = false);
 
 /// <summary>
 /// The names of notices (plan-09 C4, item 2). A live group change has the library's name ("add",
@@ -61,6 +62,10 @@ public static class NoticeTypes
         ["call_declined_group_voice"] = new(false, true, Declined: true),
         ["call_declined_group_video"] = new(true, true, Declined: true),
         ["call_missed"] = new(false, false, KindKnown: false),
+        ["call_ringing_voice"] = new(false, false, Ringing: true),
+        ["call_ringing_video"] = new(true, false, Ringing: true),
+        ["call_ringing_group_voice"] = new(false, true, Ringing: true),
+        ["call_ringing_group_video"] = new(true, true, Ringing: true),
     };
 
     /// <summary>

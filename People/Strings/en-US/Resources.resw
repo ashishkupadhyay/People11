@@ -527,7 +527,9 @@
   <data name="EngineCallVoice" xml:space="preserve"><value>Voice call</value><comment>The user's own call card in a chat</comment></data>
   <data name="EngineCallVideo" xml:space="preserve"><value>Video call</value><comment>The user's own call card in a chat</comment></data>
   <data name="EngineCallNoAnswer" xml:space="preserve"><value>No answer</value><comment>Under the user's own call that nobody answered</comment></data>
-  <data name="EngineCallAnsweredElsewhere" xml:space="preserve"><value>Answered on another device</value><comment>Under a call that rang in People and was answered on the phone or another linked device</comment></data>
+  <data name="EngineCallAnsweredElsewhere" xml:space="preserve"><value>Answered</value><comment>Under a call that rang in People and was answered on the phone or another linked device, when its length isn't known</comment></data>
+  <data name="EngineCallRingingVoice" xml:space="preserve"><value>Incoming voice call</value><comment>A call card in a chat while the call still rings</comment></data>
+  <data name="EngineCallRingingVideo" xml:space="preserve"><value>Incoming video call</value><comment>A call card in a chat while the call still rings</comment></data>
   <data name="EngineCallDeclinedElsewhere" xml:space="preserve"><value>Declined on another device</value></data>
   <data name="EngineCallSecond" xml:space="preserve"><value>1 sec</value></data>
   <data name="EngineCallSeconds" xml:space="preserve"><value>{0} secs</value></data>

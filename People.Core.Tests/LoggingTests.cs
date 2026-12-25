@@ -14,8 +14,8 @@ public sealed class LogRedactorTests
     {
         var redactor = new LogRedactor(Key);
 
-        var a = redactor.HashIdentifier("15551234567@s.whatsapp.net");
-        var b = redactor.HashIdentifier("wa_15551234567@s.whatsapp.net");
+        var a = redactor.HashIdentifier("15550100001@s.whatsapp.net");
+        var b = redactor.HashIdentifier("wa_15550100001@s.whatsapp.net");
 
         Assert.AreEqual(a, b, "The wa_ prefix must not change the hash.");
         Assert.DoesNotContain("1555", a);
@@ -27,21 +27,21 @@ public sealed class LogRedactorTests
     {
         var other = new LogRedactor(Enumerable.Range(2, 32).Select(i => (byte)i).ToArray());
 
-        Assert.AreNotEqual(new LogRedactor(Key).HashIdentifier("15551234567"), other.HashIdentifier("15551234567"));
+        Assert.AreNotEqual(new LogRedactor(Key).HashIdentifier("15550100001"), other.HashIdentifier("15550100001"));
     }
 
     [TestMethod]
     public void ScrubText_RemovesJidsPhoneNumbersAndPaths()
     {
         var redactor = new LogRedactor(Key);
-        var text = "Send to 15551234567@s.whatsapp.net and 120363025246125486@g.us failed; " +
-                   "number +15559876543; file 'C:\\Users\\Dana Smith\\Media\\holiday photo.jpg'; " +
+        var text = "Send to 15550100001@s.whatsapp.net and 120363000000000001@g.us failed; " +
+                   "number +15550100002; file 'C:\\Users\\Dana Smith\\Media\\holiday photo.jpg'; " +
                    "db C:\\Users\\dana\\AppData\\Local\\People\\whatsapp_session.db";
 
         var scrubbed = redactor.ScrubText(text);
 
-        Assert.DoesNotContain("15551234567", scrubbed);
-        Assert.DoesNotContain("120363025246125486", scrubbed);
+        Assert.DoesNotContain("15550100001", scrubbed);
+        Assert.DoesNotContain("120363000000000001", scrubbed);
         Assert.DoesNotContain("5559876543", scrubbed);
         Assert.DoesNotContain("Dana", scrubbed);
         Assert.DoesNotContain("holiday", scrubbed);
@@ -77,7 +77,7 @@ public sealed class LogRedactorTests
         Exception thrown;
         try
         {
-            throw new InvalidOperationException("Chat 15551234567@s.whatsapp.net failed",
+            throw new InvalidOperationException("Chat 15550100001@s.whatsapp.net failed",
                 new FileNotFoundException("Could not find file 'C:\\Users\\Dana\\Media\\secret.pdf'."));
         }
         catch (Exception ex)
@@ -91,7 +91,7 @@ public sealed class LogRedactorTests
         Assert.Contains("System.IO.FileNotFoundException", text);
         Assert.Contains("HResult 0x", text);
         Assert.Contains(nameof(FormatException_ScrubsMessagesButKeepsTypeAndStack), text);
-        Assert.DoesNotContain("15551234567", text);
+        Assert.DoesNotContain("15550100001", text);
         Assert.DoesNotContain("secret.pdf", text);
         Assert.DoesNotContain("Dana", text);
     }
@@ -121,8 +121,8 @@ public sealed class RollingFileLoggerProviderTests
         using (var provider = new RollingFileLoggerProvider(_dir, new LogRedactor(new byte[32])))
         {
             var logger = provider.CreateLogger("People.Providers.WhatsApp.WhatsAppProvider");
-            logger.LogInformation("Opened chat {ChatId} with file {FileName} at {Progress}%", "15551234567@s.whatsapp.net", "tax return.pdf", 50);
-            logger.LogError(new InvalidOperationException("boom for 15551234567@s.whatsapp.net"), "Send failed");
+            logger.LogInformation("Opened chat {ChatId} with file {FileName} at {Progress}%", "15550100001@s.whatsapp.net", "tax return.pdf", 50);
+            logger.LogError(new InvalidOperationException("boom for 15550100001@s.whatsapp.net"), "Send failed");
             provider.Flush();
         }
 
@@ -134,7 +134,7 @@ public sealed class RollingFileLoggerProviderTests
         Assert.Contains("with file [redacted] at 50%", text);
         Assert.Contains("ERR WhatsAppProvider: Send failed", text);
         Assert.Contains("System.InvalidOperationException", text);
-        Assert.DoesNotContain("15551234567", text);
+        Assert.DoesNotContain("15550100001", text);
         Assert.DoesNotContain("tax return", text);
     }
 
