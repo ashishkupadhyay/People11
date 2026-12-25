@@ -19,12 +19,12 @@ public sealed partial class PerfProbeTests
     {
         var before = new PerfProbe.Reading(150L << 20, 3L << 20, 1);
         PerfProbe.ChatOpenStarted();
-        PerfProbe.ChatOpenBuilt(12, 34, 90, 7, 1);
+        PerfProbe.ChatOpenBuilt(12, 34, 90, 7, 1, kept: true, preloaded: 2, preloadMs: 5);
         PerfProbe.PhotoEnded(true, 220, 180, 4, 4000, 3000, 260, 2_500_000);
         PerfProbe.FrameEnded(People.Core.Engine.VideoFrameWay.SourceReader, 400, 300, 1920, 1080, 61_440, before, before);
         PerfProbe.FrameEnded(People.Core.Engine.VideoFrameWay.Kept, 3, 0, 0, 0, 61_440, default, default);
         PerfProbe.ChatOpenSettled();
-        PerfProbe.ChatOpenShown(14);
+        PerfProbe.ChatOpenShown(14, 120, 90, 3, 2);
 
         var lines = PerfLog.RecentLines().Where(line => line.StartsWith("detail ", StringComparison.Ordinal)).TakeLast(6).ToList();
 
@@ -34,12 +34,12 @@ public sealed partial class PerfProbeTests
             Assert.MatchesRegex(NumbersOnly(), line);
             Assert.DoesNotMatchRegex(LongNumber(), line);
         }
-        Assert.StartsWith("detail chat-open-parts: read 12 ms, built 34 ms, 90 items, 7 with a picture, 1 videos", lines[0]);
+        Assert.StartsWith("detail chat-open-parts: read 12 ms, built 34 ms, 90 items, 7 with a picture, 1 videos, kept open, 2 link pictures read first in 5 ms", lines[0]);
         Assert.StartsWith("detail photo: shown in 220 ms, waiting for layout 180 ms, loading at once 4, picture 4000x3000 px, decoded at 260 px, file 2441 KB", lines[1]);
         Assert.StartsWith("detail video-frame: made by the source reader in 400 ms, making 300 ms, video 1920x1080 px, frame 60 KB, private working set 150.0 MB", lines[2]);
         Assert.StartsWith("detail video-frame: kept from before in 3 ms, making 0 ms, video 0x0 px, frame 60 KB", lines[3]);
         Assert.StartsWith("detail chat-open-settled: ", lines[4]);
-        Assert.MatchesRegex(new Regex(@"^detail chat-open-shown: \d+ ms after the click, 14 bubbles made before it$"), lines[5]);
+        Assert.MatchesRegex(new Regex(@"^detail chat-open-shown: \d+ ms after the click, 14 bubbles made before it, 120 ms after the bubbles were on the list, first layout after 90 ms, 3 layout passes, 2 frames before it$"), lines[5]);
     }
 
     [TestMethod]

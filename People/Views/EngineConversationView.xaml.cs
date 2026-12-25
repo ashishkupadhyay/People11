@@ -131,7 +131,19 @@ public sealed partial class EngineConversationView : UserControl
         if (_scroller is null) return;
         UpdateAtBottom();
         if (!e.IsIntermediate) DownloadInView();
-        if (!e.IsIntermediate && _scroller.VerticalOffset < _scroller.ViewportHeight * ScreensLeftToLoad)
+        if (!e.IsIntermediate) LoadOlderIfNear();
+    }
+
+    /// <summary>
+    /// An opening chat's list starts at the top before it is scrolled to the newest message, which read
+    /// an older page at every open and showed its ring at the top (C4 retest 2): older pages wait until
+    /// the open has settled.
+    /// </summary>
+    private bool _opening;
+
+    private void LoadOlderIfNear()
+    {
+        if (!_opening && _scroller is not null && _scroller.VerticalOffset < _scroller.ViewportHeight * ScreensLeftToLoad)
         {
             _ = ViewModel.LoadOlderAsync();
         }
@@ -147,8 +159,13 @@ public sealed partial class EngineConversationView : UserControl
     {
         _madeSinceOpen = 0;
         var target = ScrollToOpening(item);
-        if (target is null) return;
-        SlideIn();
+        if (target is null)
+        {
+            ViewModel.FirstScreenShown = true;
+            return;
+        }
+        _opening = true;
+        HoldEntrance();
         WatchFirstFrame(target);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
@@ -156,8 +173,10 @@ public sealed partial class EngineConversationView : UserControl
             // A chat that fits on screen doesn't scroll, so look once the list has settled.
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
+                _opening = false;
                 UpdateAtBottom();
                 DownloadInView();
+                LoadOlderIfNear();
                 People.Core.Diagnostics.PerfProbe.ChatOpenSettled();
             });
         });
@@ -175,6 +194,8 @@ public sealed partial class EngineConversationView : UserControl
 
     /// <summary>Bubbles made since the chat opened, for the open's log line.</summary>
     private int _madeSinceOpen;
+    private int _layoutsSinceOpen;
+    private long _firstLayoutTicks;
     private EventHandler<object>? _firstFrame;
 
     /// <summary>
@@ -185,39 +206,101 @@ public sealed partial class EngineConversationView : UserControl
     private void WatchFirstFrame(MessageItemViewModel target)
     {
         if (_firstFrame is not null) CompositionTarget.Rendered -= OnRendered;
+        MessagesList.LayoutUpdated -= OnListLaidOut;
         var giveUp = System.Diagnostics.Stopwatch.GetTimestamp();
+        _layoutsSinceOpen = 0;
+        _firstLayoutTicks = 0;
+        var frames = 0;
         _firstFrame = (_, _) =>
         {
             var timedOut = System.Diagnostics.Stopwatch.GetElapsedTime(giveUp).TotalSeconds > 2;
-            if (!timedOut && MessagesList.ContainerFromItem(target) is null) return;
+            if (!timedOut && MessagesList.ContainerFromItem(target) is null)
+            {
+                frames++;
+                return;
+            }
             CompositionTarget.Rendered -= OnRendered;
+            MessagesList.LayoutUpdated -= OnListLaidOut;
             _firstFrame = null;
-            if (!timedOut) People.Core.Diagnostics.PerfProbe.ChatOpenShown(_madeSinceOpen);
+            // The first screen is drawn in its final place: now it moves, as one surface (UX-MOTION-07).
+            PlayEntrance();
+            ViewModel.FirstScreenShown = true;
+            if (timedOut) return;
+            var firstLayout = _firstLayoutTicks == 0 ? -1 : (long)System.Diagnostics.Stopwatch.GetElapsedTime(giveUp, _firstLayoutTicks).TotalMilliseconds;
+            People.Core.Diagnostics.PerfProbe.ChatOpenShown(_madeSinceOpen,
+                (long)System.Diagnostics.Stopwatch.GetElapsedTime(giveUp).TotalMilliseconds, firstLayout, _layoutsSinceOpen, frames);
         };
+        MessagesList.LayoutUpdated += OnListLaidOut;
         CompositionTarget.Rendered += OnRendered;
     }
 
     private void OnRendered(object? sender, RenderedEventArgs e) => _firstFrame?.Invoke(sender, e);
 
+    private void OnListLaidOut(object? sender, object e)
+    {
+        _layoutsSinceOpen++;
+        if (_firstLayoutTicks == 0) _firstLayoutTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+    }
+
     /// <summary>How far the messages slide up as a chat opens (UX-MOTION-07).</summary>
     private const float SlideFrom = 40;
     private Microsoft.UI.Composition.Visual? _listVisual;
 
+    /// <summary>The longest the messages stay hidden for their entrance: then they show as they are.</summary>
+    private static readonly TimeSpan LongestHold = TimeSpan.FromSeconds(2);
+
     /// <summary>
-    /// UX-MOTION-07: the messages slide up 40 epx in 250 ms with the Fluent "fast in" curve and fade in over
-    /// 83 ms, on the compositor, starting with the frame that has them: nothing waits for it, and a chat
-    /// that is slow to read shows as slow. A newer open restarts it; with Windows' animation effects off
-    /// the messages just appear (UX-MOTION-05).
+    /// The entrance waits for the first screen (UX-MOTION-07): until it has been laid out and drawn in its
+    /// final place, the messages stay where the entrance starts, unseen, so no bubble moves on its own while
+    /// they slide (C4 retest 2: single messages dropped as the page slid up). Only beside the list: alone
+    /// in a narrow window the page drills the whole chat in (UX-MOTION-02).
     /// </summary>
-    private void SlideIn()
+    private void HoldEntrance()
     {
-        if (!_uiSettings.AnimationsEnabled) return;
+        if (!_uiSettings.AnimationsEnabled || ViewModel.ShowBack) return;
+        var visual = ListVisual();
+        var compositor = visual.Compositor;
+        // Should the first frame never come, the hold ends with the messages shown where they belong.
+        var hold = compositor.CreateScalarKeyFrameAnimation();
+        hold.InsertKeyFrame(0, 0);
+        hold.InsertKeyFrame(0.99f, 0);
+        hold.InsertKeyFrame(1, 1);
+        hold.Duration = LongestHold;
+        var place = compositor.CreateVector3KeyFrameAnimation();
+        place.InsertKeyFrame(0, new System.Numerics.Vector3(0, SlideFrom, 0));
+        place.InsertKeyFrame(0.99f, new System.Numerics.Vector3(0, SlideFrom, 0));
+        place.InsertKeyFrame(1, System.Numerics.Vector3.Zero);
+        place.Duration = LongestHold;
+        visual.StartAnimation("Opacity", hold);
+        visual.StartAnimation("Translation", place);
+    }
+
+    private Microsoft.UI.Composition.Visual ListVisual()
+    {
         if (_listVisual is null)
         {
             Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(MessagesList, true);
             _listVisual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MessagesList);
         }
-        var compositor = _listVisual.Compositor;
+        return _listVisual;
+    }
+
+    /// <summary>
+    /// UX-MOTION-07, page refresh for the message area: the messages slide up 40 epx in 250 ms with the
+    /// Fluent "fast in" curve and fade in over 83 ms, on the compositor, from the first frame that has them
+    /// in place. A newer open restarts it; with Windows' animation effects off the messages just appear
+    /// (UX-MOTION-05).
+    /// </summary>
+    private void PlayEntrance()
+    {
+        if (!_uiSettings.AnimationsEnabled || ViewModel.ShowBack)
+        {
+            _listVisual?.StopAnimation("Opacity");
+            _listVisual?.StopAnimation("Translation");
+            return;
+        }
+        var visual = ListVisual();
+        var compositor = visual.Compositor;
         var slide = compositor.CreateVector3KeyFrameAnimation();
         slide.InsertKeyFrame(0, new System.Numerics.Vector3(0, SlideFrom, 0));
         slide.InsertKeyFrame(1, System.Numerics.Vector3.Zero,
@@ -227,8 +310,8 @@ public sealed partial class EngineConversationView : UserControl
         fade.InsertKeyFrame(0, 0);
         fade.InsertKeyFrame(1, 1, compositor.CreateLinearEasingFunction());
         fade.Duration = ThemeDuration("ControlFasterAnimationDuration", 83);
-        _listVisual.StartAnimation("Translation", slide);
-        _listVisual.StartAnimation("Opacity", fade);
+        visual.StartAnimation("Translation", slide);
+        visual.StartAnimation("Opacity", fade);
     }
 
     /// <summary>A Fluent duration from WinUI's theme resources, as UX-MOTION-03 asks, or the same in ms.</summary>

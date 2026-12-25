@@ -30,6 +30,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     /// <summary>More new messages at once than this are a sync, not a conversation: Narrator isn't told.</summary>
     private const int MostAnnounced = 3;
     private static readonly TimeSpan RingDelay = TimeSpan.FromMilliseconds(500);
+    /// <summary>Link pictures read before the bubbles are made, from the newest: about two screens.</summary>
+    private const int PicturesBeforeShowing = 24;
     private static readonly Func<string, string> Text = AppStrings.Get;
 
     private readonly IEngineClient _engine;
@@ -307,6 +309,21 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     [ObservableProperty] public partial bool IsLoadingOlder { get; private set; }
 
+    /// <summary>
+    /// The ring above the messages: only when an older page takes longer than <see cref="RingDelay"/>
+    /// (C4 retest 2: a ring flashed at the top as chats opened, for a page read in a few ms).
+    /// </summary>
+    [ObservableProperty] public partial bool ShowOlderRing { get; private set; }
+
+    /// <summary>
+    /// The opened chat's first screen has been drawn, or there is nothing to draw. Until then a narrow
+    /// window keeps the list on screen, and the chat comes in at once with drill in (UX-MOTION-02).
+    /// Set by the view; false from the start of each open.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowList))]
+    public partial bool FirstScreenShown { get; set; }
+
     /// <summary>Messages of others that came while the newest wasn't in view.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NewCountText), nameof(HasNewCount), nameof(JumpName))]
@@ -346,7 +363,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     public bool ShowBackButton => ShowBack || CanGoBackToChat;
 
     /// <summary>The list shows beside the chat, or alone in a narrow window while no chat is open (C2 test).</summary>
-    public bool ShowList => !ShowBack || HasNoChat;
+    public bool ShowList => !ShowBack || HasNoChat || !FirstScreenShown;
 
     public bool ShowDetail => !ShowBack || HasChat;
 
@@ -356,6 +373,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         if (chat.Id == ChatId) return;
         if (ChatId != 0) ChatLeaving?.Invoke(this, EventArgs.Empty);
         var row = chat.Row;
+        FirstScreenShown = false;
         ChatId = chat.Id;
         Title = chat.Title;
         Initials = chat.Initials;
@@ -365,6 +383,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         Subtitle = chat.IsGroup ? string.Empty : chat.PersonLine;
         NewCount = 0;
         IsLoadingOlder = false;
+        ShowOlderRing = false;
         // Read only once the view says the newest is in view (UX-CHAT-13), after it scrolled.
         IsAtBottom = false;
         // One note plays at a time, and only in the chat on screen (plan C3).
@@ -375,6 +394,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _context = new ConversationContext(chat.IsGroup, TimeZoneInfo.Local, DateOnly.FromDateTime(DateTime.Now));
 
         _store?.SetActive(false);
+        var kept = _open.Any(open => open.Chat == chat.Id && open.IsOpen);
         var store = Keep(chat.Id);
         _store = store;
 
@@ -394,14 +414,30 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         // UX-CHAT-11: a slow read must not fill another chat that opened meanwhile.
         if (!ReferenceEquals(store, _store)) return;
         ShowRing = false;
-        if (!store.IsOpen) return;
+        if (!store.IsOpen)
+        {
+            FirstScreenShown = true;
+            return;
+        }
 
         Subtitle = row.Kind == ChatKind.Person ? chat.PersonLine : MessageText.MemberLine(store.Members, Text);
         var building = System.Diagnostics.Stopwatch.GetTimestamp();
-        Items = new ObservableCollection<MessageItemViewModel>(Build(store).Select(NewItem));
+        var items = Build(store).Select(NewItem).ToList();
+        // A link card's picture goes across the top or beside the words by its own sides, so a bubble
+        // without it would change height after the first frame (C4 retest 2: bubbles dropped as the chat
+        // slid in). The small pictures are in the store: a few ms.
+        var built = System.Diagnostics.Stopwatch.GetTimestamp();
+        var preload = items.Skip(Math.Max(0, items.Count - PicturesBeforeShowing)).Where(item => item.LayoutNeedsPicture).ToList();
+        if (preload.Count > 0)
+        {
+            await Task.WhenAll(preload.Select(item => item.PreloadPictureAsync()));
+            if (!ReferenceEquals(store, _store)) return;
+        }
+        var pictures = (long)System.Diagnostics.Stopwatch.GetElapsedTime(built).TotalMilliseconds;
+        Items = new ObservableCollection<MessageItemViewModel>(items);
         PerfProbe.ChatOpenBuilt((long)System.Diagnostics.Stopwatch.GetElapsedTime(reading, building).TotalMilliseconds,
-            (long)System.Diagnostics.Stopwatch.GetElapsedTime(building).TotalMilliseconds, Items.Count,
-            Items.Count(item => item.HasPicture && !item.IsVideo), Items.Count(item => item.IsVideo));
+            (long)System.Diagnostics.Stopwatch.GetElapsedTime(building, built).TotalMilliseconds, Items.Count,
+            Items.Count(item => item.HasPicture && !item.IsVideo), Items.Count(item => item.IsVideo), kept, preload.Count, pictures);
         PerfLog.ChatOpenSource("engine", Items.Count);
         PerfLog.EndChatOpen();
         if (!_memoryNoted)
@@ -409,6 +445,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
             _memoryNoted = true;
             PerfLog.MemorySnapshot("after-engine-chat-open");
         }
+        if (Items.Count == 0) FirstScreenShown = true;
         ScrollRequested?.Invoke(this, Items.FirstOrDefault(item => item.Kind == EntryKind.Unread));
         store.SetActive(true);
     }
@@ -432,6 +469,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     {
         if (_store is not { IsOpen: true, HasOlder: true } store || IsLoadingOlder) return;
         IsLoadingOlder = true;
+        _ = ShowOlderRingLaterAsync(store);
         try
         {
             await store.LoadOlderAsync();
@@ -442,8 +480,18 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         }
         finally
         {
-            if (ReferenceEquals(store, _store)) IsLoadingOlder = false;
+            if (ReferenceEquals(store, _store))
+            {
+                IsLoadingOlder = false;
+                ShowOlderRing = false;
+            }
         }
+    }
+
+    private async Task ShowOlderRingLaterAsync(ConversationStore store)
+    {
+        await Task.Delay(RingDelay).ConfigureAwait(false);
+        _dispatcher.Enqueue(() => ShowOlderRing = ReferenceEquals(store, _store) && IsLoadingOlder);
     }
 
     /// <summary>The main window's activation, for marking read (UX-CHAT-13).</summary>

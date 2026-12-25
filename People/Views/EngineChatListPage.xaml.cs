@@ -38,7 +38,15 @@ public sealed partial class EngineChatListPage : Page
         };
         ViewModel.Conversation.PropertyChanged += (_, args) =>
         {
-            if (args.PropertyName == nameof(EngineConversationViewModel.ChatId)) FollowOpenChat();
+            if (args.PropertyName == nameof(EngineConversationViewModel.ChatId))
+            {
+                FollowOpenChat();
+                StagedOpen();
+            }
+            else if (args.PropertyName == nameof(EngineConversationViewModel.FirstScreenShown) && ViewModel.Conversation.FirstScreenShown)
+            {
+                DrillIn();
+            }
         };
         // The open chat moving into the list on screen (unarchived on the phone) is picked there too.
         ChatsList.Items.VectorChanged += (_, args) => FollowInsertedChat(args.CollectionChange);
@@ -155,6 +163,55 @@ public sealed partial class EngineChatListPage : Page
         FollowOpenChat();
         var list = ViewModel.IsShowingArchived ? ArchivedList : ChatsList;
         if (list.SelectedItem is not null) list.ScrollIntoView(list.SelectedItem);
+    }
+
+    private readonly Windows.UI.ViewManagement.UISettings _uiSettings = new();
+    /// <summary>The chat waits unseen over the list for its first screen, to drill in (UX-MOTION-02).</summary>
+    private bool _drillWaiting;
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _drill;
+
+    /// <summary>
+    /// Alone in a narrow window (now, and the taskbar flyout later) a chat is another page: it drills in
+    /// from the list and drills out back to it, with WinUI's own drill animations (UX-MOTION-02). The list
+    /// stays on screen until the chat's first screen is drawn, so the whole chat comes in at once.
+    /// Beside the list, the chat's messages slide up instead (UX-MOTION-07, in the chat's view).
+    /// </summary>
+    private void StagedOpen()
+    {
+        var conversation = ViewModel.Conversation;
+        var animate = _uiSettings.AnimationsEnabled && conversation.ShowBack;
+        if (conversation.HasNoChat)
+        {
+            ShowDetailNow();
+            if (animate) Drill(new Microsoft.UI.Xaml.Media.Animation.DrillOutThemeAnimation { EntranceTarget = ListGrid });
+            return;
+        }
+        if (!animate || conversation.FirstScreenShown) return;
+        _drillWaiting = true;
+        DetailGrid.Opacity = 0;
+        DetailGrid.IsHitTestVisible = false;
+    }
+
+    private void DrillIn()
+    {
+        if (!_drillWaiting) return;
+        ShowDetailNow();
+        Drill(new Microsoft.UI.Xaml.Media.Animation.DrillInThemeAnimation { EntranceTarget = DetailGrid });
+    }
+
+    private void ShowDetailNow()
+    {
+        _drillWaiting = false;
+        DetailGrid.Opacity = 1;
+        DetailGrid.IsHitTestVisible = true;
+    }
+
+    private void Drill(Microsoft.UI.Xaml.Media.Animation.Timeline animation)
+    {
+        _drill?.Stop();
+        _drill = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        _drill.Children.Add(animation);
+        _drill.Begin();
     }
 
     /// <summary>A row came on the screen: its profile photo is asked for when due (C3b).</summary>

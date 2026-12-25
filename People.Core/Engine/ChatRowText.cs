@@ -147,6 +147,24 @@ public static class ChatRowText
     }
 
     /// <summary>
+    /// The filled icon of the row's preview (<see cref="PeopleIcons"/>): of the newest message, or of
+    /// the message a newer reaction is to, inside the quote. A call has the shape of its card's icon
+    /// (C4 retest 2). Empty for text, a deleted message and no preview. A reaction doesn't say who
+    /// sent the call it is to; one by someone else can only be to the user's (<c>reaction_sql</c>).
+    /// </summary>
+    public static string PreviewIcon(ChatRow row, Func<string, string> text)
+    {
+        if (row.Preview is not { } preview) return string.Empty;
+        if (preview.Reaction is { } reaction) return Icon(reaction.Kind, reaction.Text, mine: !reaction.ByMe, text);
+        return preview.Revoked ? string.Empty : Icon(preview.Kind, preview.Text, preview.Sender.IsMe, text);
+    }
+
+    private static string Icon(MessageKind kind, string? words, bool mine, Func<string, string> text) =>
+        kind == MessageKind.System && NoticeTypes.Call(words) is { } call
+            ? PeopleIcons.Preview(kind, MessageText.CallCard(call, mine, null, text))
+            : PeopleIcons.Preview(kind);
+
+    /// <summary>
     /// A newer reaction, as the phone puts it: "You reacted 👍 to "hello"", "Ana reacted 👍 to "hello""
     /// in a group, "Reacted 👍 to "hello"" in a chat of two (whose name is the row's title). The message
     /// reacted to reads as it would as the newest message (<see cref="Body"/>).

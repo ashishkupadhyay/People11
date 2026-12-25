@@ -149,8 +149,8 @@
             </ListView.ItemsPanel>
             <ListView.Header>
                 <ProgressRing x:Uid="EngineOlderRing" Width="24" Height="24" Margin="0,8"
-                              IsActive="{x:Bind ViewModel.IsLoadingOlder, Mode=OneWay}"
-                              Visibility="{x:Bind ViewModel.IsLoadingOlder, Mode=OneWay}" />
+                              IsActive="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}"
+                              Visibility="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}" />
             </ListView.Header>
         </ListView>
 

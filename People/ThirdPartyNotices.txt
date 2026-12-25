@@ -2,9 +2,10 @@ People uses the following third-party material.
 
 Fluent UI System Icons
 https://github.com/microsoft/fluentui-system-icons
-Used for: the outgoing, missed and group call icons in chat bubbles
-(call_outbound_48_regular, call_missed_48_regular, people_call_24_regular),
-as path data in People/Helpers/EngineCallIcon.cs.
+Used for: the People Icons font, People/Assets/Fonts/PeopleIcons.ttf, a subset of
+FluentSystemIcons-Filled.ttf and FluentSystemIcons-Regular.ttf at commit
+acc9fdaa5aa29883ff9acf9b5c944c18d2eb7331, built by tools/icon-font/build_icon_font.py.
+The icons are listed in tools/icon-font/icons.txt.
 
 MIT License
 

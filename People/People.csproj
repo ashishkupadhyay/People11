@@ -23,6 +23,8 @@
     <Content Include="Assets\SplashScreen.png" />
     <!-- The licences of third-party material, shipped with the app (Fluent UI System Icons: MIT). -->
     <Content Include="ThirdPartyNotices.txt" />
+    <!-- Built by tools/icon-font/build_icon_font.py; the upstream fonts are never in the repo or the package. -->
+    <Content Include="Assets\Fonts\PeopleIcons.ttf" />
     <Content Include="Assets\LockScreenLogo.scale-200.png" />
     <Content Include="Assets\Square150x150Logo.scale-200.png" />
     <Content Include="Assets\Square44x44Logo.scale-200.png" />

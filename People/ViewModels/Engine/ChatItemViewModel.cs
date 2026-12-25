@@ -80,9 +80,20 @@ public sealed partial class ChatItemViewModel : ObservableObject
     [ObservableProperty]
     public partial string PreviewBody { get; private set; } = string.Empty;
 
-    /// <summary>What the newest message is, for its icon; <see cref="MessageKind.Missing"/> for none.</summary>
+    /// <summary>What the newest message is; <see cref="MessageKind.Missing"/> for none.</summary>
     [ObservableProperty]
     public partial MessageKind PreviewKind { get; private set; }
+
+    /// <summary>The preview's filled icon, a People Icons glyph, or empty (UX-CHAT-62, C4 retest 2).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPreviewIcon))]
+    public partial string PreviewIcon { get; private set; } = string.Empty;
+
+    public bool HasPreviewIcon => PreviewIcon.Length > 0;
+
+    /// <summary>A reaction line: its words run into the quote with no gap (C4 retest 2: "to " Test").</summary>
+    [ObservableProperty]
+    public partial bool IsReactionLine { get; private set; }
 
     /// <summary>A deleted message: "You" or the sender before the icon (UX-CHAT-02).</summary>
     [ObservableProperty]
@@ -148,6 +159,8 @@ public sealed partial class ChatItemViewModel : ObservableObject
         // In a chat of two the ticks say it was the user's, as on the phone (UX-CHAT-69); Narrator still hears "You".
         var visibleSender = ChatRowText.ShowsSender(row) ? sender : string.Empty;
         DeletedPrefix = deleted && visibleSender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, visibleSender, string.Empty).TrimEnd() : string.Empty;
+        PreviewIcon = ChatRowText.PreviewIcon(row, Text);
+        IsReactionLine = row.Preview is { Reaction: not null };
         if (ChatRowText.ReactionParts(row, Text) is { } reaction)
         {
             // The icon of what was reacted to goes inside the quote (UX-CHAT-66); no ticks.

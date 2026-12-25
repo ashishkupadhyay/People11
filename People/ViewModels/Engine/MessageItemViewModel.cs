@@ -169,7 +169,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     [ObservableProperty] public partial string CardDetail { get; private set; } = string.Empty;
 
-    /// <summary>A drawn call icon in place of the glyph (<see cref="CallIcons"/>), or empty (UX-CHAT-70).</summary>
+    /// <summary>A People Icons glyph in place of the Segoe one (<see cref="PeopleIcons"/>), or empty (UX-CHAT-70).</summary>
     [ObservableProperty] public partial string CardIcon { get; private set; } = string.Empty;
 
     /// <summary>
@@ -542,6 +542,27 @@ public sealed partial class MessageItemViewModel : ObservableObject
             ShowVoicePerson(row);
             ShowVoice(_host.Voice);
             PlayIfAsked();
+        }
+    }
+
+    /// <summary>
+    /// The bubble's height waits on its small picture: a link card's picture goes across the top or
+    /// beside the words by the picture's own sides (UX-CHAT-31), so it is read before the bubble is made.
+    /// </summary>
+    public bool LayoutNeedsPicture => HasLinkPicture && Picture is null && Row is { HasThumbnail: true };
+
+    /// <summary>Reads the small picture now, before the bubble is made, when its height waits on it.</summary>
+    public async Task PreloadPictureAsync()
+    {
+        if (_pictureAsked || !LayoutNeedsPicture || Row is not { } row) return;
+        _pictureAsked = true;
+        try
+        {
+            Picture = await _host.ReadPictureAsync(row.Id);
+        }
+        catch (EngineException)
+        {
+            _pictureAsked = false; // asked again when the bubble shows
         }
     }
 

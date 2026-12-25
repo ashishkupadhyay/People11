@@ -128,12 +128,14 @@ public static class PerfProbe
     public static void ChatOpenStarted() => Interlocked.Exchange(ref s_chatOpenStarted, Stopwatch.GetTimestamp());
 
     /// <summary>The chat's messages were read and their bubbles' view models built.</summary>
-    public static void ChatOpenBuilt(long readMs, long buildMs, int items, int pictures, int videos)
+    /// <param name="kept">The chat was still open from before (PERF-MEM-01), so nothing was read from the core.</param>
+    /// <param name="preloaded">Link pictures read before the bubbles were made, and how long that took.</param>
+    public static void ChatOpenBuilt(long readMs, long buildMs, int items, int pictures, int videos, bool kept = false, int preloaded = 0, long preloadMs = 0)
     {
         var last = Interlocked.Exchange(ref s_lastChatOpen, Stopwatch.GetTimestamp());
         var idle = last == 0 ? -1 : (long)Stopwatch.GetElapsedTime(last).TotalSeconds;
         PerfLog.Detail("chat-open-parts", Invariant(
-            $"read {readMs} ms, built {buildMs} ms, {items} items, {pictures} with a picture, {videos} videos, {(idle < 0 ? "first open" : $"{idle} s since the last open")}, {Memory(Reading.Now())}"));
+            $"read {readMs} ms, built {buildMs} ms, {items} items, {pictures} with a picture, {videos} videos, {(kept ? "kept open" : "read anew")}, {preloaded} link pictures read first in {preloadMs} ms, {(idle < 0 ? "first open" : $"{idle} s since the last open")}, {Memory(Reading.Now())}"));
     }
 
     /// <summary>The list has been laid out and scrolled into place, and the window is idle.</summary>
@@ -149,11 +151,16 @@ public static class PerfProbe
     /// eye sees, where <see cref="ChatOpenBuilt"/> stops before any layout.
     /// </summary>
     /// <param name="made">Bubbles made before that frame: more than a screen's worth is wasted work.</param>
-    public static void ChatOpenShown(int made)
+    /// <param name="shownMs">From the bubbles' view models being on the list to that frame: layout and drawing.</param>
+    /// <param name="firstLayoutMs">From the same point to the list's first layout pass ending.</param>
+    /// <param name="layouts">Layout passes of the list before that frame.</param>
+    /// <param name="frames">Frames drawn before it, without the bubble in place.</param>
+    public static void ChatOpenShown(int made, long shownMs = -1, long firstLayoutMs = -1, int layouts = 0, int frames = 0)
     {
         var started = Interlocked.Read(ref s_chatOpenStarted);
         if (started == 0) return;
-        PerfLog.Detail("chat-open-shown", Invariant($"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after the click, {made} bubbles made before it"));
+        PerfLog.Detail("chat-open-shown", Invariant(
+            $"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after the click, {made} bubbles made before it, {shownMs} ms after the bubbles were on the list, first layout after {firstLayoutMs} ms, {layouts} layout passes, {frames} frames before it"));
     }
 
     // The UI thread

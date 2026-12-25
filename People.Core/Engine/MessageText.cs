@@ -7,20 +7,9 @@ namespace People.Core.Engine;
 
 /// <summary>What a card shows for a message without a picture: a glyph, a line and a second line.</summary>
 /// <param name="Glyph">A Segoe Fluent Icons code point.</param>
-/// <param name="Icon">A drawn icon where Segoe Fluent Icons has none (<see cref="CallIcons"/>); then <paramref name="Glyph"/> is unused.</param>
+/// <param name="Icon">A People Icons glyph where Segoe Fluent Icons has none (<see cref="PeopleIcons"/>); then <paramref name="Glyph"/> is unused.</param>
 /// <param name="Missed">Shown in the critical colour, as the phone shows a missed call in red (UX-CHAT-70).</param>
 public sealed record MessageCard(string Glyph, string Title, string Detail, string Icon = "", bool Missed = false);
-
-/// <summary>
-/// The drawn call icons, from Fluent UI System Icons (MIT, ThirdPartyNotices.txt): Segoe Fluent Icons
-/// has IncomingCall, DeclineCall, Video and VideoChat but no outgoing, missed or group call (C4 retest).
-/// </summary>
-public static class CallIcons
-{
-    public const string Outbound = "outbound";
-    public const string Missed = "missed";
-    public const string Group = "group";
-}
 
 /// <summary>The preview a sender attached to a link (UX-CHAT-31): nothing is fetched for it (SEC-FILE-09).</summary>
 /// <param name="Host">The real host, in its ASCII form, so a look-alike name shows as what it is (SEC-FILE-05).</param>
@@ -33,6 +22,12 @@ public sealed record LinkPreview(Uri Link, string? Title, string? Description, s
 /// </summary>
 public static class MessageText
 {
+    // The Segoe Fluent Icons glyphs of call cards; an outgoing and a group call are People Icons (UX-CHAT-70).
+    public const string IncomingCallGlyph = "\uE77E";
+    public const string DeclinedCallGlyph = "\uF405";
+    public const string VideoCallGlyph = "\uE714";
+    public const string GroupVideoCallGlyph = "\uE8AA";
+
     public const string Today = "EngineMsgToday";
     public const string UnreadOne = "EngineMsgUnreadOne";
     public const string UnreadMany = "EngineMsgUnreadMany";
@@ -206,19 +201,21 @@ public static class MessageText
         // Icons has no video call with a direction.
         (string Glyph, string Icon)? kind = (call.Group, call.Video) switch
         {
-            (true, true) => ("\uE8AA", string.Empty),        // VideoChat
-            (true, false) => (string.Empty, CallIcons.Group),
-            (false, true) => ("\uE714", string.Empty),       // Video
+            (true, true) => (GroupVideoCallGlyph, string.Empty),
+            (true, false) => (string.Empty, PeopleIcons.CardGroupCall),
+            (false, true) => (VideoCallGlyph, string.Empty),
             _ => null,
         };
         MessageCard Card(string glyph, string icon, string cardTitle, string detail, bool missed = false) =>
             kind is { } k ? new(k.Glyph, cardTitle, detail, k.Icon, missed) : new(glyph, cardTitle, detail, icon, missed);
 
-        if (!call.KindKnown) return new(string.Empty, text("EngineCallMissed"), string.Empty, CallIcons.Missed, Missed: true);
-        if (call.Declined) return new("\uF405", title, text("EngineCallDeclinedElsewhere"));  // DeclineCall
+        // A missed call is the incoming call in red, as the phone draws it (C4 retest 2: Fluent's own
+        // "call missed" is a desk phone with a clock).
+        if (!call.KindKnown) return new(IncomingCallGlyph, text("EngineCallMissed"), string.Empty, Missed: true);
+        if (call.Declined) return new(DeclinedCallGlyph, title, text("EngineCallDeclinedElsewhere"));
         var length = seconds is > 0 ? CallLength(seconds.Value, text) : null;
-        if (call.Answered) return Card("\uE77E", string.Empty, title, length ?? text("EngineCallAnsweredElsewhere"));  // IncomingCall
-        if (mine) return Card(string.Empty, CallIcons.Outbound, title, length ?? text("EngineCallNoAnswer"));
+        if (call.Answered) return Card(IncomingCallGlyph, string.Empty, title, length ?? text("EngineCallAnsweredElsewhere"));
+        if (mine) return Card(string.Empty, PeopleIcons.CardCallOutbound, title, length ?? text("EngineCallNoAnswer"));
         var key = (call.Group, call.Video) switch
         {
             (true, true) => "EngineCallMissedGroupVideo",
@@ -226,7 +223,7 @@ public static class MessageText
             (false, true) => "EngineCallMissedVideo",
             _ => "EngineCallMissedVoice",
         };
-        return Card(string.Empty, CallIcons.Missed, text(key), string.Empty, missed: true);
+        return Card(IncomingCallGlyph, string.Empty, text(key), string.Empty, missed: true);
     }
 
     /// <summary>A call's length as the phone writes it: "8 secs", "1 min", "12 mins", "1 hr 5 mins".</summary>

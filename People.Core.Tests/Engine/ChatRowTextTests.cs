@@ -258,6 +258,23 @@ public sealed class ChatRowTextTests
         Assert.IsNull(ChatRowText.ReactionParts(Row(preview: last), Text));
     }
 
+    /// <summary>
+    /// C4 retest 2: the list's icons are filled, and a call's has the shape of its card's icon: in
+    /// the row, and inside a reaction line's quote.
+    /// </summary>
+    [TestMethod]
+    public void PreviewIcon_IsFilled_AndACallHasItsCardsShape()
+    {
+        Assert.AreEqual(PeopleIcons.Photo, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Image, Ana)), Text));
+        Assert.AreEqual(string.Empty, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Text, Ana, "hi")), Text));
+        Assert.AreEqual(string.Empty, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Image, Ana, revoked: true)), Text), "deleted: its own icon");
+        Assert.AreEqual(PeopleIcons.CallOutbound, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Me, "CALL_MISSED_VOICE")), Text), "the user's call: outgoing");
+        Assert.AreEqual(PeopleIcons.CallInbound, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Ana, "CALL_MISSED_VOICE")), Text), "missed: the incoming call, as the card");
+        Assert.AreEqual(PeopleIcons.Video, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Ana, "call_answered_video")), Text));
+        var place = Message(MessageKind.Text, Me, "see you") with { Reaction = new PreviewReaction("👍", true, null, MessageKind.Location, "A made-up cafe") };
+        Assert.AreEqual(PeopleIcons.Location, ChatRowText.PreviewIcon(Row(preview: place), Text), "the icon of what was reacted to");
+    }
+
     /// <summary>C4 retest: a call is a chat's newest line, as on the phone (UX-CHAT-70).</summary>
     [TestMethod]
     public void Preview_ACallSaysWhatItWas()

@@ -12,6 +12,10 @@
                 <!-- Other merged dictionaries here -->
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- Fluent UI System Icons that Segoe Fluent Icons lacks, packed by tools/icon-font (UX-ICON-05).
+                 The glyphs are PeopleIcons' constants in People.Core. -->
+            <FontFamily x:Key="PeopleIconsFontFamily">ms-appx:///Assets/Fonts/PeopleIcons.ttf#People Icons</FontFamily>
+
             <!-- Fluent Design Corner Radius Resources -->
             <CornerRadius x:Key="ControlCornerRadius">4,4,4,4</CornerRadius>
             <CornerRadius x:Key="OverlayCornerRadius">8,8,8,8</CornerRadius>
