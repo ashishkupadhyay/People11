@@ -19,6 +19,11 @@ public static class ChatRowText
     public const string YouDeleted = "MessageRowYouDeleted";
     public const string Deleted = "MessageRowDeleted";
     public const string VoiceFormat = "EnginePreviewVoice";
+    public const string AlbumPhotoOne = "EnginePreviewAlbumPhotoOne";
+    public const string AlbumPhotoMany = "EnginePreviewAlbumPhotoMany";
+    public const string AlbumVideoOne = "EnginePreviewAlbumVideoOne";
+    public const string AlbumVideoMany = "EnginePreviewAlbumVideoMany";
+    public const string AlbumBoth = "EnginePreviewAlbumBoth";
     public const string Yesterday = "EngineYesterday";
     public const string SelfTitle = "EngineSelfChatTitle";
     public const string SelfNameFormat = "EngineSelfChatName";
@@ -130,7 +135,22 @@ public static class ChatRowText
             return (string.Empty, NoticeTypes.IsHidden(notice) ? string.Empty : MessageText.Notice(notice, text), false);
         }
 
+        if (AlbumLine(preview, text) is { } album) return (sender, album, false);
         return (sender, Body(preview.Kind, Named(preview.Text, preview.Mentions), preview.FileName, preview.DurationMs, text, preview.Sender.IsMe), false);
+    }
+
+    /// <summary>
+    /// An album of two or more is counted, as WhatsApp Web's list has it (C5 retest): "1 photo, 1 video",
+    /// "3 photos". The newest item's caption says more, so it stays (UX-CHAT-83).
+    /// </summary>
+    private static string? AlbumLine(PreviewRow preview, Func<string, string> text)
+    {
+        if (preview.Album is not { } album || album.Photos + album.Videos < 2 || !string.IsNullOrWhiteSpace(preview.Text)) return null;
+        var culture = CultureInfo.CurrentCulture;
+        string Count(int n, string one, string many) => n == 1 ? text(one) : string.Format(culture, text(many), n);
+        var photos = album.Photos > 0 ? Count(album.Photos, AlbumPhotoOne, AlbumPhotoMany) : null;
+        var videos = album.Videos > 0 ? Count(album.Videos, AlbumVideoOne, AlbumVideoMany) : null;
+        return photos is null ? videos : videos is null ? photos : string.Format(culture, text(AlbumBoth), photos, videos);
     }
 
     /// <summary>
@@ -214,7 +234,9 @@ public static class ChatRowText
     {
         if (row.Preview is not { } preview) return string.Empty;
         if (preview.Reaction is { } reaction) return Icon(reaction.Kind, reaction.Text, mine: !reaction.ByMe, text);
-        return preview.Revoked || NoticeLine(preview) is not null ? string.Empty : Icon(preview.Kind, preview.Text, preview.Sender.IsMe, text);
+        if (preview.Revoked || NoticeLine(preview) is not null) return string.Empty;
+        // An album with photos has the photo's icon, also when its newest item is a video (WhatsApp Web).
+        return Icon(AlbumLine(preview, text) is not null && preview.Album!.Photos > 0 ? MessageKind.Image : preview.Kind, preview.Text, preview.Sender.IsMe, text);
     }
 
     /// <summary>A notice has no icon in the list, a pin neither (C5 retest: a pin showed the call icon); a call has its card's.</summary>

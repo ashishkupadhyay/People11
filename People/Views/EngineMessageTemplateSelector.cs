@@ -14,6 +14,7 @@ public sealed partial class EngineMessageTemplateSelector : DataTemplateSelector
     public DataTemplate? Date { get; set; }
     public DataTemplate? Unread { get; set; }
     public DataTemplate? Notice { get; set; }
+    public DataTemplate? Encryption { get; set; }
     public DataTemplate? Mine { get; set; }
     public DataTemplate? Theirs { get; set; }
 
@@ -22,6 +23,7 @@ public sealed partial class EngineMessageTemplateSelector : DataTemplateSelector
         "Date" => Date,
         "Unread" => Unread,
         "Notice" => Notice,
+        "Encryption" => Encryption,
         "Mine" => Mine,
         _ => Theirs,
     };

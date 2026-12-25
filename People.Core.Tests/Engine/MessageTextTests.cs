@@ -160,7 +160,7 @@ public sealed class MessageTextTests
     {
         var missed = Notice(Ana, """{"type":"CALL_MISSED_VOICE","values":[]}""");
         Assert.IsFalse(ConversationLayout.IsNotice(missed), "a call is a bubble");
-        Assert.AreEqual(new MessageCard("\uE77E", "Missed voice call", "", Missed: true), MessageText.Card(missed, Text));
+        Assert.AreEqual(new MessageCard("", "Missed voice call", "", PeopleIcons.CardCallMissed, Missed: true), MessageText.Card(missed, Text));
         Assert.AreEqual("Missed group video call", MessageText.Card(Notice(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""), Text).Title);
         Assert.AreEqual(new MessageCard("", "Voice call", "No answer", PeopleIcons.CardCallOutbound), MessageText.Card(Notice(Me, """{"type":"CALL_MISSED_VOICE","values":[]}"""), Text));
 
@@ -179,7 +179,7 @@ public sealed class MessageTextTests
         Assert.IsFalse(ConversationLayout.IsNotice(answered), "a call is a bubble");
         Assert.IsFalse(NoticeTypes.IsHidden(answered));
         Assert.AreEqual(new MessageCard("\uE714", "Video call", "Answered on another device"), MessageText.Card(answered, Text));
-        Assert.AreEqual(new MessageCard("\uE77E", "Missed call", "", Missed: true), MessageText.Card(Notice(Ana, """{"type":"call_missed","values":[]}"""), Text));
+        Assert.AreEqual(new MessageCard("", "Missed call", "", PeopleIcons.CardCallMissed, Missed: true), MessageText.Card(Notice(Ana, """{"type":"call_missed","values":[]}"""), Text));
     }
 
     /// <summary>
@@ -196,9 +196,9 @@ public sealed class MessageTextTests
         Assert.AreEqual(new MessageCard("\uE77E", "Incoming voice call", ""), Card(Ana, """{"type":"call_ringing_voice","values":[]}"""));
         Assert.AreEqual(new MessageCard("\uE714", "Incoming video call", "", ""), Card(Ana, """{"type":"call_ringing_video","values":[]}"""));
         Assert.AreEqual(new MessageCard("\uF405", "Voice call", "Declined on another device"), Card(Ana, """{"type":"call_declined_voice","values":[]}"""));
-        Assert.AreEqual(new MessageCard("\uE714", "Missed video call", "", "", Missed: true), Card(Ana, """{"type":"CALL_MISSED_VIDEO","values":[]}"""));
-        Assert.AreEqual(new MessageCard("", "Missed group voice call", "", PeopleIcons.CardGroupCall, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VOICE","values":[]}"""));
-        Assert.AreEqual(new MessageCard("\uE8AA", "Missed group video call", "", "", Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""));
+        Assert.AreEqual(new MessageCard("", "Missed video call", "", PeopleIcons.CardVideoMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_VIDEO","values":[]}"""));
+        Assert.AreEqual(new MessageCard("", "Missed group voice call", "", PeopleIcons.CardCallMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VOICE","values":[]}"""));
+        Assert.AreEqual(new MessageCard("", "Missed group video call", "", PeopleIcons.CardVideoMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""));
         Assert.AreEqual(new MessageCard("\uE714", "Video call", "No answer"), Card(Me, """{"type":"CALL_MISSED_VIDEO","values":[],"seconds":10}"""));
     }
 

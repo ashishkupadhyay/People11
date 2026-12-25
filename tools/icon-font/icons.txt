@@ -25,6 +25,17 @@ E00F  ic_fluent_video_chat_20_filled         GroupVideoCall
 # Filled: a voice note's play and pause, as on the phone (C4 retest 3); its microphone is Voice above.
 E010  ic_fluent_play_20_filled               VoicePlay
 E011  ic_fluent_pause_20_filled              VoicePause
+# Filled: a missed call in the list, its own shape and not the answered one in red (C5 retest, Ashish: "have a
+# different icon entirely"); a verified account's badge, the starburst Ashish asked for (C5 retest, UX-CHAT-61),
+# the 16 px drawing, as it shows at 14 px.
+E012  ic_fluent_call_missed_20_filled        CallMissed
+E013  ic_fluent_video_off_20_filled          VideoMissed
+E014  ic_fluent_checkmark_starburst_16_filled  VerifiedBadge
 # Regular: the call cards in a chat, for the two calls Segoe Fluent Icons has no glyph for.
 E100  ic_fluent_call_outbound_20_regular     CardCallOutbound
 E101  ic_fluent_people_call_20_regular       CardGroupCall
+# Regular: a missed call's card (C5 retest), and the disappearing-messages timer on a chat's photo, the
+# 16 px drawing, as it shows at 10 px (UX-CHAT-84; it was Segoe's History, a clock with an arrow).
+E102  ic_fluent_call_missed_20_regular       CardCallMissed
+E103  ic_fluent_video_off_20_regular         CardVideoMissed
+E104  ic_fluent_timer_16_regular             Timer

@@ -30,9 +30,19 @@ public static class PeopleIcons
     public const string VoicePlay = "\uE010";
     public const string VoicePause = "\uE011";
 
+    // Filled: a missed call in the list, its own shape (C5 retest); a verified account's badge (UX-CHAT-61).
+    public const string CallMissed = "\uE012";
+    public const string VideoMissed = "\uE013";
+    public const string VerifiedBadge = "\uE014";
+
     // Regular, 20 px: a call card's icon where Segoe Fluent Icons has none (UX-CHAT-70).
     public const string CardCallOutbound = "\uE100";
     public const string CardGroupCall = "\uE101";
+    public const string CardCallMissed = "\uE102";
+    public const string CardVideoMissed = "\uE103";
+
+    // Regular, 16 px: the disappearing-messages timer on a chat's photo (UX-CHAT-84).
+    public const string Timer = "\uE104";
 
     /// <summary>
     /// The filled icon before a list row's preview (UX-CHAT-62), or empty for text and kinds without one.
@@ -60,6 +70,8 @@ public static class PeopleIcons
     {
         CardCallOutbound => CallOutbound,
         CardGroupCall => GroupCall,
+        CardCallMissed => CallMissed,
+        CardVideoMissed => VideoMissed,
         _ => card.Glyph switch
         {
             MessageText.IncomingCallGlyph => CallInbound,

@@ -112,6 +112,10 @@ public static class NoticeTypes
     public static bool IsHidden(MessageRow row) =>
         row.Kind == MessageKind.System && Call(row) is null && Live(Type(row.Details), Values(row.Details)) is null;
 
+    /// <summary>That the chat is end-to-end encrypted: shown in the caution colour with a lock, as on the phone (UX-CHAT-86).</summary>
+    public static bool IsEncryption(MessageRow row) =>
+        row.Kind == MessageKind.System && Live(Type(row.Details), Values(row.Details)) == "encrypted";
+
     /// <summary>WhatsApp's names are upper case with underscores; the library's live ones lower case.</summary>
     private static bool IsHistoryName(string type)
     {

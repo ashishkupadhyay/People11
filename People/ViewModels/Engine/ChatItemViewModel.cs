@@ -128,6 +128,10 @@ public sealed partial class ChatItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsMuted { get; private set; }
 
+    /// <summary>Messages disappear in the chat: the timer on the photo, as on the phone (UX-CHAT-84).</summary>
+    [ObservableProperty]
+    public partial bool HasTimer { get; private set; }
+
     /// <summary>What Narrator reads for the row, in one go (UX-A11Y-04).</summary>
     [ObservableProperty]
     public partial string AccessibleName { get; private set; } = string.Empty;
@@ -185,12 +189,14 @@ public sealed partial class ChatItemViewModel : ObservableObject
         HasBadge = Badge != 0;
         IsPinned = row.IsPinned;
         IsMuted = row.IsMutedAt(now.ToUnixTimeMilliseconds());
+        HasTimer = row.EphemeralExpiryS > 0;
 
         var parts = new List<string>(6) { Title };
         if (unread > 0) parts.Add(AppStrings.Format("EngineRowUnread", unread));
         else if (row.MarkedUnread) parts.Add(Text("EngineRowMarkedUnread"));
         if (IsPinned) parts.Add(Text("EngineRowPinned"));
         if (IsMuted) parts.Add(Text("EngineRowMuted"));
+        if (HasTimer) parts.Add(Text("EngineRowDisappearing"));
         if (PreviewLine.Length > 0) parts.Add(PreviewLine);
         if (Time.Length > 0) parts.Add(Time);
         AccessibleName = string.Join(", ", parts);

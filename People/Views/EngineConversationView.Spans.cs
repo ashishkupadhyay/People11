@@ -24,7 +24,10 @@ public sealed partial class EngineConversationView
             return;
         }
         if (target.Kind != SpanTargetKind.Number) return;
-        var menu = new MenuFlyout();
+        // Inside the window, so WinUI moves it left of the number when the number is near the right edge (C5
+        // retest: the menu ran past the window's edge). A menu opened at a point in the words is small, and
+        // it fits the narrowest window (UX-CTRL-11).
+        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true };
         if (target.Chat is { } numberChat)
         {
             var chatWith = new MenuFlyoutItem { Text = Helpers.AppStrings.Format("EngineNumberChatWith", written), Icon = new FontIcon { Glyph = "\uE8BD" } };

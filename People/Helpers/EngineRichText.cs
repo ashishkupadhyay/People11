@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
@@ -18,9 +19,11 @@ namespace People.Helpers;
 /// A mention with a chat and a phone number are hyperlinks without a page: the open chat handles their
 /// click (<see cref="Views.EngineConversationView"/>, UX-CHAT-76). A mention without one and "@all" are
 /// in the link colour and semibold, so that colour isn't all that marks them (UX-A11Y-10).
-/// Someone else's mention of the user and "@all" also sit on a highlight, as on the phone (C5 test): one
-/// <see cref="TextHighlighter"/> for the bubble, made only for these rare words, with no element of its
-/// own. Its corners are square: a text highlight has no rounded ones (UX-CHAT-76).
+/// Someone else's mention of the user and "@all" also sit on a highlight in the outgoing bubble's colour,
+/// with rounded corners, as on Android (UX-CHAT-88, C5 retest). A <see cref="TextHighlighter"/> can't round its corners,
+/// so <see cref="Marks"/> draws rounded rectangles on a canvas behind the words, one per line the words
+/// take, from where the text puts each letter. The canvas is made only for a bubble with such words; the
+/// words stay ordinary runs, so selection and wrapping are the block's own (UX-CHAT-76).
 /// </summary>
 public static class EngineRichText
 {
@@ -69,33 +72,34 @@ public static class EngineRichText
     {
         if (d is not RichTextBlock block) return;
         block.Blocks.Clear();
-        if (block.TextHighlighters.Count > 0) block.TextHighlighters.Clear();
+        var marks = block.GetValue(MarksProperty) as Marks;
+        marks?.Clear();
         if (GetSpans(block) is not { Count: > 0 } spans) return;
         var paragraph = new Paragraph();
         var linkBrush = GetLinkForeground(block);
-        TextHighlighter? highlighter = null;
-        var at = 0;
+        var words = GetHighlightForeground(block) is SolidColorBrush { Color.A: > 0 } on ? on : null;
         foreach (var span in spans)
         {
             var run = Styled(new Run { Text = span.Text }, span.Style);
             var highlighted = span.Target is { Highlighted: true } && GetHighlightBackground(block) is not null;
             if (highlighted)
             {
-                highlighter ??= new TextHighlighter
+                if (marks is null)
                 {
-                    Background = GetHighlightBackground(block),
-                    // A highlight without words of its own colour draws them black, also in Dark.
-                    Foreground = GetHighlightForeground(block) is SolidColorBrush { Color.A: > 0 } words ? words : block.Foreground,
-                };
-                highlighter.Ranges.Add(new TextRange { StartIndex = at, Length = span.Text.Length });
+                    marks = new Marks(block);
+                    block.SetValue(MarksProperty, marks);
+                }
+                marks.Runs.Add(run);
+                if (words is not null) run.Foreground = words;
             }
-            at += span.Text.Length;
             if (span.Target is { } target)
             {
                 if (target.Kind == SpanTargetKind.Number || target.Chat is not null)
                 {
                     var opens = new Hyperlink();
-                    if (linkBrush is not null) opens.Foreground = linkBrush;
+                    // On the highlight the link takes the highlight's words colour: the link colour is lost on it.
+                    Brush? opensBrush = highlighted && words is not null ? words : linkBrush;
+                    if (opensBrush is not null) opens.Foreground = opensBrush;
                     opens.Click += (sender, _) => Views.EngineConversationView.Of(block)?.SpanTarget_Click(block, sender, target, span.Text);
                     opens.Inlines.Add(run);
                     paragraph.Inlines.Add(opens);
@@ -103,7 +107,7 @@ public static class EngineRichText
                 else
                 {
                     run.FontWeight = FontWeights.SemiBold;
-                    // On a highlight the words keep the bubble's colour, as on the phone.
+                    // On a highlight the words have the highlight's own colour (set above).
                     if (!highlighted && (linkBrush ?? GetMentionForeground(block)) is { } brush) run.Foreground = brush;
                     paragraph.Inlines.Add(run);
                 }
@@ -121,7 +125,105 @@ public static class EngineRichText
             }
         }
         block.Blocks.Add(paragraph);
-        if (highlighter is not null) block.TextHighlighters.Add(highlighter);
+        marks?.DrawAfterLayout();
+    }
+
+    private static readonly DependencyProperty MarksProperty =
+        DependencyProperty.RegisterAttached("Marks", typeof(Marks), typeof(EngineRichText), new PropertyMetadata(null));
+
+    /// <summary>
+    /// The rounded highlights of one block: a canvas put first in the block's parent grid, under the words.
+    /// They are drawn again after the block's next layout (new words, a new width or theme).
+    /// </summary>
+    private sealed class Marks
+    {
+        private const double Radius = 4, PadX = 2;
+        private readonly RichTextBlock _block;
+        private Canvas? _layer;
+        private bool _waiting;
+
+        public Marks(RichTextBlock block)
+        {
+            _block = block;
+            block.SizeChanged += (_, _) => Draw();
+        }
+
+        public List<Run> Runs { get; } = [];
+
+        public void Clear()
+        {
+            Runs.Clear();
+            _layer?.Children.Clear();
+        }
+
+        public void DrawAfterLayout()
+        {
+            if (Runs.Count == 0 || _waiting) return;
+            _waiting = true;
+            _block.LayoutUpdated += OnLayoutUpdated;
+        }
+
+        private void OnLayoutUpdated(object? sender, object e)
+        {
+            _block.LayoutUpdated -= OnLayoutUpdated;
+            _waiting = false;
+            Draw();
+        }
+
+        private void Draw()
+        {
+            _layer?.Children.Clear();
+            if (Runs.Count == 0 || GetHighlightBackground(_block) is not { } fill) return;
+            if (_layer is null)
+            {
+                if (_block.Parent is not Grid grid) return;
+                _layer = new Canvas { IsHitTestVisible = false };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_layer, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                grid.Children.Insert(0, _layer);
+            }
+            foreach (var run in Runs)
+            {
+                foreach (var line in Lines(run))
+                {
+                    var mark = new Microsoft.UI.Xaml.Shapes.Rectangle
+                    {
+                        Width = line.Width + 2 * PadX,
+                        Height = line.Height,
+                        RadiusX = Radius,
+                        RadiusY = Radius,
+                        Fill = fill,
+                    };
+                    Canvas.SetLeft(mark, line.X - PadX);
+                    Canvas.SetTop(mark, line.Y);
+                    _layer.Children.Add(mark);
+                }
+            }
+        }
+
+        /// <summary>Where the run's letters are, one rectangle per line it takes.</summary>
+        private static List<Windows.Foundation.Rect> Lines(Run run)
+        {
+            var lines = new List<Windows.Foundation.Rect>();
+            var length = run.Text.Length;
+            for (var i = 0; i < length; i++)
+            {
+                var start = run.ContentStart.GetPositionAtOffset(i, LogicalDirection.Forward).GetCharacterRect(LogicalDirection.Forward);
+                var end = run.ContentStart.GetPositionAtOffset(i + 1, LogicalDirection.Forward).GetCharacterRect(LogicalDirection.Backward);
+                if (end.X < start.X || start.Height <= 0) continue;
+                if (lines.Count > 0 && Math.Abs(lines[^1].Y - start.Y) < 0.5)
+                {
+                    var last = lines[^1];
+                    var right = Math.Max(last.X + last.Width, end.X);
+                    var left = Math.Min(last.X, start.X);
+                    lines[^1] = new Windows.Foundation.Rect(left, last.Y, right - left, Math.Max(last.Height, start.Height));
+                }
+                else
+                {
+                    lines.Add(new Windows.Foundation.Rect(start.X, start.Y, end.X - start.X, start.Height));
+                }
+            }
+            return lines;
+        }
     }
 
     private static Run Styled(Run run, SpanStyle style)

@@ -56,11 +56,12 @@ public sealed partial class MessageItemViewModel
         if (HasTemplateButtons) BubbleMaxWidth = CardBubbleWidth;
     }
 
+    // A link button opens the browser: Segoe Fluent's OpenInNewWindow, as the phone's icon (UX-CHAT-87, C5 retest).
     private TemplateButtonItem Item(TemplateButton button) => button.Action switch
     {
         TemplateAction.Link when button.Host is { } host =>
-            new(button, "\uE71B", Format("EngineOpenLink", button.Text, host), host),
-        TemplateAction.Link => new(button, "\uE71B", Format("EngineTemplateNoLink", button.Text), null),
+            new(button, "\uE8A7", Format("EngineOpenLink", button.Text, host), host),
+        TemplateAction.Link => new(button, "\uE8A7", Format("EngineTemplateNoLink", button.Text), null),
         TemplateAction.Call => new(button, "\uE717", Format("EngineTemplateCall", button.Text), button.Value),
         TemplateAction.Copy => new(button, "\uE8C8", Format("EngineTemplateCopy", button.Text), null),
         _ => new(button, "\uE97A", Format("EngineTemplateReply", button.Text), null),

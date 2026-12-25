@@ -221,12 +221,15 @@
                                    IsTextSelectionEnabled="True" Foreground="{ThemeResource IncomingBubbleTextBrush}"
                                    Visibility="{x:Bind ShowPlainBody, Mode=OneWay}" />
                         <!-- Words with formatting or links (UX-CHAT-67); plain words are the TextBlock above. -->
-                        <RichTextBlock helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
-                                       Foreground="{ThemeResource IncomingBubbleTextBrush}"
-                                       helpers:EngineRichText.MentionForeground="{ThemeResource AccentTextFillColorPrimaryBrush}"
-                                       helpers:EngineRichText.HighlightBackground="{ThemeResource EngineMentionHighlightBrush}"
-                                       helpers:EngineRichText.HighlightForeground="{ThemeResource EngineMentionHighlightTextBrush}"
-                                       x:Name="RichBodyIn" x:Load="{x:Bind ShowRichBody, Mode=OneWay}" />
+                        <!-- In a Grid of its own: a mention of the user or "@all" gets a rounded highlight in the
+                             outgoing bubble's colour behind its words, drawn there only for such bubbles (UX-CHAT-76). -->
+                        <Grid x:Name="RichBodyIn" x:Load="{x:Bind ShowRichBody, Mode=OneWay}">
+                            <RichTextBlock helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource IncomingBubbleTextBrush}"
+                                           helpers:EngineRichText.MentionForeground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                           helpers:EngineRichText.HighlightBackground="{ThemeResource OutgoingBubbleBrush}"
+                                           helpers:EngineRichText.HighlightForeground="{ThemeResource OutgoingBubbleTextBrush}" />
+                        </Grid>
                         <!-- Its grey footer below them (UX-CHAT-65). -->
                         <TextBlock Text="{x:Bind TemplateFooter, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
                                    Foreground="{ThemeResource IncomingBubbleSubtextBrush}" x:Name="TemplateFooterIn" x:Load="{x:Bind HasTemplateFooter, Mode=OneWay}" />

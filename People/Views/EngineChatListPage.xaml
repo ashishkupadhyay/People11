@@ -43,16 +43,28 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <PersonPicture Width="48" Height="48" Margin="0,0,12,0"
-                               IsGroup="{x:Bind ShowsGroupGlyph, Mode=OneWay}"
-                               Initials="{x:Bind Initials, Mode=OneWay}"
-                               DisplayName="{x:Bind helpers:EngineAvatar.Name(Title), Mode=OneWay}"
-                               helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed}"
-                               helpers:EngineAvatar.Path="{x:Bind PicturePath, Mode=OneWay}"
-                               AutomationProperties.AccessibilityView="Raw" />
+                <Grid Width="48" Height="48" Margin="0,0,12,0">
+                    <PersonPicture Width="48" Height="48"
+                                   IsGroup="{x:Bind ShowsGroupGlyph, Mode=OneWay}"
+                                   Initials="{x:Bind Initials, Mode=OneWay}"
+                                   DisplayName="{x:Bind helpers:EngineAvatar.Name(Title), Mode=OneWay}"
+                                   helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed}"
+                                   helpers:EngineAvatar.Path="{x:Bind PicturePath, Mode=OneWay}"
+                                   AutomationProperties.AccessibilityView="Raw" />
+                    <!-- Messages disappear: a timer at the photo's lower right, as on the phone (UX-CHAT-84). Loaded only
+                         for such a chat. No ring: the list is on Mica, which a solid ring wouldn't match. -->
+                    <Border x:Name="TimerBadge" x:Load="{x:Bind HasTimer, Mode=OneWay}"
+                            Width="18" Height="18" CornerRadius="9"
+                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-2"
+                            Background="{ThemeResource AppAccentBrush}"
+                            AutomationProperties.AccessibilityView="Raw">
+                        <FontIcon FontFamily="{StaticResource PeopleIconsFontFamily}" Glyph="&#xE104;" FontSize="12" IsTextScaleFactorEnabled="False"
+                                  Foreground="{ThemeResource AppAccentForegroundBrush}" />
+                    </Border>
+                </Grid>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <!-- The blue badge after the name, which trims before it (UX-CHAT-61, C5 retest). Left-aligned, the
+                    <!-- The blue badge after the name, which trims before it (UX-CHAT-61, UX-CHAT-90: the starburst). Left-aligned, the
                          star column is as wide as the name and shrinks only when the row is too narrow. -->
                     <Grid HorizontalAlignment="Left">
                         <Grid.ColumnDefinitions>
@@ -60,8 +72,8 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                        <TextBlock Grid.Column="1" x:Uid="EngineVerifiedBadge" FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                   Text="&#xEC61;" FontSize="14" Margin="4,0,0,0" VerticalAlignment="Center"
+                        <TextBlock Grid.Column="1" x:Uid="EngineVerifiedBadge" FontFamily="{StaticResource PeopleIconsFontFamily}"
+                                   Text="&#xE014;" FontSize="14" Margin="4,2,0,0" VerticalAlignment="Center"
                                    Foreground="{ThemeResource EngineVerifiedBadgeBrush}"
                                    Visibility="{x:Bind IsVerified, Mode=OneWay}" />
                     </Grid>
@@ -140,7 +152,8 @@
                         <FontIcon Glyph="&#xE74F;" FontSize="12" VerticalAlignment="Center"
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                   Visibility="{x:Bind IsMuted, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <FontIcon Glyph="&#xE718;" FontSize="12" VerticalAlignment="Center"
+                        <!-- Filled, as on the phone (UX-CHAT-85, C5 retest): Segoe Fluent PinFill. -->
+                        <FontIcon Glyph="&#xE842;" FontSize="12" VerticalAlignment="Center"
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                   Visibility="{x:Bind IsPinned, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                         <InfoBadge Value="{x:Bind Badge, Mode=OneWay}"

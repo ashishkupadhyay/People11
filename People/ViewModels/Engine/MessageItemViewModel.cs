@@ -61,6 +61,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         Key = entry.Key;
         IsMine = entry.Row?.IsMine == true;
         IsNotice = entry.Row is { } row && ConversationLayout.IsNotice(row);
+        IsEncryptionNotice = IsNotice && NoticeTypes.IsEncryption(entry.Row!);
         Update(entry, context);
     }
 
@@ -74,11 +75,15 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     public bool IsNotice { get; }
 
-    /// <summary>The template: "Date", "Unread", "Notice", "Mine" or "Theirs".</summary>
+    /// <summary>The notice that the chat is end-to-end encrypted (UX-CHAT-86).</summary>
+    public bool IsEncryptionNotice { get; }
+
+    /// <summary>The template: "Date", "Unread", "Encryption", "Notice", "Mine" or "Theirs".</summary>
     public string Template => Kind switch
     {
         EntryKind.Date => "Date",
         EntryKind.Unread => "Unread",
+        _ when IsEncryptionNotice => "Encryption",
         _ when IsNotice => "Notice",
         _ => IsMine ? "Mine" : "Theirs",
     };

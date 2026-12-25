@@ -29,9 +29,16 @@ public sealed class ChatRowTextTests
         [KnownAccounts.MetaAi] = "Meta AI",
         [ChatRowText.KindKey(MessageKind.Image)] = "Photo",
         [ChatRowText.KindKey(MessageKind.Document)] = "Document",
+        [ChatRowText.KindKey(MessageKind.Video)] = "Video",
+        [ChatRowText.AlbumPhotoOne] = "1 photo",
+        [ChatRowText.AlbumPhotoMany] = "{0} photos",
+        [ChatRowText.AlbumVideoOne] = "1 video",
+        [ChatRowText.AlbumVideoMany] = "{0} videos",
+        [ChatRowText.AlbumBoth] = "{0}, {1}",
         [ChatRowText.KindKey(MessageKind.Undecryptable)] = "Waiting for this message",
         [ChatRowText.KindKey(MessageKind.System)] = "Message",
         ["EngineCallMissedVoice"] = "Missed voice call",
+        ["EngineCallMissedVideo"] = "Missed video call",
         ["EngineCallVoice"] = "Voice call",
         ["EngineCallVideo"] = "Video call",
         ["EngineCallNoAnswer"] = "No answer",
@@ -263,6 +270,22 @@ public sealed class ChatRowTextTests
         Assert.AreEqual("hi @Ana and @Me Myself, @493333 and @4911112", ChatRowText.Preview(Row(ChatKind.Group, preview: preview), Text).Body);
         Assert.AreEqual("a$1 @Ana", ChatRowText.Named("a$1 @491111", mentions), "the words stay as they are");
     }
+    /// <summary>C5 retest: an album is counted as WhatsApp Web has it; a caption or a single item keeps its line.</summary>
+    [TestMethod]
+    public void Preview_AnAlbumIsCounted()
+    {
+        string Line(int photos, int videos, MessageKind kind = MessageKind.Video, string? caption = null) =>
+            ChatRowText.Preview(Row(preview: Message(kind, Ana, caption) with { Album = new PreviewAlbum(photos, videos) }), Text).Body;
+        Assert.AreEqual("1 photo, 1 video", Line(1, 1));
+        Assert.AreEqual("3 photos", Line(3, 0, MessageKind.Image));
+        Assert.AreEqual("2 videos", Line(0, 2));
+        Assert.AreEqual("2 photos, 3 videos", Line(2, 3));
+        Assert.AreEqual("Video", Line(0, 1), "one item is a video");
+        Assert.AreEqual("look", Line(1, 1, caption: "look"), "the caption says more");
+        var mixed = Row(preview: Message(MessageKind.Video, Ana) with { Album = new PreviewAlbum(1, 1) });
+        Assert.AreEqual(PeopleIcons.Photo, ChatRowText.PreviewIcon(mixed, Text), "an album with photos has the photo's icon");
+    }
+
     /// <summary>C4 item 4: a reaction newer than the last message is the row's whole line.</summary>
     [TestMethod]
     public void Preview_ANewerReactionIsTheLine()
@@ -305,7 +328,9 @@ public sealed class ChatRowTextTests
         Assert.AreEqual(string.Empty, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Text, Ana, "hi")), Text));
         Assert.AreEqual(string.Empty, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Image, Ana, revoked: true)), Text), "deleted: its own icon");
         Assert.AreEqual(PeopleIcons.CallOutbound, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Me, "CALL_MISSED_VOICE")), Text), "the user's call: outgoing");
-        Assert.AreEqual(PeopleIcons.CallInbound, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Ana, "CALL_MISSED_VOICE")), Text), "missed: the incoming call, as the card");
+        Assert.AreEqual(PeopleIcons.CallMissed, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Ana, "CALL_MISSED_VOICE")), Text), "missed: its own shape, as the card (C5 retest)");
+        Assert.AreEqual(PeopleIcons.VideoMissed, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Ana, "CALL_MISSED_VIDEO")), Text));
+        Assert.AreEqual(PeopleIcons.CallInbound, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Ana, "call_answered_voice")), Text), "answered: the incoming call");
         Assert.AreEqual(PeopleIcons.Video, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Ana, "call_answered_video")), Text));
         var place = Message(MessageKind.Text, Me, "see you") with { Reaction = new PreviewReaction("👍", true, null, MessageKind.Location, "A made-up cafe") };
         Assert.AreEqual(PeopleIcons.Location, ChatRowText.PreviewIcon(Row(preview: place), Text), "the icon of what was reacted to");

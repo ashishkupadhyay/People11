@@ -46,6 +46,20 @@
             </Border>
         </DataTemplate>
 
+        <!-- That the chat is end-to-end encrypted: the caution colour and a small lock, as on the phone (UX-CHAT-86).
+             The theme's caution brush keeps Light, Dark and contrast themes readable. -->
+        <DataTemplate x:Key="EncryptionNoticeTemplate" x:DataType="engine:MessageItemViewModel">
+            <Border HorizontalAlignment="Center" Margin="{x:Bind helpers:EngineBubbleShape.Gap(TopGap), Mode=OneWay}" Padding="12,6" MaxWidth="420" CornerRadius="8"
+                    Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                    AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
+                <TextBlock FontSize="12" TextWrapping="Wrap" TextAlignment="Center"
+                           Foreground="{ThemeResource SystemFillColorCautionBrush}">
+                    <Run FontFamily="{ThemeResource SymbolThemeFontFamily}" Text="&#xE72E;" /><Run Text=" " /><Run Text="{x:Bind Line, Mode=OneWay}" />
+                </TextBlock>
+            </Border>
+        </DataTemplate>
+
         <!-- A message's photo, video or sticker, the same on both sides (UX-CHAT-25, UX-CHAT-38). -->
         <DataTemplate x:Key="PictureTemplate" x:DataType="engine:MessageItemViewModel">
             <!-- In a window too narrow for the box the whole picture gets smaller, never cut (C4 retest 3). -->

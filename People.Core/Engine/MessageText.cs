@@ -227,9 +227,10 @@ public static class MessageText
         MessageCard Card(string glyph, string icon, string cardTitle, string detail, bool missed = false) =>
             kind is { } k ? new(k.Glyph, cardTitle, detail, k.Icon, missed) : new(glyph, cardTitle, detail, icon, missed);
 
-        // A missed call is the incoming call in red, as the phone draws it (C4 retest 2: Fluent's own
-        // "call missed" is a desk phone with a clock).
-        if (!call.KindKnown) return new(IncomingCallGlyph, text("EngineCallMissed"), string.Empty, Missed: true);
+        // A missed call has its own shape, voice or video, group or not, in red (UX-CHAT-89, C5 retest:
+        // the answered call in red was too alike).
+        var missedIcon = call.Video ? PeopleIcons.CardVideoMissed : PeopleIcons.CardCallMissed;
+        if (!call.KindKnown) return new(string.Empty, text("EngineCallMissed"), string.Empty, PeopleIcons.CardCallMissed, Missed: true);
         if (call.Ringing) return Card(IncomingCallGlyph, string.Empty, text(call.Video ? "EngineCallRingingVideo" : "EngineCallRingingVoice"), string.Empty);
         if (call.Declined) return new(DeclinedCallGlyph, title, text("EngineCallDeclinedElsewhere"));
         if (call.Answered) return Card(IncomingCallGlyph, string.Empty, title, text("EngineCallAnsweredElsewhere"));
@@ -241,7 +242,7 @@ public static class MessageText
             (false, true) => "EngineCallMissedVideo",
             _ => "EngineCallMissedVoice",
         };
-        return Card(IncomingCallGlyph, string.Empty, text(key), string.Empty, missed: true);
+        return new(string.Empty, text(key), string.Empty, missedIcon, Missed: true);
     }
 
     /// <summary>A notice in words: "Ana added Ben", "You changed the group name to "Trip"".</summary>

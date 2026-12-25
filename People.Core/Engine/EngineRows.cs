@@ -87,7 +87,11 @@ public sealed record PreviewRow(
     PersonRow Sender,
     PreviewReaction? Reaction = null,
     PreviewNotice? Notice = null,
-    IReadOnlyDictionary<string, string?>? Mentions = null);
+    IReadOnlyDictionary<string, string?>? Mentions = null,
+    PreviewAlbum? Album = null);
+
+/// <summary>The photos and videos of the album the newest one belongs to (C5 retest: "1 photo, 1 video", as WhatsApp Web has it).</summary>
+public sealed record PreviewAlbum(int Photos, int Videos);
 
 /// <summary>
 /// A notice that is a chat's line because the chat has no message (C5 retest): its time, its details

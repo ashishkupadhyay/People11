@@ -47,6 +47,7 @@
                                              Date="{StaticResource DateTemplate}"
                                              Unread="{StaticResource UnreadTemplate}"
                                              Notice="{StaticResource NoticeTemplate}"
+                                             Encryption="{StaticResource EncryptionNoticeTemplate}"
                                              Mine="{StaticResource MineTemplate}"
                                              Theirs="{StaticResource TheirsTemplate}" />
         </ResourceDictionary>
@@ -88,8 +89,8 @@
                 <StackPanel Orientation="Horizontal" Spacing="4">
                     <TextBlock x:Name="HeaderTitle" Text="{x:Bind ViewModel.Title, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}"
                                TextTrimming="CharacterEllipsis" MaxLines="1" />
-                    <TextBlock x:Name="VerifiedBadge" x:Uid="EngineVerifiedBadge" FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                               Text="&#xEC61;" FontSize="14" VerticalAlignment="Center"
+                    <TextBlock x:Name="VerifiedBadge" x:Uid="EngineVerifiedBadge" FontFamily="{StaticResource PeopleIconsFontFamily}"
+                               Text="&#xE014;" FontSize="14" Margin="0,2,0,0" VerticalAlignment="Center"
                                Foreground="{ThemeResource EngineVerifiedBadgeBrush}"
                                Visibility="{x:Bind ViewModel.IsVerified, Mode=OneWay}" />
                 </StackPanel>

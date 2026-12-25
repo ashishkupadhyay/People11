@@ -368,6 +368,12 @@
   <data name="EnginePreviewMissing" xml:space="preserve"><value>Message</value></data>
   <data name="EnginePreviewImage" xml:space="preserve"><value>Photo</value></data>
   <data name="EnginePreviewVideo" xml:space="preserve"><value>Video</value></data>
+  <data name="EngineRowDisappearing" xml:space="preserve"><value>Disappearing messages</value><comment>Read by Narrator for a chat list row whose messages disappear (UX-CHAT-84)</comment></data>
+  <data name="EnginePreviewAlbumPhotoOne" xml:space="preserve"><value>1 photo</value><comment>Chat list row: an album's photos (UX-CHAT-83)</comment></data>
+  <data name="EnginePreviewAlbumPhotoMany" xml:space="preserve"><value>{0} photos</value><comment>Chat list row: an album's photos. {0} how many, 2 or more</comment></data>
+  <data name="EnginePreviewAlbumVideoOne" xml:space="preserve"><value>1 video</value><comment>Chat list row: an album's videos (UX-CHAT-83)</comment></data>
+  <data name="EnginePreviewAlbumVideoMany" xml:space="preserve"><value>{0} videos</value><comment>Chat list row: an album's videos. {0} how many, 2 or more</comment></data>
+  <data name="EnginePreviewAlbumBoth" xml:space="preserve"><value>{0}, {1}</value><comment>Chat list row: an album with photos and videos. {0} the photos ("1 photo"), {1} the videos ("1 video")</comment></data>
   <data name="EnginePreviewVideoNote" xml:space="preserve"><value>Video message</value></data>
   <data name="EnginePreviewGif" xml:space="preserve"><value>GIF</value></data>
   <data name="EnginePreviewAudio" xml:space="preserve"><value>Audio</value></data>
