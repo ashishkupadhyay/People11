@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace People.Core.Engine;
 
 // What the new core (plan-09) hands to the app, as the Rust side writes it in
@@ -83,7 +85,15 @@ public sealed record PreviewRow(
     MessageAck Ack,
     long? SendError,
     PersonRow Sender,
-    PreviewReaction? Reaction = null);
+    PreviewReaction? Reaction = null,
+    PreviewNotice? Notice = null,
+    IReadOnlyDictionary<string, string?>? Mentions = null);
+
+/// <summary>
+/// A notice that is a chat's line because the chat has no message (C5 retest): its time, its details
+/// and the people among its values, as an open chat has them.
+/// </summary>
+public sealed record PreviewNotice(long TsMs, JsonElement Details, IReadOnlyList<PersonRow?>? Named = null);
 
 /// <summary>
 /// A reaction newer than the chat's last message, which its row shows instead (plan-09 C4 item 4):

@@ -19,6 +19,21 @@
                 </LinearGradientBrush>
                 <SolidColorBrush x:Key="EnginePictureTextBrush" Color="White" />
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="#99000000" />
+                <!-- Under someone else's mention of the user and "@all" (C5 test, UX-CHAT-76): white, faint, under the
+                     bubble's own words. A text highlight takes no brush opacity: the colour carries it. Its words keep
+                     the bubble's colour (transparent here means that); a contrast theme gives both. -->
+                <SolidColorBrush x:Key="EngineMentionHighlightBrush" Color="#2EFFFFFF" />
+                <SolidColorBrush x:Key="EngineMentionHighlightTextBrush" Color="Transparent" />
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="Light">
+                <LinearGradientBrush x:Key="EnginePictureShadeBrush" StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#00000000" Offset="0" />
+                    <GradientStop Color="#99000000" Offset="1" />
+                </LinearGradientBrush>
+                <SolidColorBrush x:Key="EnginePictureTextBrush" Color="White" />
+                <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="#99000000" />
+                <SolidColorBrush x:Key="EngineMentionHighlightBrush" Color="#17000000" />
+                <SolidColorBrush x:Key="EngineMentionHighlightTextBrush" Color="Transparent" />
             </ResourceDictionary>
             <ResourceDictionary x:Key="HighContrast">
                 <SolidColorBrush x:Key="EnginePictureShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -26,6 +41,8 @@
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="{ThemeResource SystemColorWindowColor}" />
                 <!-- The read ticks and a played note's blue: the app's brush has no contrast colour of its own. -->
                 <SolidColorBrush x:Key="ReadTickBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                <SolidColorBrush x:Key="EngineMentionHighlightBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                <SolidColorBrush x:Key="EngineMentionHighlightTextBrush" Color="{ThemeResource SystemColorHighlightTextColor}" />
             </ResourceDictionary>
         </ResourceDictionary.ThemeDictionaries>
 

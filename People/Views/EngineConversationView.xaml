@@ -141,10 +141,10 @@
             </ListView.ItemContainerTransitions>
             <ListView.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <!-- CacheLength 2, not the default 4: fewer screens of bubbles are made ahead above an opened
-                         chat. In the C4 retest log the UI thread was busy for up to 500 ms in the 2 s after an open,
-                         and a click then waited; how much of that was these screens isn't measured yet. -->
-                    <ItemsStackPanel VerticalAlignment="Bottom" ItemsUpdatingScrollMode="KeepLastItemInView" CacheLength="2" />
+                    <!-- CacheLength 1, not the default 4: one screen of bubbles is made ahead above and below an
+                         opened chat. Measured in the test app with People's bubbles (C4 follow-up, PERF-MEM-03): 1
+                         instead of 2 lowered the memory peak while switching chats, with panning unchanged. -->
+                    <ItemsStackPanel VerticalAlignment="Bottom" ItemsUpdatingScrollMode="KeepLastItemInView" CacheLength="1" />
                 </ItemsPanelTemplate>
             </ListView.ItemsPanel>
             <ListView.Header>

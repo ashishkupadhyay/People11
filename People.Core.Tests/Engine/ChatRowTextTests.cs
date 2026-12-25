@@ -35,7 +35,7 @@ public sealed class ChatRowTextTests
         ["EngineCallVoice"] = "Voice call",
         ["EngineCallVideo"] = "Video call",
         ["EngineCallNoAnswer"] = "No answer",
-        ["EngineCallAnsweredElsewhere"] = "Answered",
+        ["EngineCallAnsweredElsewhere"] = "Answered on another device",
         ["EngineCallRingingVoice"] = "Incoming voice call",
         ["EngineCallRingingVideo"] = "Incoming video call",
         ["EngineNotice_pinned"] = "{0} pinned a message",
@@ -230,6 +230,39 @@ public sealed class ChatRowTextTests
         Assert.AreEqual("Sale: today only", ChatRowText.Preview(Row(preview: preview), Text).Body);
     }
 
+    /// <summary>
+    /// C5 retest: a chat without messages has a notice the phone shows as a line as its line, with the
+    /// notice's own date; the row keeps its place. A chat without a line has no date either.
+    /// </summary>
+    [TestMethod]
+    public void Preview_ANoticeIsTheLineOfAChatWithoutMessages()
+    {
+        string Words(string key) => key switch
+        {
+            "EngineNotice_username_created" => "{0} created the username @{1}",
+            _ => Strings.TryGetValue(key, out var value) ? value : key,
+        };
+        var now = new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
+        using var details = System.Text.Json.JsonDocument.Parse("""{"type":"CHANGE_USERNAME","values":["","newname","1","Cleo"]}""");
+        var at = new DateTimeOffset(2026, 11, 13, 9, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+        var notice = new PreviewRow(9, MessageKind.System, "CHANGE_USERNAME", null, null, false, MessageAck.Server, null, Me,
+            Notice: new PreviewNotice(at, details.RootElement.Clone()));
+        var row = Row(preview: notice) with { LastTsMs = now.AddDays(-400).ToUnixTimeMilliseconds() };
+        Assert.AreEqual((string.Empty, "Cleo created the username @newname", false), ChatRowText.Preview(row, Words));
+        Assert.AreEqual(ChatRowText.Time(at, now, Words), ChatRowText.RowTime(row, now, Words), "the notice's date, not the row's place");
+        Assert.AreEqual(string.Empty, ChatRowText.PreviewIcon(row, Words));
+        Assert.AreEqual(string.Empty, ChatRowText.RowTime(Row() with { LastTsMs = at }, now, Words), "no line, no date");
+        Assert.AreEqual(ChatRowText.Time(1, now, Words), ChatRowText.RowTime(Row(preview: Message(MessageKind.Text, Ana, "hi")), now, Words));
+    }
+    /// <summary>C5 retest: a mention in the list line reads as the name, not the digits.</summary>
+    [TestMethod]
+    public void Preview_AMentionReadsAsTheName()
+    {
+        var mentions = new Dictionary<string, string?> { ["491111"] = "Ana", ["490000"] = "Me Myself", ["493333"] = null };
+        var preview = Message(MessageKind.Text, Ben, "hi @491111 and @490000, @493333 and @4911112") with { Mentions = mentions };
+        Assert.AreEqual("hi @Ana and @Me Myself, @493333 and @4911112", ChatRowText.Preview(Row(ChatKind.Group, preview: preview), Text).Body);
+        Assert.AreEqual("a$1 @Ana", ChatRowText.Named("a$1 @491111", mentions), "the words stay as they are");
+    }
     /// <summary>C4 item 4: a reaction newer than the last message is the row's whole line.</summary>
     [TestMethod]
     public void Preview_ANewerReactionIsTheLine()

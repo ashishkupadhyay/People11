@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
+using People.Helpers;
 using People.ViewModels.Engine;
 
 namespace People.Views;
@@ -129,6 +130,7 @@ public sealed partial class EngineConversationView : UserControl
     private void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
         if (_scroller is null) return;
+        _scrolling = e.IsIntermediate;
         UpdateAtBottom();
         if (!e.IsIntermediate) DownloadInView();
         if (!e.IsIntermediate) LoadOlderIfNear();
@@ -199,8 +201,20 @@ public sealed partial class EngineConversationView : UserControl
     private long _firstMadeTicks;
     private EventHandler<object>? _firstFrame;
 
-    /// <summary>The list's cache of screens above and below, once the first screen is drawn (CacheLength 2 in the XAML).</summary>
-    private const double CacheScreens = 2;
+    /// <summary>
+    /// The list's cache of screens above and below, once the first screen is drawn (CacheLength 1 in the
+    /// XAML). In the test app with People's bubbles, switching six made-up chats every 1.2 s: 1 instead of 2
+    /// lowered the peak by about 8 MB, with the open and panning unchanged (C4 follow-up, PERF-MEM-03).
+    /// </summary>
+    private const double CacheScreens = 1;
+
+    /// <summary>The chats left behind, collected while the user switches (PERF-MEM-03).</summary>
+    private LeftChatCollector? _collector;
+
+    /// <summary>Scrolling, by finger, wheel or scrollbar: no collection is asked for meanwhile.</summary>
+    private bool _scrolling;
+
+    private bool Busy() => _scrolling || Viewer is { IsOpen: true } || ViewModel.Voice is { IsPlaying: true };
 
     /// <summary>
     /// Until an opening chat's first screen is drawn, the list makes only the bubbles in view: in the test
@@ -239,6 +253,7 @@ public sealed partial class EngineConversationView : UserControl
             MessagesList.LayoutUpdated -= OnListLaidOut;
             _firstFrame = null;
             CacheOnlyTheScreen(false);
+            (_collector ??= new LeftChatCollector(DispatcherQueue, Busy)).ChatShown();
             // The first screen is drawn in its final place: now it moves, as one surface (UX-MOTION-07).
             PlayEntrance();
             ViewModel.FirstScreenShown = true;

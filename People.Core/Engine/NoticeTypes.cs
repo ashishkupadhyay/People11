@@ -44,6 +44,7 @@ public static class NoticeTypes
         ["E2E_ENCRYPTED"] = "encrypted",
         ["E2E_ENCRYPTED_NOW"] = "encrypted",
         ["PINNED_MESSAGE_IN_CHAT"] = "pinned",
+        ["CHANGE_USERNAME"] = "username",
     };
 
     private static readonly Dictionary<string, CallNotice> Calls = new(StringComparer.Ordinal)

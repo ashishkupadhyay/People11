@@ -520,6 +520,9 @@
   <data name="EngineNotice_invite_link" xml:space="preserve"><value>{0} reset this group's invite link</value><comment>{0} who</comment></data>
   <data name="EngineNotice_joined_link" xml:space="preserve"><value>{0} joined using this group's invite link</value><comment>{0} who</comment></data>
   <data name="EngineNotice_changed_number" xml:space="preserve"><value>{0} changed their phone number to a new number</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_username_created" xml:space="preserve"><value>{0} created the username @{1}</value><comment>A notice (C5 retest, seen on the phone): someone set a WhatsApp username for the first time. {0} who, {1} the username</comment></data>
+  <data name="EngineNotice_username_changed" xml:space="preserve"><value>{0} changed their username to @{1}</value><comment>A notice: someone changed their WhatsApp username. {0} who, {1} the new username. To be checked against the phone's words</comment></data>
+  <data name="EngineNotice_username_removed" xml:space="preserve"><value>{0} removed their username</value><comment>A notice: someone removed their WhatsApp username. {0} who. To be checked against the phone's words</comment></data>
   <data name="EngineNotice_history_shared" xml:space="preserve"><value>{0} shared recent messages with new members</value><comment>A group notice (UX-CHAT-77): someone shared the group's recent messages with people who joined. {0} who. To be checked against the phone's words</comment></data>
   <data name="EngineMsgPhoneOnly" xml:space="preserve"><value>Open WhatsApp on your phone to see this message</value><comment>UX-CHAT-77: in the bubble of a message the phone keeps from linked devices. To be checked against the phone's words</comment></data>
   <data name="EngineNotice_pinned" xml:space="preserve"><value>{0} pinned a message</value><comment>{0} who</comment></data>
@@ -531,17 +534,10 @@
   <data name="EngineCallVoice" xml:space="preserve"><value>Voice call</value><comment>The user's own call card in a chat</comment></data>
   <data name="EngineCallVideo" xml:space="preserve"><value>Video call</value><comment>The user's own call card in a chat</comment></data>
   <data name="EngineCallNoAnswer" xml:space="preserve"><value>No answer</value><comment>Under the user's own call that nobody answered</comment></data>
-  <data name="EngineCallAnsweredElsewhere" xml:space="preserve"><value>Answered</value><comment>Under a call that rang in People and was answered on the phone or another linked device, when its length isn't known</comment></data>
+  <data name="EngineCallAnsweredElsewhere" xml:space="preserve"><value>Answered on another device</value><comment>Under a call that rang in People and was answered on the phone or another linked device, when its length isn't known (C5 test: back from "Answered")</comment></data>
   <data name="EngineCallRingingVoice" xml:space="preserve"><value>Incoming voice call</value><comment>A call card in a chat while the call still rings</comment></data>
   <data name="EngineCallRingingVideo" xml:space="preserve"><value>Incoming video call</value><comment>A call card in a chat while the call still rings</comment></data>
   <data name="EngineCallDeclinedElsewhere" xml:space="preserve"><value>Declined on another device</value></data>
-  <data name="EngineCallSecond" xml:space="preserve"><value>1 sec</value></data>
-  <data name="EngineCallSeconds" xml:space="preserve"><value>{0} secs</value></data>
-  <data name="EngineCallMinute" xml:space="preserve"><value>1 min</value></data>
-  <data name="EngineCallMinutes" xml:space="preserve"><value>{0} mins</value></data>
-  <data name="EngineCallHour" xml:space="preserve"><value>1 hr</value></data>
-  <data name="EngineCallHours" xml:space="preserve"><value>{0} hrs</value></data>
-  <data name="EngineCallHoursMinutes" xml:space="preserve"><value>{0} {1}</value></data>
   <data name="EngineCallMissed" xml:space="preserve"><value>Missed call</value><comment>A call that rang while People was offline: WhatsApp doesn't say if it was voice or video</comment></data>
   <data name="EngineNoticeSomeone" xml:space="preserve">
     <value>Someone</value>

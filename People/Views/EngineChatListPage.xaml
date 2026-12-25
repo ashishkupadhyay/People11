@@ -15,6 +15,16 @@
          details layout as ChatListPage (UX-SHELL-10); every string from Resources.resw (UX-LOC-01),
          every colour a theme resource (UX-COLOR-01), one Narrator name per row (UX-A11Y-04). -->
     <Page.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.ThemeDictionaries>
+            <ResourceDictionary x:Key="Default">
+                <!-- The verified badge, as in the header (UX-CHAT-61). -->
+                <SolidColorBrush x:Key="EngineVerifiedBadgeBrush" Color="#1877F2" />
+            </ResourceDictionary>
+            <ResourceDictionary x:Key="HighContrast">
+                <SolidColorBrush x:Key="EngineVerifiedBadgeBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+            </ResourceDictionary>
+        </ResourceDictionary.ThemeDictionaries>
         <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibilityConverter" />
         <converters:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
@@ -42,7 +52,19 @@
                                AutomationProperties.AccessibilityView="Raw" />
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    <!-- The blue badge after the name, which trims before it (UX-CHAT-61, C5 retest). Left-aligned, the
+                         star column is as wide as the name and shrinks only when the row is too narrow. -->
+                    <Grid HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind Title, Mode=OneWay}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                        <TextBlock Grid.Column="1" x:Uid="EngineVerifiedBadge" FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                   Text="&#xEC61;" FontSize="14" Margin="4,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource EngineVerifiedBadgeBrush}"
+                                   Visibility="{x:Bind IsVerified, Mode=OneWay}" />
+                    </Grid>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -129,6 +151,7 @@
                 </StackPanel>
             </Grid>
         </DataTemplate>
+        </ResourceDictionary>
     </Page.Resources>
 
     <Grid x:Name="RootGrid">

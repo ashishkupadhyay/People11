@@ -65,7 +65,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
     [ObservableProperty]
     public partial string PersonLine { get; private set; } = string.Empty;
 
-    /// <summary>A verified business: its header shows the blue badge; the list doesn't, as on the phone (UX-CHAT-61).</summary>
+    /// <summary>The blue badge after the name, in the list and the header: a verified business, Meta AI (UX-CHAT-61, C5 retest).</summary>
     [ObservableProperty]
     public partial bool IsVerified { get; private set; }
 
@@ -150,7 +150,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
         // The chat with oneself shows the user's initials, not those of "Personal notes".
         Initials = IsGroup ? string.Empty : People.Core.Models.Chat.ExtractInitials(ChatRowText.OwnName(row) ?? Title);
         PersonLine = ChatRowText.SelfLine(row, Text) ?? ChatRowText.BusinessLine(row, Text) ?? ChatRowText.ChosenNameLine(row) ?? string.Empty;
-        IsVerified = ChatRowText.IsVerifiedBusiness(row);
+        IsVerified = ChatRowText.ShowsBadge(row);
 
         var (sender, body, deleted) = ChatRowText.Preview(row, Text);
         IsDeleted = deleted;
@@ -179,7 +179,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
         ShowStatusIcon = row.Preview is { Sender.IsMe: true, Revoked: false, Reaction: null } and not { Kind: MessageKind.System };
         Status = row.Preview is { } preview ? StatusOf(preview) : default;
 
-        Time = ChatRowText.Time(row.LastTsMs, now, Text);
+        Time = ChatRowText.RowTime(row, now, Text);
         var unread = (int)Math.Clamp(row.Unread, 0, int.MaxValue);
         Badge = unread > 0 ? unread : row.MarkedUnread ? -1 : 0;
         HasBadge = Badge != 0;

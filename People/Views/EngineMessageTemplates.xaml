@@ -224,6 +224,8 @@
                         <RichTextBlock helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
                                        Foreground="{ThemeResource IncomingBubbleTextBrush}"
                                        helpers:EngineRichText.MentionForeground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                       helpers:EngineRichText.HighlightBackground="{ThemeResource EngineMentionHighlightBrush}"
+                                       helpers:EngineRichText.HighlightForeground="{ThemeResource EngineMentionHighlightTextBrush}"
                                        x:Name="RichBodyIn" x:Load="{x:Bind ShowRichBody, Mode=OneWay}" />
                         <!-- Its grey footer below them (UX-CHAT-65). -->
                         <TextBlock Text="{x:Bind TemplateFooter, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"

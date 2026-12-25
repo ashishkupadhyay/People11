@@ -161,7 +161,7 @@ public static class MessageText
     /// <summary>The card of a message without a picture or words of its own.</summary>
     public static MessageCard Card(MessageRow row, Func<string, string> text)
     {
-        if (NoticeTypes.Call(row) is { } call) return CallCard(call, row.IsMine, Number(row.Details, "seconds"), text);
+        if (NoticeTypes.Call(row) is { } call) return CallCard(call, row.IsMine, text);
         var kindWord = KindWord(row.Kind, text);
         var media = row.Media;
         switch (row.Kind)
@@ -206,13 +206,13 @@ public static class MessageText
 
     /// <summary>
     /// A call (plan-09 C4, item 1), on the caller's side as on the phone: "Missed voice call" in red for
-    /// someone else's, "Voice call" and "No answer" for the user's own, "Voice call" and its length (or
-    /// "Answered on another device") for one the phone took, "Declined on another device" for one it
-    /// declined, and "Missed call" when the kind isn't known. Each case has its own icon (UX-CHAT-70).
-    /// While it rings it is "Incoming voice call", not yet red (C4 retest 3: it read "Missed" while the
-    /// phone still rang). "Answered" alone when the length isn't known (UX-CHAT-64).
+    /// someone else's, "Voice call" and "No answer" for the user's own, "Voice call" and "Answered on
+    /// another device" for one the phone took, "Declined on another device" for one it declined, and
+    /// "Missed call" when the kind isn't known. Each case has its own icon (UX-CHAT-70). While it rings it
+    /// is "Incoming voice call", not yet red (C4 retest 3: it read "Missed" while the phone still rang).
+    /// No length: none ever came, and it was settled that none shows (C5 retest, UX-CHAT-82).
     /// </summary>
-    public static MessageCard CallCard(CallNotice call, bool mine, long? seconds, Func<string, string> text)
+    public static MessageCard CallCard(CallNotice call, bool mine, Func<string, string> text)
     {
         var title = text(call.Video ? "EngineCallVideo" : "EngineCallVoice");
         // A group call has its own icon whatever happened to it; so does a video call, as Segoe Fluent
@@ -232,9 +232,8 @@ public static class MessageText
         if (!call.KindKnown) return new(IncomingCallGlyph, text("EngineCallMissed"), string.Empty, Missed: true);
         if (call.Ringing) return Card(IncomingCallGlyph, string.Empty, text(call.Video ? "EngineCallRingingVideo" : "EngineCallRingingVoice"), string.Empty);
         if (call.Declined) return new(DeclinedCallGlyph, title, text("EngineCallDeclinedElsewhere"));
-        var length = seconds is > 0 ? CallLength(seconds.Value, text) : null;
-        if (call.Answered) return Card(IncomingCallGlyph, string.Empty, title, length ?? text("EngineCallAnsweredElsewhere"));
-        if (mine) return Card(string.Empty, PeopleIcons.CardCallOutbound, title, length ?? text("EngineCallNoAnswer"));
+        if (call.Answered) return Card(IncomingCallGlyph, string.Empty, title, text("EngineCallAnsweredElsewhere"));
+        if (mine) return Card(string.Empty, PeopleIcons.CardCallOutbound, title, text("EngineCallNoAnswer"));
         var key = (call.Group, call.Video) switch
         {
             (true, true) => "EngineCallMissedGroupVideo",
@@ -243,18 +242,6 @@ public static class MessageText
             _ => "EngineCallMissedVoice",
         };
         return Card(IncomingCallGlyph, string.Empty, text(key), string.Empty, missed: true);
-    }
-
-    /// <summary>A call's length as the phone writes it: "8 secs", "1 min", "12 mins", "1 hr 5 mins".</summary>
-    public static string CallLength(long seconds, Func<string, string> text)
-    {
-        string Of(long count, string one, string many) =>
-            count == 1 ? text(one) : string.Format(CultureInfo.CurrentCulture, text(many), count);
-        if (seconds < 60) return Of(seconds, "EngineCallSecond", "EngineCallSeconds");
-        var minutes = seconds / 60;
-        if (minutes < 60) return Of(minutes, "EngineCallMinute", "EngineCallMinutes");
-        var hours = Of(minutes / 60, "EngineCallHour", "EngineCallHours");
-        return minutes % 60 == 0 ? hours : string.Format(CultureInfo.CurrentCulture, text("EngineCallHoursMinutes"), hours, Of(minutes % 60, "EngineCallMinute", "EngineCallMinutes"));
     }
 
     /// <summary>A notice in words: "Ana added Ben", "You changed the group name to "Trip"".</summary>
@@ -297,6 +284,14 @@ public static class MessageText
                 return string.Format(CultureInfo.CurrentCulture, text($"EngineNotice_{type}"), actor);
             case "encrypted":
                 return text("EngineNotice_encrypted");
+            case "username" when historyType != type:
+                // The history's values (C5 store copy): the old username, the new one, an ID, and the name of
+                // who it is. Seen on the phone: "<name> created the username @…".
+                var name = values.Count > 3 && values[3].Trim().Length > 0 ? values[3].Trim() : text(Someone);
+                var (old, @new) = (values.ElementAtOrDefault(0) ?? string.Empty, values.ElementAtOrDefault(1) ?? string.Empty);
+                return @new.Length == 0
+                    ? string.Format(CultureInfo.CurrentCulture, text("EngineNotice_username_removed"), name)
+                    : string.Format(CultureInfo.CurrentCulture, text(old.Length == 0 ? "EngineNotice_username_created" : "EngineNotice_username_changed"), name, @new);
         }
         var key = KnownNotices.Contains(type) ? $"EngineNotice_{type}" : NoticeOther;
         return string.Format(CultureInfo.CurrentCulture, text(key), actor, people);

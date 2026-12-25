@@ -66,6 +66,12 @@ public static class ChatRowText
     /// <summary>A chat of two with a business whose name WhatsApp verified: the header shows the blue badge (UX-CHAT-61).</summary>
     public static bool IsVerifiedBusiness(ChatRow row) => row is { Kind: ChatKind.Person, Person: { IsMe: false, Verified: true } };
 
+    /// <summary>
+    /// The blue badge after the name, in the list too (C5 retest, from the phone): a verified business, and
+    /// Meta AI by its address. WhatsApp's own account has none.
+    /// </summary>
+    public static bool ShowsBadge(ChatRow row) => IsVerifiedBusiness(row) || Known(row) == KnownAccounts.MetaAi;
+
     /// <summary>"Business Account" under a verified business's name in the header, as on the phone; else <see langword="null"/>.</summary>
     public static string? BusinessLine(ChatRow row, Func<string, string> text) => IsVerifiedBusiness(row) ? text(BusinessAccount) : null;
 
@@ -117,8 +123,49 @@ public static class ChatRowText
             return (string.Empty, string.Format(CultureInfo.CurrentCulture, text("EngineNotice_" + PinnedNotice), who), false);
         }
 
-        return (sender, Body(preview.Kind, preview.Text, preview.FileName, preview.DurationMs, text, preview.Sender.IsMe), false);
+        // A notice is the line of a chat without messages, as the phone has it (C5 retest), in the words
+        // the open chat shows; one People has no words for leaves the line empty.
+        if (NoticeLine(preview) is { } notice)
+        {
+            return (string.Empty, NoticeTypes.IsHidden(notice) ? string.Empty : MessageText.Notice(notice, text), false);
+        }
+
+        return (sender, Body(preview.Kind, Named(preview.Text, preview.Mentions), preview.FileName, preview.DurationMs, text, preview.Sender.IsMe), false);
     }
+
+    /// <summary>
+    /// A mention reads as the name, as on the phone (C5 retest: the list showed the digits): "@491111"
+    /// becomes "@Ana" for each person the core named; others keep their digits.
+    /// </summary>
+    public static string? Named(string? words, IReadOnlyDictionary<string, string?>? mentions)
+    {
+        if (words is null || mentions is not { Count: > 0 }) return words;
+        foreach (var (digits, name) in mentions)
+        {
+            if (digits.Length == 0 || string.IsNullOrWhiteSpace(name)) continue;
+            words = System.Text.RegularExpressions.Regex.Replace(words, $@"(?<![\p{{L}}\p{{N}}])@{System.Text.RegularExpressions.Regex.Escape(digits)}(?![\p{{L}}\p{{N}}])",
+                "@" + name.Trim().Replace("$", "$$", StringComparison.Ordinal));
+        }
+        return words;
+    }
+
+    /// <summary>The preview as a notice's row, when it is a notice that stands for a chat without messages.</summary>
+    private static MessageRow? NoticeLine(PreviewRow preview) =>
+        preview is { Kind: MessageKind.System, Notice: { } notice } && NoticeTypes.Call(preview.Text) is null && preview.Text != PinnedNotice
+            ? new MessageRow(preview.MsgId, string.Empty, notice.TsMs, default, MessageKind.System, null, null, notice.Details, notice.Named,
+                0, preview.Ack, null, 0, 0, false, false, false, preview.Sender, null, null, null, [])
+            : null;
+
+    /// <summary>
+    /// The row's date: the newest message's, a notice line's own (which doesn't move the row, C5 retest),
+    /// or none for a chat with no line, as the phone shows an empty group.
+    /// </summary>
+    public static string RowTime(ChatRow row, DateTimeOffset now, Func<string, string> text) => row.Preview switch
+    {
+        null => string.Empty,
+        { } preview when NoticeLine(preview) is { } notice => NoticeTypes.IsHidden(notice) ? string.Empty : Time(notice.TsMs, now, text),
+        _ => Time(row.LastTsMs, now, text),
+    };
 
     /// <summary>What a message is in the list, after its icon: its words, a voice note's length, a file's name, else its kind.</summary>
     private static string Body(MessageKind kind, string? text, string? fileName, long? durationMs, Func<string, string> strings, bool mine = false)
@@ -127,7 +174,7 @@ public static class ChatRowText
         // as the words.
         if (kind == MessageKind.System)
         {
-            return NoticeTypes.Call(text) is { } call ? MessageText.CallCard(call, mine, null, strings).Title : strings(KindKey(kind));
+            return NoticeTypes.Call(text) is { } call ? MessageText.CallCard(call, mine, strings).Title : strings(KindKey(kind));
         }
         // WhatsApp's formatting marks don't show in the list (C3c retest: a leading "*").
         var words = OneLine(MessageMarks.Strip(text));
@@ -167,13 +214,14 @@ public static class ChatRowText
     {
         if (row.Preview is not { } preview) return string.Empty;
         if (preview.Reaction is { } reaction) return Icon(reaction.Kind, reaction.Text, mine: !reaction.ByMe, text);
-        return preview.Revoked ? string.Empty : Icon(preview.Kind, preview.Text, preview.Sender.IsMe, text);
+        return preview.Revoked || NoticeLine(preview) is not null ? string.Empty : Icon(preview.Kind, preview.Text, preview.Sender.IsMe, text);
     }
 
+    /// <summary>A notice has no icon in the list, a pin neither (C5 retest: a pin showed the call icon); a call has its card's.</summary>
     private static string Icon(MessageKind kind, string? words, bool mine, Func<string, string> text) =>
-        kind == MessageKind.System && NoticeTypes.Call(words) is { } call
-            ? PeopleIcons.Preview(kind, MessageText.CallCard(call, mine, null, text))
-            : PeopleIcons.Preview(kind);
+        kind != MessageKind.System ? PeopleIcons.Preview(kind)
+        : NoticeTypes.Call(words) is { } call ? PeopleIcons.Preview(kind, MessageText.CallCard(call, mine, text))
+        : string.Empty;
 
     /// <summary>
     /// A newer reaction, as the phone puts it: "You reacted 👍 to "hello"", "Ana reacted 👍 to "hello""

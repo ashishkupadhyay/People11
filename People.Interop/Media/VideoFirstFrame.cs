@@ -18,6 +18,13 @@ public sealed record VideoFrame(byte[] Pixels, int Width, int Height, int Rotati
 /// example, to create a video thumbnail". Only the video stream is read. The file is untrusted
 /// (SEC-FILE-08): its frame size is checked before any pixel is copied, and any failure gives null, so
 /// the caller can try another way. Call it off the UI thread: it blocks.
+/// <para>
+/// <c>MF_LOW_LATENCY</c> is set too (C4 memory follow-up): the decoder then gives the first frame without
+/// filling its queue of frames first. With the same made-up videos the memory while it runs fell from 14 to
+/// 42 MB to 6 to 18 MB and the JPEG came out byte for byte the same. The first frame took about as long
+/// (244 to 351 ms), later ones 150 ms instead of 55 to 85 ms; this runs off the UI thread.
+/// About 11 MB stays once in the process either way: Media Foundation's own libraries.
+/// </para>
 /// </remarks>
 public static unsafe partial class VideoFirstFrame
 {
@@ -31,6 +38,8 @@ public static unsafe partial class VideoFirstFrame
     private const int Tries = 30;
 
     private static readonly Guid EnableVideoProcessing = new("fb394f3d-ccf1-42ee-bbb3-f9b845d5681d");
+    /// <summary>MF_LOW_LATENCY (mfapi.h).</summary>
+    private static readonly Guid LowLatency = new("9c27891a-ed7a-40e1-88e8-b22727a024ee");
     private static readonly Guid MajorType = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
     private static readonly Guid SubType = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
     private static readonly Guid VideoType = new("73646976-0000-0010-8000-00AA00389B71");
@@ -54,9 +63,10 @@ public static unsafe partial class VideoFirstFrame
         nint attributes = 0, reader = 0, wanted = 0, native = 0, current = 0, sample = 0, buffer = 0;
         try
         {
-            if (MFCreateAttributes(out attributes, 1) < 0) return null;
-            var enable = EnableVideoProcessing;
-            if (((delegate* unmanaged[Stdcall]<nint, Guid*, uint, int>)Slot(attributes, SetUint32))(attributes, &enable, 1) < 0) return null;
+            if (MFCreateAttributes(out attributes, 2) < 0) return null;
+            var setUint32 = (delegate* unmanaged[Stdcall]<nint, Guid*, uint, int>)Slot(attributes, SetUint32);
+            var (enable, low) = (EnableVideoProcessing, LowLatency);
+            if (setUint32(attributes, &enable, 1) < 0 || setUint32(attributes, &low, 1) < 0) return null;
             if (MFCreateSourceReaderFromURL(path, attributes, out reader) < 0) return null;
 
             var select = (delegate* unmanaged[Stdcall]<nint, uint, int, int>)Slot(reader, SetStreamSelection);

@@ -14,10 +14,14 @@ public enum SpanTargetKind
 /// <summary>A mention or a phone number in a message's words.</summary>
 /// <param name="Digits">A mention's or a number's digits, as written.</param>
 /// <param name="Chat">The chat it opens; null when there is none here.</param>
-public sealed record SpanTarget(SpanTargetKind Kind, string Digits, long? Chat);
+/// <param name="Highlighted">
+/// Someone else's message mentions the user or "@all": shown on a highlight, as the phone does (C5, UX-CHAT-76).
+/// </param>
+public sealed record SpanTarget(SpanTargetKind Kind, string Digits, long? Chat, bool Highlighted = false);
 
 /// <summary>A mentioned person's name as a bubble shows it, and their chat with the user.</summary>
-public sealed record MentionName(string Name, long? Chat);
+/// <param name="Me">The user: their own name shows, not "You" (C5 test).</param>
+public sealed record MentionName(string Name, long? Chat, bool Me = false);
 
 /// <summary>
 /// What the core knows about a message's mentions and numbers (plan-09 C4 item 5), and the rules that
@@ -29,7 +33,8 @@ public sealed record MentionName(string Name, long? Chat);
 /// anything but a letter or a digit; dates written with hyphens aren't numbers. Only the store is
 /// asked about a number, never WhatsApp (plan C4 decision 4, SEC-PRIV-02).
 /// </summary>
-public sealed class MessageWords(IReadOnlyDictionary<string, MentionName> mentions, bool everyone, IReadOnlyDictionary<string, long> numbers)
+/// <param name="incoming">Someone else's message: its mentions of the user and "@all" are highlighted.</param>
+public sealed class MessageWords(IReadOnlyDictionary<string, MentionName> mentions, bool everyone, IReadOnlyDictionary<string, long> numbers, bool incoming = false)
 {
     private static readonly IReadOnlyDictionary<string, MentionName> NoMentions = new Dictionary<string, MentionName>();
     private static readonly IReadOnlyDictionary<string, long> NoNumbers = new Dictionary<string, long>();
@@ -43,17 +48,24 @@ public sealed class MessageWords(IReadOnlyDictionary<string, MentionName> mentio
     private const int NumberMost = 15;
     private const string NotBefore = "@/:=#.+_-&?%~,";
 
-    public static MessageWords Of(IReadOnlyDictionary<string, MentionName>? mentions, bool everyone, IReadOnlyDictionary<string, long>? numbers) =>
-        mentions is null && !everyone && numbers is null ? None : new(mentions ?? NoMentions, everyone, numbers ?? NoNumbers);
+    public static MessageWords Of(IReadOnlyDictionary<string, MentionName>? mentions, bool everyone, IReadOnlyDictionary<string, long>? numbers, bool incoming = false) =>
+        mentions is null && !everyone && numbers is null ? None : new(mentions ?? NoMentions, everyone, numbers ?? NoNumbers, incoming);
 
-    /// <summary>A row's: its mentions by the names a bubble gives senders, "@all" when its details say so.</summary>
+    /// <summary>
+    /// A row's: its mentions by the names a bubble gives senders, the user by their own name as the phone
+    /// shows it (C5 test; "You" only when no name is known), "@all" when its details say so.
+    /// </summary>
     public static MessageWords Of(MessageRow row, Func<string, string> text)
     {
-        var mentions = row.Mentioned?.ToDictionary(pair => pair.Key, pair => new MentionName(MessageText.SenderName(pair.Value.Person, text), pair.Value.Chat));
+        var mentions = row.Mentioned?.ToDictionary(pair => pair.Key, pair => MentionOf(pair.Value, text));
         var everyone = row.Details is { ValueKind: System.Text.Json.JsonValueKind.Object } details
             && details.TryGetProperty("everyone", out var all) && all.ValueKind == System.Text.Json.JsonValueKind.True;
-        return Of(mentions, everyone, row.Numbers);
+        return Of(mentions, everyone, row.Numbers, !row.Sender.IsMe);
     }
+
+    private static MentionName MentionOf(MentionRow mentioned, Func<string, string> text) => mentioned.Person.IsMe
+        ? new(ChatRowText.PlainName(mentioned.Person) ?? text(ChatRowText.You), null, Me: true)
+        : new(MessageText.SenderName(mentioned.Person, text), mentioned.Chat);
 
     /// <summary>Enough digits for a number: only then is it worth looking.</summary>
     public static bool MayHaveNumber(string text)
@@ -107,12 +119,12 @@ public sealed class MessageWords(IReadOnlyDictionary<string, MentionName> mentio
         var after = end < text.Length && char.IsLetterOrDigit(text[end]);
         if (length is >= MentionLeast and <= MentionMost && !after && mentions.TryGetValue(text[(at + 1)..end], out var name))
         {
-            return new(at, end - at, new("@" + name.Name, Target: new(SpanTargetKind.Mention, text[(at + 1)..end], name.Chat)));
+            return new(at, end - at, new("@" + name.Name, Target: new(SpanTargetKind.Mention, text[(at + 1)..end], name.Chat, incoming && name.Me)));
         }
         if (everyone && length == 0 && string.CompareOrdinal(text, at + 1, "all", 0, 3) == 0
             && (at + 4 >= text.Length || !char.IsLetterOrDigit(text[at + 4])))
         {
-            return new(at, 4, new(text.Substring(at, 4), Target: new(SpanTargetKind.Everyone, string.Empty, null)));
+            return new(at, 4, new(text.Substring(at, 4), Target: new(SpanTargetKind.Everyone, string.Empty, null, incoming)));
         }
         return null;
     }

@@ -18,6 +18,9 @@ namespace People.Helpers;
 /// A mention with a chat and a phone number are hyperlinks without a page: the open chat handles their
 /// click (<see cref="Views.EngineConversationView"/>, UX-CHAT-76). A mention without one and "@all" are
 /// in the link colour and semibold, so that colour isn't all that marks them (UX-A11Y-10).
+/// Someone else's mention of the user and "@all" also sit on a highlight, as on the phone (C5 test): one
+/// <see cref="TextHighlighter"/> for the bubble, made only for these rare words, with no element of its
+/// own. Its corners are square: a text highlight has no rounded ones (UX-CHAT-76).
 /// </summary>
 public static class EngineRichText
 {
@@ -46,16 +49,47 @@ public static class EngineRichText
 
     public static void SetMentionForeground(DependencyObject element, Brush? value) => element.SetValue(MentionForegroundProperty, value);
 
+    /// <summary>The highlight under a mention of the user and "@all": a theme resource, so a theme change sets it again.</summary>
+    public static readonly DependencyProperty HighlightBackgroundProperty =
+        DependencyProperty.RegisterAttached("HighlightBackground", typeof(Brush), typeof(EngineRichText), new PropertyMetadata(null, OnChanged));
+
+    public static Brush? GetHighlightBackground(DependencyObject element) => (Brush?)element.GetValue(HighlightBackgroundProperty);
+
+    public static void SetHighlightBackground(DependencyObject element, Brush? value) => element.SetValue(HighlightBackgroundProperty, value);
+
+    /// <summary>The words on that highlight in a contrast theme; transparent keeps the bubble's own colour.</summary>
+    public static readonly DependencyProperty HighlightForegroundProperty =
+        DependencyProperty.RegisterAttached("HighlightForeground", typeof(Brush), typeof(EngineRichText), new PropertyMetadata(null, OnChanged));
+
+    public static Brush? GetHighlightForeground(DependencyObject element) => (Brush?)element.GetValue(HighlightForegroundProperty);
+
+    public static void SetHighlightForeground(DependencyObject element, Brush? value) => element.SetValue(HighlightForegroundProperty, value);
+
     private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not RichTextBlock block) return;
         block.Blocks.Clear();
+        if (block.TextHighlighters.Count > 0) block.TextHighlighters.Clear();
         if (GetSpans(block) is not { Count: > 0 } spans) return;
         var paragraph = new Paragraph();
         var linkBrush = GetLinkForeground(block);
+        TextHighlighter? highlighter = null;
+        var at = 0;
         foreach (var span in spans)
         {
             var run = Styled(new Run { Text = span.Text }, span.Style);
+            var highlighted = span.Target is { Highlighted: true } && GetHighlightBackground(block) is not null;
+            if (highlighted)
+            {
+                highlighter ??= new TextHighlighter
+                {
+                    Background = GetHighlightBackground(block),
+                    // A highlight without words of its own colour draws them black, also in Dark.
+                    Foreground = GetHighlightForeground(block) is SolidColorBrush { Color.A: > 0 } words ? words : block.Foreground,
+                };
+                highlighter.Ranges.Add(new TextRange { StartIndex = at, Length = span.Text.Length });
+            }
+            at += span.Text.Length;
             if (span.Target is { } target)
             {
                 if (target.Kind == SpanTargetKind.Number || target.Chat is not null)
@@ -69,7 +103,8 @@ public static class EngineRichText
                 else
                 {
                     run.FontWeight = FontWeights.SemiBold;
-                    if ((linkBrush ?? GetMentionForeground(block)) is { } brush) run.Foreground = brush;
+                    // On a highlight the words keep the bubble's colour, as on the phone.
+                    if (!highlighted && (linkBrush ?? GetMentionForeground(block)) is { } brush) run.Foreground = brush;
                     paragraph.Inlines.Add(run);
                 }
             }
@@ -86,6 +121,7 @@ public static class EngineRichText
             }
         }
         block.Blocks.Add(paragraph);
+        if (highlighter is not null) block.TextHighlighters.Add(highlighter);
     }
 
     private static Run Styled(Run run, SpanStyle style)

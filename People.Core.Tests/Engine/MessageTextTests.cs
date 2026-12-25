@@ -68,20 +68,13 @@ public sealed class MessageTextTests
         ["EngineCallVoice"] = "Voice call",
         ["EngineCallNoAnswer"] = "No answer",
         ["EngineCallVideo"] = "Video call",
-        ["EngineCallAnsweredElsewhere"] = "Answered",
+        ["EngineCallAnsweredElsewhere"] = "Answered on another device",
         ["EngineCallRingingVoice"] = "Incoming voice call",
         ["EngineCallRingingVideo"] = "Incoming video call",
         ["EngineCallMissed"] = "Missed call",
         ["EngineCallMissedGroupVoice"] = "Missed group voice call",
         ["EngineCallMissedVideo"] = "Missed video call",
         ["EngineCallDeclinedElsewhere"] = "Declined on another device",
-        ["EngineCallSecond"] = "1 sec",
-        ["EngineCallSeconds"] = "{0} secs",
-        ["EngineCallMinute"] = "1 min",
-        ["EngineCallMinutes"] = "{0} mins",
-        ["EngineCallHour"] = "1 hr",
-        ["EngineCallHours"] = "{0} hrs",
-        ["EngineCallHoursMinutes"] = "{0} {1}",
         ["MessageRowStatusSending"] = "sending",
         ["MessageRowStatusSent"] = "sent",
         ["MessageRowStatusDelivered"] = "delivered",
@@ -185,20 +178,20 @@ public sealed class MessageTextTests
         var answered = Notice(Ana, """{"type":"call_answered_video","values":[]}""");
         Assert.IsFalse(ConversationLayout.IsNotice(answered), "a call is a bubble");
         Assert.IsFalse(NoticeTypes.IsHidden(answered));
-        Assert.AreEqual(new MessageCard("\uE714", "Video call", "Answered"), MessageText.Card(answered, Text));
+        Assert.AreEqual(new MessageCard("\uE714", "Video call", "Answered on another device"), MessageText.Card(answered, Text));
         Assert.AreEqual(new MessageCard("\uE77E", "Missed call", "", Missed: true), MessageText.Card(Notice(Ana, """{"type":"call_missed","values":[]}"""), Text));
     }
 
     /// <summary>
     /// C4 retest: an icon for each case (IncomingCall, DeclineCall, Video, VideoChat, or a drawn one),
-    /// red only when missed, and the length when WhatsApp sent it (UX-CHAT-70).
+    /// red only when missed (UX-CHAT-70), and no length, also where one was stored (C5 retest, UX-CHAT-82).
     /// </summary>
     [TestMethod]
-    public void Calls_HaveAnIconForEachCaseAndTheirLength()
+    public void Calls_HaveAnIconForEachCaseAndNoLength()
     {
         MessageCard Card(PersonRow who, string details) => MessageText.Card(Notice(who, details), Text);
-        Assert.AreEqual(new MessageCard("\uE77E", "Voice call", "8 secs"), Card(Ana, """{"type":"call_answered_voice","values":[],"seconds":8}"""));
-        Assert.AreEqual(new MessageCard("\uE77E", "Voice call", "Answered"), Card(Ana, """{"type":"call_answered_voice","values":[]}"""));
+        Assert.AreEqual(new MessageCard("\uE77E", "Voice call", "Answered on another device"), Card(Ana, """{"type":"call_answered_voice","values":[],"seconds":8}"""));
+        Assert.AreEqual(new MessageCard("\uE77E", "Voice call", "Answered on another device"), Card(Ana, """{"type":"call_answered_voice","values":[]}"""));
         // C4 retest 3: while it rings, not yet missed, and not red.
         Assert.AreEqual(new MessageCard("\uE77E", "Incoming voice call", ""), Card(Ana, """{"type":"call_ringing_voice","values":[]}"""));
         Assert.AreEqual(new MessageCard("\uE714", "Incoming video call", "", ""), Card(Ana, """{"type":"call_ringing_video","values":[]}"""));
@@ -206,14 +199,7 @@ public sealed class MessageTextTests
         Assert.AreEqual(new MessageCard("\uE714", "Missed video call", "", "", Missed: true), Card(Ana, """{"type":"CALL_MISSED_VIDEO","values":[]}"""));
         Assert.AreEqual(new MessageCard("", "Missed group voice call", "", PeopleIcons.CardGroupCall, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VOICE","values":[]}"""));
         Assert.AreEqual(new MessageCard("\uE8AA", "Missed group video call", "", "", Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""));
-        Assert.AreEqual(new MessageCard("\uE714", "Video call", "No answer"), Card(Me, """{"type":"CALL_MISSED_VIDEO","values":[]}"""));
-
-        Assert.AreEqual("1 sec", MessageText.CallLength(1, Text));
-        Assert.AreEqual("59 secs", MessageText.CallLength(59, Text));
-        Assert.AreEqual("1 min", MessageText.CallLength(60, Text));
-        Assert.AreEqual("12 mins", MessageText.CallLength(12 * 60 + 30, Text));
-        Assert.AreEqual("1 hr", MessageText.CallLength(3600, Text));
-        Assert.AreEqual("2 hrs 5 mins", MessageText.CallLength(2 * 3600 + 5 * 60, Text));
+        Assert.AreEqual(new MessageCard("\uE714", "Video call", "No answer"), Card(Me, """{"type":"CALL_MISSED_VIDEO","values":[],"seconds":10}"""));
     }
 
     [TestMethod]

@@ -51,7 +51,12 @@ public sealed partial class EngineChatListPage : Page
         // The open chat moving into the list on screen (unarchived on the phone) is picked there too.
         ChatsList.Items.VectorChanged += (_, args) => FollowInsertedChat(args.CollectionChange);
         ArchivedList.Items.VectorChanged += (_, args) => FollowInsertedChat(args.CollectionChange);
-        LayoutStates.CurrentStateChanged += (_, args) => ViewModel.Conversation.ShowBack = args.NewState == NarrowState;
+        LayoutStates.CurrentStateChanged += (_, args) =>
+        {
+            // Wide or narrow again: whatever a drill left half done or faded is shown as it is (C5 test).
+            EndDrill();
+            ViewModel.Conversation.ShowBack = args.NewState == NarrowState;
+        };
         Loaded += (_, _) => ViewModel.Conversation.ShowBack = LayoutStates.CurrentState == NarrowState;
 
         // A list gets its template when it is first shown, so look again when its size changes.
@@ -208,12 +213,32 @@ public sealed partial class EngineChatListPage : Page
         DetailGrid.IsHitTestVisible = true;
     }
 
+    /// <summary>
+    /// A drill's end values hold until its storyboard stops: drilled out, the chat's side stayed faded out,
+    /// so a narrow window widened afterwards showed nothing there, also for a chat picked then (C5 test).
+    /// So it stops once it has played, when the side it faded out is hidden anyway, and on a change of
+    /// width; stopped, both sides are back at their own opacity.
+    /// </summary>
     private void Drill(Microsoft.UI.Xaml.Media.Animation.Timeline animation)
     {
         _drill?.Stop();
-        _drill = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-        _drill.Children.Add(animation);
-        _drill.Begin();
+        var drill = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        drill.Children.Add(animation);
+        drill.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(drill, _drill)) return;
+            drill.Stop();
+            _drill = null;
+        };
+        _drill = drill;
+        drill.Begin();
+    }
+
+    private void EndDrill()
+    {
+        _drill?.Stop();
+        _drill = null;
+        ShowDetailNow();
     }
 
     /// <summary>A row came on the screen: its profile photo is asked for when due (C3b).</summary>
