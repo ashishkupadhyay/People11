@@ -29,22 +29,22 @@
             HorizontalAlignment="Center"
             VerticalAlignment="Center">
         <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-            <Button Click="QuickEmoji_Click" Tag="👍" ToolTipService.ToolTip="Thumbs up" Style="{StaticResource QuickEmojiButtonStyle}">
+            <Button Click="QuickEmoji_Click" Tag="👍" x:Uid="ReactThumbsUp" Style="{StaticResource QuickEmojiButtonStyle}">
                 <TextBlock Text="👍" FontSize="18" FontFamily="Segoe UI Emoji" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Button>
-            <Button Click="QuickEmoji_Click" Tag="❤️" ToolTipService.ToolTip="Heart" Style="{StaticResource QuickEmojiButtonStyle}">
+            <Button Click="QuickEmoji_Click" Tag="❤️" x:Uid="ReactHeart" Style="{StaticResource QuickEmojiButtonStyle}">
                 <TextBlock Text="❤️" FontSize="18" FontFamily="Segoe UI Emoji" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Button>
-            <Button Click="QuickEmoji_Click" Tag="😂" ToolTipService.ToolTip="Laugh" Style="{StaticResource QuickEmojiButtonStyle}">
+            <Button Click="QuickEmoji_Click" Tag="😂" x:Uid="ReactLaugh" Style="{StaticResource QuickEmojiButtonStyle}">
                 <TextBlock Text="😂" FontSize="18" FontFamily="Segoe UI Emoji" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Button>
-            <Button Click="QuickEmoji_Click" Tag="😮" ToolTipService.ToolTip="Surprised" Style="{StaticResource QuickEmojiButtonStyle}">
+            <Button Click="QuickEmoji_Click" Tag="😮" x:Uid="ReactSurprised" Style="{StaticResource QuickEmojiButtonStyle}">
                 <TextBlock Text="😮" FontSize="18" FontFamily="Segoe UI Emoji" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Button>
-            <Button Click="QuickEmoji_Click" Tag="😢" ToolTipService.ToolTip="Sad" Style="{StaticResource QuickEmojiButtonStyle}">
+            <Button Click="QuickEmoji_Click" Tag="😢" x:Uid="ReactSad" Style="{StaticResource QuickEmojiButtonStyle}">
                 <TextBlock Text="😢" FontSize="18" FontFamily="Segoe UI Emoji" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Button>
-            <Button Click="QuickEmoji_Click" Tag="🙏" ToolTipService.ToolTip="Pray" Style="{StaticResource QuickEmojiButtonStyle}">
+            <Button Click="QuickEmoji_Click" Tag="🙏" x:Uid="ReactPray" Style="{StaticResource QuickEmojiButtonStyle}">
                 <TextBlock Text="🙏" FontSize="18" FontFamily="Segoe UI Emoji" HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Button>
 
@@ -52,7 +52,7 @@
             <Rectangle Width="1" Height="20" Fill="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="2,0" VerticalAlignment="Center" />
 
             <!-- Expand (+) glyph button -->
-            <Button Click="ExpandButton_Click" ToolTipService.ToolTip="More emojis" Style="{StaticResource QuickEmojiButtonStyle}" Width="32" Height="32" CornerRadius="16">
+            <Button Click="ExpandButton_Click" x:Uid="ReactMore" Style="{StaticResource QuickEmojiButtonStyle}" Width="32" Height="32" CornerRadius="16">
                 <FontIcon Glyph="&#xE710;" FontSize="13" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </Button>
         </StackPanel>

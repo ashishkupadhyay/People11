@@ -73,6 +73,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         Composer = new Composer(engine, logger) { Links = links };
         Composer.PropertyChanged += OnComposerChanged;
         _engine.DownloadProgressed += OnDownloadProgressed;
+        WatchChanges();
         if (voice is not null)
         {
             voice.Changed += OnVoiceChanged;
@@ -495,6 +496,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         var kept = pressed?.Kept ?? _open.Any(open => open.Chat == chat.Id && open.IsOpen);
         var store = Keep(chat.Id);
         _store = store;
+        ShowPins();
 
         PerfLog.BeginChatOpen();
         PerfProbe.ChatOpenStarted();
@@ -534,6 +536,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         }
         var pictures = (long)System.Diagnostics.Stopwatch.GetElapsedTime(built).TotalMilliseconds;
         Items = new ObservableCollection<MessageItemViewModel>(items);
+        ShowPins();
         PerfProbe.ChatOpenBuilt((long)System.Diagnostics.Stopwatch.GetElapsedTime(reading, building).TotalMilliseconds,
             (long)System.Diagnostics.Stopwatch.GetElapsedTime(building, built).TotalMilliseconds, Items.Count,
             Items.Count(item => item.HasPicture && !item.IsVideo), Items.Count(item => item.IsVideo), kept, preload.Count, pictures);
@@ -561,6 +564,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _store?.SetActive(false);
         _store = null;
         ChatId = 0;
+        ShowPins();
         ShowTyping();
         Items = [];
         NewCount = 0;
@@ -714,6 +718,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         {
             ItemsSynced?.Invoke(this, EventArgs.Empty);
         }
+        ShowPins();
         _ = MarkReadIfSeenAsync();
     }
 

@@ -103,7 +103,7 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     /// </summary>
     public void DraftRead(long chat, string? draft, MessageRow? quoted = null)
     {
-        if (chat != Chat || _edited || (string.IsNullOrEmpty(draft) && quoted is null)) return;
+        if (chat != Chat || _edited || Editing is not null || (string.IsNullOrEmpty(draft) && quoted is null)) return;
         lock (_lock)
         {
             if (_unsaved.ContainsKey(chat)) return;
@@ -121,6 +121,7 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     public void Reply(MessageRow message)
     {
         if (!CanWrite) return;
+        CancelEdit();
         Replying = message;
         Problem = null;
         Edited();
@@ -138,6 +139,8 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     public void Leave()
     {
         if (Chat == 0) return;
+        // An edit ends unsaved; the draft under it is what is kept.
+        CancelEdit();
         StopTyping();
         DropLink();
         _linkClosed = null;
@@ -172,6 +175,11 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     /// </summary>
     public async Task SendAsync()
     {
+        if (Editing is not null)
+        {
+            await SaveEditAsync();
+            return;
+        }
         if (!CanSend) return;
         var chat = Chat;
         var text = Text.Trim();
@@ -224,6 +232,8 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     {
         if (_setting || Chat == 0) return;
         Problem = null;
+        // The words of an edit are no draft, and nobody hears of typing (UX-CHAT-43).
+        if (Editing is not null) return;
         Edited();
         Typed();
         LinkEdited();

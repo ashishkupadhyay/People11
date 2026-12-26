@@ -1,0 +1,95 @@
+using System.Text.Json;
+
+namespace People.Core.Engine;
+
+// Changes to a message from this PC (plan-09 D2b), as the Rust side writes them in
+// native\whatsapp-bridge\src\engine\changes.rs and ffi\message_rows.rs. Keep the two in step.
+
+/// <summary>The changes of the user's that wait for WhatsApp on a message (<see cref="MessageRow.Pending"/>).</summary>
+[Flags]
+public enum PendingChange
+{
+    None = 0,
+    React = 1,
+    /// <summary>New words: "Edited" shows with the clock.</summary>
+    Edit = 2,
+    /// <summary>Delete for everyone: "Deleting…" with the clock, until WhatsApp has it.</summary>
+    DeleteForEveryone = 4,
+    DeleteForMe = 8,
+    Star = 16,
+    Pin = 32,
+    Unpin = 64,
+}
+
+/// <summary>A change to a message, as a refusal names it.</summary>
+public enum ChangeKind
+{
+    React,
+    Edit,
+    DeleteForEveryone,
+    DeleteForMe,
+    Star,
+    Pin,
+    Unpin,
+}
+
+/// <summary>WhatsApp refused a change, or the core gave up on it: what was there is back (REL-SEND-05).</summary>
+public sealed record ChangeRefusal(long Chat, long Message, ChangeKind Kind);
+
+/// <summary>How an edit went (UX-CHAT-43).</summary>
+public enum EditResult
+{
+    /// <summary>The new words show, and go to WhatsApp.</summary>
+    Done,
+    /// <summary>WhatsApp's time for edits is over.</summary>
+    TooLate,
+    /// <summary>Not a text of the user's that WhatsApp has, or deleted meanwhile.</summary>
+    NotEditable,
+    /// <summary>No words, or the same words.</summary>
+    BadText,
+}
+
+/// <summary>For whom a message is deleted (UX-CTRL-04).</summary>
+public enum DeleteScope
+{
+    Everyone = 1,
+    Me = 2,
+}
+
+/// <summary>How long a pin lasts: the phone's three choices.</summary>
+public static class PinDurations
+{
+    public const long Day = 24 * 3600;
+    public const long Week = 7 * Day;
+    public const long Month = 30 * Day;
+    /// <summary>The most pins a chat has; a fourth replaces the oldest.</summary>
+    public const int Most = 3;
+}
+
+/// <summary>A pinned message of a chat, for the bar under its header (D2b).</summary>
+/// <param name="PinnedMs">When it was pinned: the newest pin shows first.</param>
+/// <param name="EndsMs">When it unpins by itself.</param>
+public sealed record PinnedRow(
+    long Id,
+    long TsMs,
+    MessageKind Kind,
+    string? Text,
+    string? Caption,
+    JsonElement? Details,
+    bool HasThumbnail,
+    PersonRow Sender,
+    MediaRow? Media,
+    long PinnedMs,
+    long EndsMs)
+{
+    /// <summary>The same pin of the same message: rows from the core are new each time.</summary>
+    public bool SameAs(PinnedRow other) =>
+        Id == other.Id && PinnedMs == other.PinnedMs && EndsMs == other.EndsMs && Text == other.Text && Caption == other.Caption
+        && HasThumbnail == other.HasThumbnail && Sender == other.Sender && Kind == other.Kind;
+
+    /// <summary>As a message row, for the words a quote uses.</summary>
+    public MessageRow AsMessage() => new(Id, string.Empty, TsMs, TimeSource.WhatsApp, Kind, Text, Caption, Details, null, 0,
+        MessageAck.Read, null, 0, 0, false, false, HasThumbnail, Sender, null, Media, null, []);
+}
+
+internal sealed record DoneAnswer(bool Done, string? Why = null);

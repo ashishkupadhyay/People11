@@ -1,0 +1,187 @@
+using System;
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using People.Core.Engine;
+using People.Helpers;
+using People.ViewModels.Engine;
+
+namespace People.Views;
+
+/// <summary>
+/// Changes to a message, the view's part (plan-09 D2b): the menu's Edit, Star, Pin and Delete, the
+/// scope dialog of a delete (UX-CTRL-04: "Delete for everyone" chosen when it is offered, Delete the
+/// default, no "Are you sure" line), the pin's length (24 hours, 7 days, 30 days, as on the phone, and
+/// the fourth pin's warning in the same dialog), and the conversation bar after a change (UX-CTRL-08):
+/// "Message deleted for you" with Undo, or what WhatsApp refused. Its time is InfoBarAutoDismiss's;
+/// when it closes without Undo the delete goes to the phone at once (UX-CTRL-06).
+/// </summary>
+public sealed partial class EngineConversationView
+{
+    private InfoBarAutoDismiss? _changeBar;
+    /// <summary>The message whose delete for me the bar offers to undo; 0 none.</summary>
+    private long _undoMessage;
+    /// <summary>One dialog at a time (UX-CTRL-04).</summary>
+    private bool _changeDialogOpen;
+
+    private void WatchChanges(bool on)
+    {
+        if (on) ViewModel.ChangeNoticed += OnChangeNoticed;
+        else ViewModel.ChangeNoticed -= OnChangeNoticed;
+    }
+
+    /// <summary>The menu's item and its clear: the menu's items aren't in the list's tree.</summary>
+    private MessageItemViewModel? TakeMenuItem()
+    {
+        var item = _menuItem;
+        _menuItem = null;
+        _menuSelection = null;
+        return item;
+    }
+
+    private void MenuEdit_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeMenuItem() is { } item && ViewModel.StartEdit(item))
+        {
+            MessageBox.Focus(FocusState.Programmatic);
+            MessageBox.SelectionStart = MessageBox.Text.Length;
+        }
+    }
+
+    private void OnEditCloseClick(object sender, RoutedEventArgs e)
+    {
+        ViewModel.Composer.CancelEdit();
+        MessageBox.Focus(FocusState.Programmatic);
+    }
+
+    private void MenuStar_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeMenuItem() is { } item) _ = ViewModel.StarAsync(item);
+    }
+
+    private void MenuUnpin_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeMenuItem()?.Row is { } row) _ = ViewModel.UnpinAsync(row.Id);
+    }
+
+    private async void MenuPin_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeMenuItem() is not { } item || _changeDialogOpen || XamlRoot is null) return;
+        _changeDialogOpen = true;
+        try
+        {
+            var lengths = new RadioButtons { SelectedIndex = 1 };
+            AutomationNamed(lengths, AppStrings.Get("EnginePinDialogTitle"));
+            foreach (var key in new[] { "EnginePinDay", "EnginePinWeek", "EnginePinMonth" }) lengths.Items.Add(AppStrings.Get(key));
+            var content = new StackPanel { Spacing = 12 };
+            content.Children.Add(new TextBlock { Text = AppStrings.Get("EnginePinDialogBody"), TextWrapping = TextWrapping.Wrap });
+            content.Children.Add(lengths);
+            // A fourth pin takes the oldest one's place, as on the phone, which says so before.
+            if (ViewModel.Pins.Count >= PinDurations.Most)
+            {
+                content.Children.Add(new TextBlock { Text = AppStrings.Get("EnginePinReplaces"), TextWrapping = TextWrapping.Wrap,
+                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
+            }
+            var dialog = NewDialog(AppStrings.Get("EnginePinDialogTitle"), content, AppStrings.Get("EnginePinDialogPin"));
+            dialog.DefaultButton = ContentDialogButton.Primary;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            var length = lengths.SelectedIndex switch { 0 => PinDurations.Day, 2 => PinDurations.Month, _ => PinDurations.Week };
+            await ViewModel.PinAsync(item, length);
+        }
+        catch (COMException)
+        {
+            // Another dialog is open on this window.
+        }
+        finally
+        {
+            _changeDialogOpen = false;
+        }
+    }
+
+    /// <summary>
+    /// The scope dialog (UX-CTRL-04, Ashish's B1 exception): "Delete for everyone" chosen when it is
+    /// offered, else only "Delete for me"; Delete is the default button, as WhatsApp has it.
+    /// </summary>
+    private async void MenuDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeMenuItem() is not { } item || _changeDialogOpen || XamlRoot is null) return;
+        var everyone = ViewModel.CanDeleteForEveryone(item);
+        var forMe = ViewModel.CanDeleteForMe(item);
+        if (!everyone && !forMe) return;
+        _changeDialogOpen = true;
+        try
+        {
+            var scopes = new RadioButtons();
+            AutomationNamed(scopes, AppStrings.Get("EngineDeleteDialogTitle"));
+            if (everyone) scopes.Items.Add(AppStrings.Get("EngineDeleteForEveryone"));
+            if (forMe) scopes.Items.Add(AppStrings.Get("EngineDeleteForMe"));
+            scopes.SelectedIndex = 0;
+            var dialog = NewDialog(AppStrings.Get("EngineDeleteDialogTitle"), scopes, AppStrings.Get("EngineDeletePrimary"));
+            dialog.DefaultButton = ContentDialogButton.Primary;
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            var scope = everyone && scopes.SelectedIndex == 0 ? DeleteScope.Everyone : DeleteScope.Me;
+            // A delete for me that was waiting for its Undo goes now: the bar is for the new one.
+            if (scope == DeleteScope.Me) CloseUndo();
+            await ViewModel.DeleteAsync(item, scope);
+        }
+        catch (COMException)
+        {
+            // Another dialog is open on this window.
+        }
+        finally
+        {
+            _changeDialogOpen = false;
+        }
+    }
+
+    private ContentDialog NewDialog(string title, UIElement content, string primary) => new()
+    {
+        XamlRoot = XamlRoot,
+        Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+        RequestedTheme = ActualTheme,
+        Title = title,
+        Content = content,
+        PrimaryButtonText = primary,
+        CloseButtonText = AppStrings.Get("EngineChangeCancel"),
+    };
+
+    private static void AutomationNamed(UIElement element, string name) =>
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(element, name);
+
+    /// <summary>
+    /// The conversation bar after a change: Informational with Undo for a delete for me, Error for a
+    /// refusal. New words close and open it, so Narrator reads them.
+    /// </summary>
+    private void OnChangeNoticed(object? sender, ChangeNotice notice)
+    {
+        _changeBar ??= new InfoBarAutoDismiss(ChangeBar, ChangeBarEntrance);
+        // A bar that still offered Undo: that delete goes now, before the bar says something else.
+        if (ChangeBar.IsOpen) CloseUndo();
+        _undoMessage = notice.Undo;
+        ChangeBar.Severity = notice.IsError ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
+        ChangeBar.Message = notice.Text;
+        UndoButton.Visibility = notice.Undo != 0 ? Visibility.Visible : Visibility.Collapsed;
+        _changeBar.Open();
+    }
+
+    private void OnUndoClick(object sender, RoutedEventArgs e)
+    {
+        var message = _undoMessage;
+        _undoMessage = 0;
+        ChangeBar.IsOpen = false;
+        if (message != 0) _ = ViewModel.EndUndoAsync(message, undo: true);
+        // The bar goes: the focus goes to the list, where the message is back.
+        MessagesList.Focus(FocusState.Programmatic);
+    }
+
+    /// <summary>Closed by its time, its close button, another notice or the chat going: the delete goes now.</summary>
+    private void OnChangeBarClosed(InfoBar sender, InfoBarClosedEventArgs args) => CloseUndo();
+
+    private void CloseUndo()
+    {
+        var message = _undoMessage;
+        _undoMessage = 0;
+        if (ChangeBar.IsOpen) ChangeBar.IsOpen = false;
+        if (message != 0) _ = ViewModel.EndUndoAsync(message, undo: false);
+    }
+}

@@ -143,6 +143,47 @@ public interface IEngineClient
     /// </summary>
     Task SaveDraftAsync(long chat, string text, long quoted = 0, bool leaving = false, CancellationToken ct = default);
 
+    /// <summary>
+    /// The user's reaction <paramref name="emoji"/> to <paramref name="message"/>, or none (empty), D2b: it
+    /// shows at once and goes to WhatsApp when connected, until WhatsApp takes it or refuses it
+    /// (<see cref="ChangeRefused"/>). False when the message can't take one.
+    /// </summary>
+    Task<bool> ReactAsync(long message, string emoji, CancellationToken ct = default);
+
+    /// <summary>
+    /// The user's new words for their own text <paramref name="message"/> (UX-CHAT-43): they show with
+    /// "Edited" and the clock until WhatsApp has them. WhatsApp's time for edits is the core's, from
+    /// the server. Throws <see cref="EngineException"/> with <see cref="EngineError.TooLong"/>.
+    /// </summary>
+    Task<EditResult> EditAsync(long message, string text, CancellationToken ct = default);
+
+    /// <summary>
+    /// Deletes <paramref name="message"/> for everyone (it shows "Deleting…" until WhatsApp has it) or
+    /// for the user (it goes at once, and the phone hears of it after <paramref name="undoMs"/> unless
+    /// <see cref="UndoDeleteAsync"/> comes first). False when it can't be deleted so.
+    /// </summary>
+    Task<bool> DeleteAsync(long message, DeleteScope scope, long undoMs = 0, CancellationToken ct = default);
+
+    /// <summary>
+    /// The Undo of a delete for me (<paramref name="undo"/>): the message comes back. Not
+    /// <paramref name="undo"/>: the notice closed, so the delete goes now. False when there was none waiting.
+    /// </summary>
+    Task<bool> UndoDeleteAsync(long message, bool undo, CancellationToken ct = default);
+
+    /// <summary>Stars or unstars <paramref name="message"/>, here and on the phone.</summary>
+    Task<bool> StarAsync(long message, bool starred, CancellationToken ct = default);
+
+    /// <summary>
+    /// Pins <paramref name="message"/> for everyone for <paramref name="durationS"/> (<see cref="PinDurations"/>);
+    /// with three pins already, the oldest is unpinned. False where the user can't pin.
+    /// </summary>
+    Task<bool> PinAsync(long message, long durationS, CancellationToken ct = default);
+
+    Task<bool> UnpinAsync(long message, CancellationToken ct = default);
+
+    /// <summary>Changes WhatsApp refused, or that the core gave up on: what was there is back (REL-SEND-05).</summary>
+    event EventHandler<IReadOnlyList<ChangeRefusal>>? ChangeRefused;
+
     /// <summary>How far a download got.</summary>
     event EventHandler<DownloadProgress>? DownloadProgressed;
 

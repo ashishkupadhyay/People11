@@ -50,6 +50,18 @@ public static class EngineJson
 
     public static bool ReadMarked(string json) => Read(json, EngineJsonContext.Default.MarkedAnswer).Marked;
 
+    /// <summary>Whether a change to a message was made (D2b): false, it can't be.</summary>
+    public static bool ReadDone(string json) => Read(json, EngineJsonContext.Default.DoneAnswer).Done;
+
+    /// <summary>How an edit went (D2b): done, or why not.</summary>
+    public static EditResult ReadEdited(string json) => Read(json, EngineJsonContext.Default.DoneAnswer) switch
+    {
+        { Done: true } => EditResult.Done,
+        { Why: "tooLate" } => EditResult.TooLate,
+        { Why: "badText" } => EditResult.BadText,
+        _ => EditResult.NotEditable,
+    };
+
     /// <summary>The ID of the message just stored for sending (D1): positive.</summary>
     public static long ReadSent(string json) =>
         Read(json, EngineJsonContext.Default.SentAnswer).Id is > 0 and var id ? id : throw new EngineException(EngineError.InvalidResponse, "sent");
@@ -116,6 +128,9 @@ public static class EngineJson
                     break;
                 case "engineTyping" when ReadTyping(element) is { } typing:
                     events.Add(new EngineEvent.Typing(typing));
+                    break;
+                case "engineRefused" when ReadRefused(element) is { Count: > 0 } refused:
+                    events.Add(new EngineEvent.Refused(refused));
                     break;
                 // The old core's event, which the new one sends too, with the store's ID as text.
                 case "downloadProgress" when ReadProgress(element) is { } progress:
@@ -204,6 +219,31 @@ public static class EngineJson
         return typing;
     }
 
+    /// <summary>Changes WhatsApp refused (D2b); one with an unknown kind or without its IDs is left out.</summary>
+    private static List<ChangeRefusal>? ReadRefused(JsonElement element)
+    {
+        if (!element.TryGetProperty("refused", out var refused) || refused.ValueKind != JsonValueKind.Array) return null;
+        var list = new List<ChangeRefusal>(refused.GetArrayLength());
+        foreach (var one in refused.EnumerateArray())
+        {
+            if (one.ValueKind != JsonValueKind.Object) continue;
+            ChangeKind? kind = Text(one, "kind") switch
+            {
+                "react" => ChangeKind.React,
+                "edit" => ChangeKind.Edit,
+                "deleteForEveryone" => ChangeKind.DeleteForEveryone,
+                "deleteForMe" => ChangeKind.DeleteForMe,
+                "star" => ChangeKind.Star,
+                "pin" => ChangeKind.Pin,
+                "unpin" => ChangeKind.Unpin,
+                _ => null,
+            };
+            var (chat, id) = (Number(one, "chat"), Number(one, "id"));
+            if (kind is { } known && chat > 0 && id > 0) list.Add(new ChangeRefusal(chat, id, known));
+        }
+        return list;
+    }
+
     private static DownloadProgress? ReadProgress(JsonElement element)
     {
         if (!long.TryParse(Text(element, "messageId"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return null;
@@ -248,6 +288,9 @@ public abstract record EngineEvent
 
     /// <summary>Who types where now (D2): the whole list.</summary>
     public sealed record Typing(IReadOnlyList<ChatTyping> Chats) : EngineEvent;
+
+    /// <summary>Changes of the user's that WhatsApp refused, or that the core gave up on (D2b).</summary>
+    public sealed record Refused(IReadOnlyList<ChangeRefusal> Changes) : EngineEvent;
 }
 
 [JsonSourceGenerationOptions(
@@ -263,6 +306,7 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(ThumbnailAnswer))]
 [JsonSerializable(typeof(MarkedAnswer))]
 [JsonSerializable(typeof(SentAnswer))]
+[JsonSerializable(typeof(DoneAnswer))]
 [JsonSerializable(typeof(DownloadAnswer))]
 [JsonSerializable(typeof(ChatMedia))]
 [JsonSerializable(typeof(PictureAnswer))]

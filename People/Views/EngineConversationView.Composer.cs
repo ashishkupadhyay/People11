@@ -32,6 +32,11 @@ public sealed partial class EngineConversationView
         _ => string.Empty,
     };
 
+    /// <summary>Send, or Save with a check mark while a message is edited (UX-CHAT-43).</summary>
+    public string SendGlyph(bool editing) => editing ? "\uE73E" : "\uE724";
+
+    public string SendLabel(bool editing) => AppStrings.Get(editing ? "EngineSaveEdit" : "EngineSendLabel");
+
     public string ProblemText(EngineError? problem) => problem switch
     {
         null => string.Empty,
@@ -57,6 +62,13 @@ public sealed partial class EngineConversationView
 
     private void OnMessageBoxKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // Esc ends an edit unsaved (UX-CHAT-43); the draft comes back.
+        if (e.Key == VirtualKey.Escape && ViewModel.Composer.IsEditing && !_composing)
+        {
+            e.Handled = true;
+            ViewModel.Composer.CancelEdit();
+            return;
+        }
         // Esc closes the reply bar (UX-CHAT-23); the text stays.
         if (e.Key == VirtualKey.Escape && ViewModel.Composer.IsReplying && !_composing)
         {

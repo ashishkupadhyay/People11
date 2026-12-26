@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 11;
+    public const uint ExpectedAbiVersion = 12;
 
     static EngineNative()
     {
@@ -117,6 +117,32 @@ internal static unsafe partial class EngineNative
     /// <summary>A chat's draft and the message its reply bar answers (0 none); both empty forget it. <paramref name="leaving"/> 1: the chat list shows it now (ABI 10, D2). Answers <c>{"marked": true}</c>.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_save_draft(EngineHandle engine, long chat, string text, long quoted, int leaving, ulong requestId);
+
+    /// <summary>The user's reaction to a message (ABI 12, D2b), empty to take it back. Answers <c>{"done": …}</c>.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_react(EngineHandle engine, long message, string emoji, ulong requestId);
+
+    /// <summary>The user's new words for their own text (ABI 12). Answers <c>{"done": …, "why": …}</c>; TooLarge: too long.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_edit(EngineHandle engine, long message, string text, ulong requestId);
+
+    /// <summary><paramref name="scope"/> 1 for everyone, 2 for the user, which waits <paramref name="undoMs"/> for Undo (ABI 12).</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_delete(EngineHandle engine, long message, int scope, long undoMs, ulong requestId);
+
+    /// <summary><paramref name="undo"/> 1: the message comes back; 0: the delete for me goes now (ABI 12).</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_undo_delete(EngineHandle engine, long message, int undo, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_star(EngineHandle engine, long message, int starred, ulong requestId);
+
+    /// <summary>Pins for <paramref name="durationS"/> seconds: a day, 7 or 30 days (ABI 12).</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_pin(EngineHandle engine, long message, long durationS, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_unpin(EngineHandle engine, long message, ulong requestId);
 
     /// <summary>Not a request: OK, or NotFound when no download of the message was running.</summary>
     [LibraryImport(DllName)]

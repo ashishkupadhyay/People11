@@ -243,6 +243,13 @@ public static class ChatRowText
         return Icon(AlbumLine(preview, text) is not null && preview.Album!.Photos > 0 ? MessageKind.Image : preview.Kind, preview.Text, preview.Sender.IsMe, text);
     }
 
+    /// <summary>
+    /// The row's voice note was played (D2b test): its microphone is blue, as in its bubble. Not for a
+    /// reaction line, whose icon is of what was reacted to, nor for a deleted message.
+    /// </summary>
+    public static bool PreviewPlayed(ChatRow row) =>
+        row.Preview is { Reaction: null, Revoked: false, Kind: MessageKind.Voice, Ack: MessageAck.Played };
+
     /// <summary>A notice has no icon in the list, a pin neither (C5 retest: a pin showed the call icon); a call has its card's.</summary>
     private static string Icon(MessageKind kind, string? words, bool mine, Func<string, string> text) =>
         kind != MessageKind.System ? PeopleIcons.Preview(kind)

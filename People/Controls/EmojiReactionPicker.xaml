@@ -48,7 +48,7 @@
                 </Grid.ColumnDefinitions>
                 <Button Grid.Column="0"
                         Click="BackButton_Click"
-                        ToolTipService.ToolTip="Back to quick reactions"
+                        x:Uid="ReactBack"
                         Style="{StaticResource FluentEmojiButtonStyle}"
                         Width="32"
                         Height="32">
@@ -56,7 +56,7 @@
                 </Button>
                 <AutoSuggestBox Grid.Column="1"
                                 x:Name="SearchBox"
-                                PlaceholderText="Search emoji"
+                                x:Uid="ReactSearch"
                                 QueryIcon="Find"
                                 CornerRadius="4"
                                 VerticalAlignment="Center"

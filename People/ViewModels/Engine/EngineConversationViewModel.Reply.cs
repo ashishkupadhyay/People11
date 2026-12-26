@@ -36,6 +36,11 @@ public sealed partial class EngineConversationViewModel
 
     private void OnComposerChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(Composer.Editing))
+        {
+            if (!Composer.IsEditing) EditedItem = null;
+            return;
+        }
         if (e.PropertyName != nameof(Composer.Replying)) return;
         if (Composer.Replying is not { } row)
         {

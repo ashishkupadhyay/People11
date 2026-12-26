@@ -33,6 +33,7 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
     public event EventHandler<long>? RevisionChanged;
     public event EventHandler<DownloadProgress>? DownloadProgressed;
     public event EventHandler<IReadOnlyList<ChatTyping>>? TypingChanged;
+    public event EventHandler<IReadOnlyList<ChangeRefusal>>? ChangeRefused;
 
     public async Task StartAsync(string folder, CancellationToken ct = default)
     {
@@ -257,6 +258,65 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         Check(result, "draft");
     }
 
+    public async Task<bool> ReactAsync(long message, string emoji, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        ArgumentNullException.ThrowIfNull(emoji);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_react(handle, message, emoji, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "react"));
+    }
+
+    public async Task<EditResult> EditAsync(long message, string text, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        ArgumentNullException.ThrowIfNull(text);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_edit(handle, message, text, id), ct).ConfigureAwait(false);
+        if (result.Status == BridgeStatus.TooLarge) throw new EngineException(EngineError.TooLong, "edit");
+        return EngineJson.ReadEdited(Payload(result, "edit"));
+    }
+
+    public async Task<bool> DeleteAsync(long message, DeleteScope scope, long undoMs = 0, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_delete(handle, message, (int)scope, Math.Max(undoMs, 0), id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "delete"));
+    }
+
+    public async Task<bool> UndoDeleteAsync(long message, bool undo, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_undo_delete(handle, message, undo ? 1 : 0, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "undo delete"));
+    }
+
+    public async Task<bool> StarAsync(long message, bool starred, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_star(handle, message, starred ? 1 : 0, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "star"));
+    }
+
+    public async Task<bool> PinAsync(long message, long durationS, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_pin(handle, message, durationS, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "pin"));
+    }
+
+    public async Task<bool> UnpinAsync(long message, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_unpin(handle, message, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "unpin"));
+    }
+
     public bool CancelDownload(long message)
     {
         EngineHandle? handle;
@@ -372,6 +432,11 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
                         break;
                     case EngineEvent.Typing typing:
                         TypingChanged?.Invoke(this, typing.Chats);
+                        break;
+                    case EngineEvent.Refused refused:
+                        _logger?.LogInformation("WhatsApp refused {Count} changes: {Kinds}", refused.Changes.Count,
+                            string.Join(",", refused.Changes.Select(change => change.Kind)));
+                        ChangeRefused?.Invoke(this, refused.Changes);
                         break;
                 }
             }

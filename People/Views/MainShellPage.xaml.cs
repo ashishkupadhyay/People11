@@ -123,6 +123,9 @@ public sealed partial class MainShellPage : Page
 
     public void CloseActiveConversation()
     {
+        // The new core's chat, also while another page is in front (its page is cached): the window opens
+        // again with no chat open (D2b test). Nothing to leave when that page was never shown.
+        _engineChats?.ViewModel.LeaveForTray();
         if (ContentFrame.Content is Views.ChatListPage chatListPage)
         {
             chatListPage.CloseDetail();
@@ -211,9 +214,13 @@ public sealed partial class MainShellPage : Page
     {
     }
 
+    /// <summary>The new core's chat list, once shown: its page stays cached, and with it the open chat.</summary>
+    private EngineChatListPage? _engineChats;
+
     private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
     {
         ViewModel.IsBackEnabled = ContentFrame.CanGoBack;
+        if (e.Content is EngineChatListPage engineChats) _engineChats = engineChats;
 
         var themeService = App.Current.Services.GetRequiredService<People.Core.Interfaces.IThemeService>();
         if (ContentFrame.Content is Views.SettingsPage)

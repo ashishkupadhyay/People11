@@ -317,6 +317,18 @@ public sealed class ChatRowTextTests
         Assert.IsNull(ChatRowText.ReactionParts(Row(preview: last), Text));
     }
 
+    /// <summary>D2b test, look 7: a played voice note's microphone is blue in the list, as on the phone.</summary>
+    [TestMethod]
+    public void PreviewPlayed_OnlyForAPlayedVoiceNote()
+    {
+        var voice = Message(MessageKind.Voice, Ana);
+        Assert.IsFalse(ChatRowText.PreviewPlayed(Row(preview: voice)));
+        Assert.IsTrue(ChatRowText.PreviewPlayed(Row(preview: voice with { Ack = MessageAck.Played })), "the user played it, here or on the phone");
+        Assert.IsTrue(ChatRowText.PreviewPlayed(Row(preview: Message(MessageKind.Voice, Me) with { Ack = MessageAck.Played })), "the user's own, played");
+        Assert.IsFalse(ChatRowText.PreviewPlayed(Row(preview: Message(MessageKind.Video, Ana) with { Ack = MessageAck.Played })));
+        Assert.IsFalse(ChatRowText.PreviewPlayed(Row(preview: voice with { Ack = MessageAck.Played, Revoked = true })));
+    }
+
     /// <summary>
     /// C4 retest 2: the list's icons are filled, and a call's has the shape of its card's icon: in
     /// the row, and inside a reaction line's quote.

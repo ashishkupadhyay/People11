@@ -97,6 +97,7 @@ public sealed record MentionRow(PersonRow Person, long? Chat);
 /// <param name="Mentioned">The mentions in the words the core knows, by their digits ("@491111").</param>
 /// <param name="Numbers">The phone numbers in the words that have a chat here, by their digits as written.</param>
 /// <param name="Kept">Someone kept it in the chat ("Keep in chat"): it stays when its time is up.</param>
+/// <param name="Pending">The user's changes to it that wait for WhatsApp (D2b).</param>
 public sealed record MessageRow(
     long Id,
     string WaId,
@@ -123,7 +124,8 @@ public sealed record MessageRow(
     IReadOnlyDictionary<string, MentionRow>? Mentioned = null,
     IReadOnlyDictionary<string, long>? Numbers = null,
     long ShownMs = 0,
-    bool Kept = false)
+    bool Kept = false,
+    PendingChange Pending = PendingChange.None)
 {
     public MessagePlace Place => new(TsMs, Id);
 
@@ -136,6 +138,9 @@ public sealed record MessageRow(
     public bool IsMine => Sender.IsMe;
 
     public bool IsEdited => EditedTsMs > 0;
+
+    /// <summary>The user deleted it for everyone and WhatsApp hasn't said yes yet: "Deleting…" (D2b).</summary>
+    public bool IsDeleting => Pending.HasFlag(PendingChange.DeleteForEveryone) && !Revoked;
 
     /// <summary>Records compare lists by reference; rows from the core are new each time, so compare what shows.</summary>
     public bool SameAs(MessageRow other) =>
@@ -162,6 +167,10 @@ public sealed record MessageRow(
 /// <param name="MarkedUnread">Marked unread, on the phone or here: opening it reads it, even with nothing new (C4).</param>
 /// <param name="Draft">The text the user left in the message box (D1).</param>
 /// <param name="DraftQuoted">The message the draft's reply bar answers (D2).</param>
+/// <param name="Admin">The user is an admin of the group (D2b): they may delete anyone's message for everyone.</param>
+/// <param name="CanPin">The user may pin here: not in a group where only admins change its settings, unless an admin.</param>
+/// <param name="Pins">The chat's pinned messages, the newest pin first (D2b).</param>
+/// <param name="EditLimitS">How long WhatsApp offers Edit on a message, in seconds (its own setting).</param>
 public sealed record ChatOpening(
     long Rev,
     MessagePlace Read,
@@ -172,7 +181,11 @@ public sealed record ChatOpening(
     bool More,
     bool MarkedUnread = false,
     string? Draft = null,
-    MessageRow? DraftQuoted = null);
+    MessageRow? DraftQuoted = null,
+    bool Admin = false,
+    bool CanPin = false,
+    IReadOnlyList<PinnedRow>? Pins = null,
+    long EditLimitS = 900);
 
 /// <summary>A page of messages, oldest first. <paramref name="More"/>: there are more in the direction read.</summary>
 public sealed record MessagePage(long Rev, IReadOnlyList<MessageRow> Messages, bool More);
@@ -183,13 +196,15 @@ public sealed record MessagePage(long Rev, IReadOnlyList<MessageRow> Messages, b
 /// <param name="Count">How many messages that part has now. Another number than the app's: read it again.</param>
 /// <param name="People">People with another name or picture: rows that show them are read again.</param>
 /// <param name="MovedTo">The chat became part of this one.</param>
+/// <param name="Pins">The chat's pinned messages now, the newest pin first (D2b).</param>
 public sealed record MessageChanges(
     long Rev,
     IReadOnlyList<MessageRow> Messages,
     IReadOnlyList<long> Gone,
     long Count,
     IReadOnlyList<long> People,
-    long? MovedTo);
+    long? MovedTo,
+    IReadOnlyList<PinnedRow>? Pins = null);
 
 internal sealed record ThumbnailAnswer(byte[]? Data);
 

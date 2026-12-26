@@ -82,6 +82,23 @@ public sealed class ConversationStore : IDisposable
 
     public bool HasOlder { get; private set; }
 
+    /// <summary>The user is an admin of the group, as it opened (D2b).</summary>
+    public bool Admin { get; private set; }
+
+    /// <summary>The user may pin here, as it opened (D2b).</summary>
+    public bool CanPin { get; private set; }
+
+    /// <summary>How long WhatsApp offers Edit, in seconds, as the core had it when the chat opened.</summary>
+    public long EditLimitS { get; private set; } = 900;
+
+    private IReadOnlyList<PinnedRow> _pins = [];
+
+    /// <summary>The chat's pinned messages, the newest pin first; they follow the revisions (D2b).</summary>
+    public IReadOnlyList<PinnedRow> Pins
+    {
+        get { lock (_lock) return _pins; }
+    }
+
     public long? MovedTo { get; private set; }
 
     /// <summary>The rows, oldest first. A copy: it doesn't change.</summary>
@@ -141,6 +158,10 @@ public sealed class ConversationStore : IDisposable
             Members = opening.Members;
             Draft = opening.Draft;
             DraftQuoted = opening.DraftQuoted;
+            Admin = opening.Admin;
+            CanPin = opening.CanPin;
+            EditLimitS = opening.EditLimitS;
+            lock (_lock) _pins = opening.Pins ?? [];
             Changed?.Invoke(this, new(ConversationChangeKind.Opened));
             await CatchUpAsync(since, ct).ConfigureAwait(false);
         }
@@ -277,8 +298,11 @@ public sealed class ConversationStore : IDisposable
         {
             _rev = Math.Max(_rev, changes.Rev);
             var newest = _rows.Count > 0 ? _rows[^1].Place : MessagePlace.Start;
-            bool changed = false;
             int newAtEnd = 0;
+            // The pins come whole with each read of changes: a new pin, an unpin, or a pin that ended.
+            var pins = changes.Pins ?? _pins;
+            bool changed = pins.Count != _pins.Count || pins.Where((pin, at) => !pin.SameAs(_pins[at])).Any();
+            _pins = pins;
 
             if (changes.Gone.Count > 0)
             {

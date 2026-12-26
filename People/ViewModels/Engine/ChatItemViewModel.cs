@@ -86,10 +86,22 @@ public sealed partial class ChatItemViewModel : ObservableObject
 
     /// <summary>The preview's filled icon, a People Icons glyph, or empty (UX-CHAT-62, C4 retest 2).</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPreviewIcon))]
+    [NotifyPropertyChangedFor(nameof(HasPreviewIcon), nameof(ShowsPlainIcon), nameof(ShowsPlayedIcon))]
     public partial string PreviewIcon { get; private set; } = string.Empty;
 
     public bool HasPreviewIcon => PreviewIcon.Length > 0;
+
+    /// <summary>
+    /// A played voice note's microphone is in the read ticks' blue, as on the phone's list (D2b test, look 7):
+    /// a received one the user played, here or on the phone, or the user's own that was played.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsPlainIcon), nameof(ShowsPlayedIcon))]
+    public partial bool PreviewPlayed { get; private set; }
+
+    public bool ShowsPlainIcon => HasPreviewIcon && !PreviewPlayed;
+
+    public bool ShowsPlayedIcon => HasPreviewIcon && PreviewPlayed;
 
     /// <summary>A reaction line: its words run into the quote with no gap (C4 retest 2: "to " Test").</summary>
     [ObservableProperty]
@@ -181,6 +193,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
         var visibleSender = ChatRowText.ShowsSender(row) ? sender : string.Empty;
         DeletedPrefix = deleted && visibleSender.Length > 0 ? AppStrings.Format(ChatRowText.SenderFormat, visibleSender, string.Empty).TrimEnd() : string.Empty;
         PreviewIcon = ChatRowText.PreviewIcon(row, Text);
+        PreviewPlayed = ChatRowText.PreviewPlayed(row);
         IsReactionLine = row.Preview is { Reaction: not null };
         if (ChatRowText.ReactionParts(row, Text) is { } reaction)
         {
@@ -203,6 +216,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
         {
             IsDeleted = false;
             PreviewSender = PreviewBody = PreviewIcon = string.Empty;
+            PreviewPlayed = false;
             PreviewKind = MessageKind.Missing;
             IsReactionLine = false;
         }

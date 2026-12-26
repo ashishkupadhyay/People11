@@ -65,6 +65,8 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.DownloadNoticed += OnDownloadNoticed;
         ViewModel.ChatLeaving += OnChatLeaving;
         ViewModel.ItemsSynced += OnItemsSynced;
+        ViewModel.MessageShown += OnMessageShown;
+        WatchChanges(true);
         WatchComposer(true);
         EnsureScroller();
         WatchWindow();
@@ -73,7 +75,12 @@ public sealed partial class EngineConversationView : UserControl
     /// <summary>Closes the photo or video shown over the chat and stops its playback (UX-CHAT-26).</summary>
     public void CloseViewer() => Viewer?.Dismiss();
 
-    private void OnChatLeaving(object? sender, EventArgs e) => CloseViewer();
+    private void OnChatLeaving(object? sender, EventArgs e)
+    {
+        CloseViewer();
+        // The Undo is for the chat it was in: leaving it lets the delete go (UX-CTRL-06).
+        CloseUndo();
+    }
 
     /// <summary>A photo or video that left the chat (it disappeared, or was deleted) leaves the viewer (UX-CHAT-101).</summary>
     private void OnItemsSynced(object? sender, EventArgs e)
@@ -94,6 +101,10 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.DownloadNoticed -= OnDownloadNoticed;
         ViewModel.ChatLeaving -= OnChatLeaving;
         ViewModel.ItemsSynced -= OnItemsSynced;
+        ViewModel.MessageShown -= OnMessageShown;
+        WatchChanges(false);
+        // A delete for me waiting for its Undo goes now.
+        CloseUndo();
         WatchComposer(false);
         // Another page: what was typed is kept (D1), and the chat list shows it (D2).
         _ = ViewModel.Composer.SaveNowAsync(leaving: true);
@@ -424,8 +435,18 @@ public sealed partial class EngineConversationView : UserControl
     /// <summary>A small picture is read when its bubble first shows (plan C2 decision 3).</summary>
     private void MessagesList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
-        if (args.InRecycleQueue || args.Item is not MessageItemViewModel item) return;
-        if (args.Phase == 0) _madeSinceOpen++;
+        if (args.InRecycleQueue)
+        {
+            // A recycled container keeps no React button for a message it no longer shows (D2b).
+            if (args.Item is MessageItemViewModel old) old.ShowsReactButton = false;
+            return;
+        }
+        if (args.Item is not MessageItemViewModel item) return;
+        if (args.Phase == 0)
+        {
+            _madeSinceOpen++;
+            if (args.ItemContainer is ListViewItem container) WatchForReact(container, null);
+        }
         if (_firstMadeTicks == 0) _firstMadeTicks = System.Diagnostics.Stopwatch.GetTimestamp();
         item.ShowPicture();
     }

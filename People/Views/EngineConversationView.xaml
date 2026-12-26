@@ -41,14 +41,25 @@
                 <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFastAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="0" />
             </DoubleAnimationUsingKeyFrames>
         </Storyboard>
+        <!-- The change bar's entrance, as the error bar's (D2b). -->
+        <Storyboard x:Name="ChangeBarEntrance">
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ChangeBar" Storyboard.TargetProperty="Opacity">
+                <DiscreteDoubleKeyFrame KeyTime="0" Value="0" />
+                <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFastAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="1" />
+            </DoubleAnimationUsingKeyFrames>
+            <DoubleAnimationUsingKeyFrames Storyboard.TargetName="ChangeBarOffset" Storyboard.TargetProperty="Y">
+                <DiscreteDoubleKeyFrame KeyTime="0" Value="8" />
+                <SplineDoubleKeyFrame KeyTime="{StaticResource ControlFastAnimationDuration}" KeySpline="{StaticResource ControlFastOutSlowInKeySpline}" Value="0" />
+            </DoubleAnimationUsingKeyFrames>
+        </Storyboard>
         <converters:StringToVisibilityConverter x:Key="StringToVisibility" />
         <!-- One shimmer for every placeholder of the chat: its sweep runs only while one shows (UX-CHAT-103). -->
         <helpers:ShimmerBrush x:Key="EngineShimmer" Color="{ThemeResource EngineSkeletonShineColor}" />
 
         <!-- A message's menu (UX-CHAT-18, plan-09 D2): one for the whole chat, opened by the list's
              ContextRequested (right-click anywhere on the bubble, its words too, Shift+F10, the Menu key);
-             EngineConversationView.Menu.cs shows the commands that fit the message. Later commands (react,
-             forward, star, pin, delete) go here. A MenuFlyout, which opens with WinUI's menu slide; a
+             EngineConversationView.Menu.cs shows the commands that fit the message (D2b: Reply, React, Copy, Edit,
+             Star, Pin and Delete, UX-CHAT-18); Forward and Info come with their stages. A MenuFlyout, which opens with WinUI's menu slide; a
              CommandBarFlyout with AlwaysExpanded only fades in (UX-CHAT-18, D2 test). -->
         <MenuFlyout x:Key="MessageMenu">
             <MenuFlyoutItem x:Uid="EngineMenuReply" Click="MenuReply_Click" AutomationProperties.AutomationId="EngineMenuReply">
@@ -56,9 +67,45 @@
                     <FontIcon Glyph="&#xE97A;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuReact" Click="MenuReact_Click" AutomationProperties.AutomationId="EngineMenuReact">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE76E;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
             <MenuFlyoutItem x:Uid="EngineMenuCopy" Click="MenuCopy_Click" AutomationProperties.AutomationId="EngineMenuCopy">
                 <MenuFlyoutItem.Icon>
                     <FontIcon Glyph="&#xE8C8;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuEdit" Click="MenuEdit_Click" AutomationProperties.AutomationId="EngineMenuEdit">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE70F;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuStar" Click="MenuStar_Click" AutomationProperties.AutomationId="EngineMenuStar">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE734;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuUnstar" Click="MenuStar_Click" AutomationProperties.AutomationId="EngineMenuUnstar">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE8D9;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuPin" Click="MenuPin_Click" AutomationProperties.AutomationId="EngineMenuPin">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE718;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuUnpin" Click="MenuUnpin_Click" AutomationProperties.AutomationId="EngineMenuUnpin">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE77A;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutSeparator AutomationProperties.AutomationId="EngineMenuDeleteLine" />
+            <MenuFlyoutItem x:Uid="EngineMenuDelete" Click="MenuDelete_Click" AutomationProperties.AutomationId="EngineMenuDelete">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE74D;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
         </MenuFlyout>
@@ -68,6 +115,7 @@
                                              Unread="{StaticResource UnreadTemplate}"
                                              Notice="{StaticResource NoticeTemplate}"
                                              Encryption="{StaticResource EncryptionNoticeTemplate}"
+                                             Timer="{StaticResource TimerNoticeTemplate}"
                                              Mine="{StaticResource MineTemplate}"
                                              Theirs="{StaticResource TheirsTemplate}" />
         </ResourceDictionary>
@@ -81,7 +129,9 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Header: Back in a narrow window (UX-SHELL-10), the picture, the name and a group's members. -->
+        <!-- Header: Back in a narrow window (UX-SHELL-10), the picture, the name and a group's members; under it
+             the pinned bar (D2b). -->
+        <StackPanel>
         <Grid Padding="12,10" ColumnSpacing="12"
               Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
@@ -145,6 +195,49 @@
                 </Button.Flyout>
             </Button>
         </Grid>
+        <!-- The pinned bar (plan-09 D2b), as on the phone: the shown pin in the bubbles' quote template (its
+             sender, a line and its small picture), one mark per pin with two or three, the shown one filled. A
+             click goes to the message and shows the next pin; its menu (right-click, Shift+F10) has Unpin. -->
+        <Button x:Name="PinBar" x:Load="{x:Bind ViewModel.HasPins, Mode=OneWay}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                Padding="12,6" CornerRadius="0" BorderThickness="0,0,0,1" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" Click="PinBar_Click"
+                AutomationProperties.Name="{x:Bind ViewModel.PinName, Mode=OneWay}" AutomationProperties.AutomationId="EnginePinBar">
+            <Button.ContextFlyout>
+                <MenuFlyout>
+                    <MenuFlyoutItem x:Uid="EnginePinBarUnpin" Click="PinBarUnpin_Click" AutomationProperties.AutomationId="EnginePinBarUnpin">
+                        <MenuFlyoutItem.Icon>
+                            <FontIcon Glyph="&#xE77A;" />
+                        </MenuFlyoutItem.Icon>
+                    </MenuFlyoutItem>
+                </MenuFlyout>
+            </Button.ContextFlyout>
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ItemsControl ItemsSource="{x:Bind ViewModel.PinMarks, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasPinMarks, Mode=OneWay}"
+                              VerticalAlignment="Center" IsTabStop="False" AutomationProperties.AccessibilityView="Raw">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="engine:PinMark">
+                            <Rectangle Width="3" Height="10" RadiusX="1.5" RadiusY="1.5" Fill="{ThemeResource AppAccentBrush}"
+                                       Opacity="{x:Bind views:EngineConversationView.PinMarkOpacity(IsShown)}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <FontIcon Grid.Column="1" Glyph="&#xE718;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                          AutomationProperties.AccessibilityView="Raw" />
+                <ContentPresenter Grid.Column="2" Content="{x:Bind ViewModel.PinQuote}" ContentTemplate="{StaticResource EngineQuoteTemplate}"
+                                  Foreground="{ThemeResource TextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+            </Grid>
+        </Button>
+        </StackPanel>
 
         <ProgressRing Grid.Row="1" x:Uid="EngineChatRing" Width="36" Height="36"
                       IsActive="{x:Bind ViewModel.ShowRing, Mode=OneWay}" Visibility="{x:Bind ViewModel.ShowRing, Mode=OneWay}" />
@@ -251,9 +344,30 @@
                        Visibility="{x:Bind ViewModel.HasNewCount, Mode=OneWay}" />
         </Grid>
 
-        <!-- A download the user asked for that failed in a way worth telling (UX-CHAT-34): above the bottom bar,
-             it never takes focus and closes by itself (InfoBarAutoDismiss). -->
-        <InfoBar x:Name="DownloadErrorBar" Grid.Row="2" Margin="16,0,16,8" Severity="Error" IsClosable="True"
+        <!-- UX-CHAT-43: while a message is edited, the list is under the in-app acrylic, with a read-only copy of
+             the bubble next to the box; the layer takes no clicks or focus and Narrator doesn't see it, so a stray
+             click never loses the edit. It fades in, or shows at once with animations off. -->
+        <Grid x:Name="EditLayer" x:Load="{x:Bind ViewModel.Composer.IsEditing, Mode=OneWay}" Grid.Row="1" Loaded="EditLayer_Loaded"
+              Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw">
+            <ContentPresenter Content="{x:Bind ViewModel.EditedItem, Mode=OneWay}" ContentTemplate="{StaticResource MineTemplate}"
+                              VerticalAlignment="Bottom" Margin="8,0,8,12" />
+        </Grid>
+
+        <!-- The conversation bar under the messages (UX-CHAT-34, UX-CTRL-08): a download the user asked for that
+             failed; after a change (D2b), "Message deleted for you" with Undo, or what WhatsApp refused. Neither takes
+             focus, and both close by themselves (InfoBarAutoDismiss). -->
+        <StackPanel Grid.Row="2">
+        <InfoBar x:Name="ChangeBar" Margin="16,0,16,8" IsClosable="True" IsOpen="False" Visibility="Collapsed"
+                 Closed="OnChangeBarClosed" AutomationProperties.AutomationId="EngineChangeBar">
+            <InfoBar.RenderTransform>
+                <TranslateTransform x:Name="ChangeBarOffset" />
+            </InfoBar.RenderTransform>
+            <InfoBar.ActionButton>
+                <Button x:Name="UndoButton" x:Uid="EngineUndo" Click="OnUndoClick" HorizontalAlignment="Right"
+                        AutomationProperties.AutomationId="EngineUndo" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+        <InfoBar x:Name="DownloadErrorBar" Margin="16,0,16,8" Severity="Error" IsClosable="True"
                  IsOpen="False" Visibility="Collapsed" AutomationProperties.AutomationId="EngineDownloadErrorBar">
             <InfoBar.RenderTransform>
                 <TranslateTransform x:Name="DownloadErrorBarOffset" />
@@ -267,14 +381,16 @@
                         AutomationProperties.AutomationId="EngineDownloadTryAgain" />
             </InfoBar.ActionButton>
         </InfoBar>
+        </StackPanel>
 
         <!-- The message box (plan-09 D1, UX-CHAT-20 and 22): Enter sends, Shift+Enter starts a line, up to six
              lines before it scrolls, spell check and the emoji panel (Win + .) as in any TextBox. The send button
              shows only with text. Where the user can't write, a line says why instead (admins only, left group,
              broadcast list). D2: the reply bar above the box (UX-CHAT-23), part of the draft; "typing…" goes
-             while the user types (UX-CHAT-96); a link's preview above the box (UX-CHAT-97). The bars sit in the
-             box's column, so that they have its left and right edges (UX-CHAT-104, D2 test); the send button
-             is outside it, with its gap as its own margin, so that no gap is left while it is hidden. -->
+             while the user types (UX-CHAT-96); a link's preview above the box (UX-CHAT-97). The bars span both
+             columns, so that they run from the box's left edge to the send button's right edge, and to the box's
+             right edge while the button is hidden (UX-CHAT-104, changed in the D2b test); the send button has its
+             gap as its own margin, so that no gap is left while it is hidden. -->
         <Grid Grid.Row="3" Padding="16,8" Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
               Visibility="{x:Bind ViewModel.HasChat, Mode=OneWay}">
@@ -290,7 +406,7 @@
             </Grid.ColumnDefinitions>
             <!-- The message the text answers: its sender and words as a bubble's quote shows them, and a close
                  button; Esc in the box closes it too. -->
-            <Border Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
+            <Border Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
                     Background="{ThemeResource QuotedIncomingBackgroundBrush}"
                     helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind ViewModel.ReplyQuote.Shown.Seed, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.Composer.IsReplying, Mode=OneWay}" AutomationProperties.AutomationId="EngineReplyBar"
@@ -308,13 +424,35 @@
                     </Button>
                 </Grid>
             </Border>
+            <!-- Editing a message (UX-CHAT-43, D2b): "Edit message" with its words, and a close button; Esc ends it
+                 too, without saving. In the reply bar's place: a message being edited answers nothing new. -->
+            <Border Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
+                    Background="{ThemeResource QuotedIncomingBackgroundBrush}" BorderBrush="{ThemeResource AppAccentBrush}"
+                    Visibility="{x:Bind ViewModel.Composer.IsEditing, Mode=OneWay}" AutomationProperties.AutomationId="EngineEditBar"
+                    AutomationProperties.Name="{x:Bind EditBarName(ViewModel.Composer.Editing), Mode=OneWay}">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Uid="EngineEditBarTitle" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" />
+                        <TextBlock Text="{x:Bind EditBarWords(ViewModel.Composer.Editing), Mode=OneWay}" FontSize="12" MaxLines="1"
+                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource QuotedIncomingTextBrush}" />
+                    </StackPanel>
+                    <Button x:Uid="EngineEditClose" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" Width="32" Height="32" Padding="0"
+                            VerticalAlignment="Center" Click="OnEditCloseClick" AutomationProperties.AutomationId="EngineEditClose">
+                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    </Button>
+                </Grid>
+            </Border>
             <!-- A link's preview (plan-09 D2, UX-CHAT-97): the page's picture, title, words and site, and a close
                  button. It goes with the text; closed, that link's preview doesn't come back while it stays. While
                  it loads (UX-CHAT-103, D2 test): as soon as the link is found a placeholder, a grey square with a
                  link icon and grey lines, shimmering; then the words while the square still shimmers; then the
                  picture. A page without a picture keeps the square with its icon. One height throughout, so
                  that the box doesn't move between the steps; no preview: the bar goes. -->
-            <Border Grid.Row="1" Margin="0,0,0,8" Padding="4" CornerRadius="{ThemeResource ControlCornerRadius}"
+            <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="4" CornerRadius="{ThemeResource ControlCornerRadius}"
                     Background="{ThemeResource QuotedIncomingBackgroundBrush}"
                     Visibility="{x:Bind ViewModel.Composer.ShowsLinkBar, Mode=OneWay}" AutomationProperties.AutomationId="EngineLinkBar"
                     AutomationProperties.Name="{x:Bind LinkBarName(ViewModel.Composer.Link), Mode=OneWay}">
@@ -340,8 +478,15 @@
                         <Grid Height="12" Width="160" HorizontalAlignment="Left" CornerRadius="2" Background="{ThemeResource EngineSkeletonBrush}">
                             <Border CornerRadius="2" Background="{StaticResource EngineShimmer}" />
                         </Grid>
-                        <Grid Height="10" MaxWidth="320" CornerRadius="2" Background="{ThemeResource EngineSkeletonBrush}">
-                            <Border CornerRadius="2" Background="{StaticResource EngineShimmer}" />
+                        <!-- At the left, as the others: a line with a MaxWidth stretched in a wider bar was centred (D2b
+                             test, 105 px right of the others). A star column capped at 320 keeps it left and lets it shrink. -->
+                        <Grid Height="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MaxWidth="320" />
+                            </Grid.ColumnDefinitions>
+                            <Grid CornerRadius="2" Background="{ThemeResource EngineSkeletonBrush}">
+                                <Border CornerRadius="2" Background="{StaticResource EngineShimmer}" />
+                            </Grid>
                         </Grid>
                         <Grid Height="10" Width="96" HorizontalAlignment="Left" CornerRadius="2" Background="{ThemeResource EngineSkeletonBrush}">
                             <Border CornerRadius="2" Background="{StaticResource EngineShimmer}" />
@@ -371,10 +516,13 @@
                      PreviewKeyDown="OnMessageBoxKeyDown"
                      TextCompositionStarted="OnMessageBoxCompositionStarted" TextCompositionEnded="OnMessageBoxCompositionEnded"
                      AutomationProperties.AutomationId="EngineMessageBox" />
-            <Button x:Name="SendButton" x:Uid="EngineSend" Grid.Row="2" Grid.Column="1" Margin="8,0,0,0" Style="{ThemeResource AccentButtonStyle}"
+            <!-- Send, or Save with a check mark while a message is edited (UX-CHAT-43). -->
+            <Button x:Name="SendButton" Grid.Row="2" Grid.Column="1" Margin="8,0,0,0" Style="{ThemeResource AccentButtonStyle}"
                     VerticalAlignment="Bottom" MinHeight="32" Click="OnSendClick"
+                    ToolTipService.ToolTip="{x:Bind SendLabel(ViewModel.Composer.IsEditing), Mode=OneWay}"
+                    AutomationProperties.Name="{x:Bind SendLabel(ViewModel.Composer.IsEditing), Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.Composer.CanSend, Mode=OneWay}" AutomationProperties.AutomationId="EngineSend">
-                <FontIcon Glyph="&#xE724;" FontSize="16" />
+                <FontIcon Glyph="{x:Bind SendGlyph(ViewModel.Composer.IsEditing), Mode=OneWay}" FontSize="16" />
             </Button>
             <TextBlock Grid.Row="2" Grid.ColumnSpan="2" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
                        Text="{x:Bind CantWriteText(ViewModel.Composer.Writing), Mode=OneWay}"

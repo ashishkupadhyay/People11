@@ -39,6 +39,9 @@ public static class PeopleIcons
     public const string PinnedChat = "\uE015";
     public const string Gif = "\uE016";
 
+    // Filled: a kept message's mark, a filled bookmark as on Android (D2b test; UX-CHAT-101).
+    public const string Kept = "\uE017";
+
     // Regular, 20 px: a call card's icon where Segoe Fluent Icons has none (UX-CHAT-70).
     public const string CardCallOutbound = "\uE100";
     public const string CardGroupCall = "\uE101";

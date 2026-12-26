@@ -429,10 +429,13 @@
   <data name="EngineMsgInvite" xml:space="preserve"><value>Invitation to join {0}</value><comment>{0} group name</comment></data>
   <data name="EngineMsgReactions" xml:space="preserve"><value>reactions {0}</value><comment>Narrator; {0} the emoji and their count</comment></data>
   <data name="EngineMsgDays" xml:space="preserve"><value>{0} days</value><comment>Disappearing messages timer</comment></data>
+  <data name="EngineMsgHour" xml:space="preserve"><value>1 hour</value><comment>Disappearing messages timer</comment></data>
+  <data name="EngineMsgMinutes" xml:space="preserve"><value>{0} minutes</value><comment>Disappearing messages timer under an hour</comment></data>
+  <data name="EngineMsgMinute" xml:space="preserve"><value>1 minute</value><comment>Disappearing messages timer</comment></data>
   <data name="EngineMsgHours" xml:space="preserve"><value>{0} hours</value><comment>Disappearing messages timer</comment></data>
   <data name="EngineNoticeYou" xml:space="preserve"><value>you</value><comment>The user as the object of a notice: &quot;Ana added you&quot;</comment></data>
   <data name="EngineNoticeOther" xml:space="preserve"><value>{0} changed the group settings</value><comment>{0} who; a group change this version has no words for</comment></data>
-  <data name="EngineNoticeTimerOff" xml:space="preserve"><value>{0} turned off disappearing messages</value><comment>{0} who</comment></data>
+  <data name="EngineNoticeTimerOff" xml:space="preserve"><value>{0} turned off disappearing messages.</value><comment>{0} who ("You" for the user), as Android words it (UX-CHAT-108)</comment></data>
   <data name="EngineNotice_add" xml:space="preserve"><value>{0} added {1}</value><comment>{0} who, {1} the people</comment></data>
   <data name="EngineNotice_joined" xml:space="preserve"><value>{0} joined</value><comment>{0} who</comment></data>
   <data name="EngineNotice_left" xml:space="preserve"><value>{0} left</value><comment>{0} who</comment></data>
@@ -448,7 +451,7 @@
   <data name="EngineNotice_create" xml:space="preserve"><value>{0} created this group</value><comment>{0} who</comment></data>
   <data name="EngineNotice_default_timer" xml:space="preserve"><value>{0} uses a default timer for disappearing messages in new chats. New messages will disappear from this chat {1} after they're sent, except when kept.</value><comment>A notice from the phone's history (C5 retest 2, as the phone words it). {0} who set the default, {1} how long, such as "90 days"</comment></data>
   <data name="EngineNotice_default_timer_you" xml:space="preserve"><value>You use a default timer for disappearing messages in new chats. New messages will disappear from this chat {0} after they're sent, except when kept.</value><comment>The same notice when the user set the default. {0} how long, such as "90 days"</comment></data>
-  <data name="EngineNotice_ephemeral" xml:space="preserve"><value>{0} turned on disappearing messages: {1}</value><comment>{0} who, {1} how long</comment></data>
+  <data name="EngineNotice_ephemeral" xml:space="preserve"><value>{0} updated the message timer. New messages will disappear from this chat {1} after they're sent, except when kept.</value><comment>The timer turned on or changed, as Android words it (UX-CHAT-108). {0} who ("You" for the user), {1} how long, such as "24 hours" or "7 days"</comment></data>
   <data name="EngineDownloadTryAgain.Content" xml:space="preserve"><value>Try again</value><comment>UX-CHAT-34: the download error bar's button, only after "Your phone didn't respond". Asks the phone for the file once more (C3b retest 3).</comment></data>
   <data name="EngineMessageBox.PlaceholderText" xml:space="preserve"><value>Type a message</value><comment>The new core's message box (plan-09 D1)</comment></data>
   <data name="EngineMessageBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Message</value></data>
@@ -593,6 +596,65 @@
   <data name="EngineReplyBarName" xml:space="preserve"><value>Replying to {0}: {1}</value><comment>Read by Narrator for the reply bar: the sender, then the words</comment></data>
   <data name="EngineRowDraft" xml:space="preserve"><value>Draft:</value><comment>Before a draft in a chat list row, in the accent colour, as on the phone (D2)</comment></data>
   <data name="EngineRowDraftName" xml:space="preserve"><value>Draft: {0}</value><comment>Read by Narrator for a chat list row with a draft (D2)</comment></data>
+  <data name="EngineMenuReact.Text" xml:space="preserve"><value>React</value><comment>A message&apos;s menu (UX-CHAT-18, D2b): opens the reaction picker at the bubble</comment></data>
+  <data name="EngineMenuEdit.Text" xml:space="preserve"><value>Edit</value><comment>A message&apos;s menu: the user&apos;s own text, while WhatsApp offers it (UX-CHAT-43)</comment></data>
+  <data name="EngineMenuStar.Text" xml:space="preserve"><value>Star</value></data>
+  <data name="EngineMenuUnstar.Text" xml:space="preserve"><value>Unstar</value></data>
+  <data name="EngineMenuPin.Text" xml:space="preserve"><value>Pin</value></data>
+  <data name="EngineMenuUnpin.Text" xml:space="preserve"><value>Unpin</value></data>
+  <data name="EngineMenuDelete.Text" xml:space="preserve"><value>Delete</value></data>
+  <data name="EngineReactButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>React</value><comment>The button beside a bubble on hover or keyboard focus (D2b, UX-KBD-10)</comment></data>
+  <data name="EngineReactButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>React</value></data>
+  <data name="EngineDeleting" xml:space="preserve"><value>Deleting…</value><comment>In a bubble deleted for everyone until WhatsApp has it, with the clock (D2b)</comment></data>
+  <data name="EngineDeletedForYou" xml:space="preserve"><value>Message deleted for you</value><comment>The conversation bar after Delete for me, with Undo (UX-CTRL-06)</comment></data>
+  <data name="EngineUndo.Content" xml:space="preserve"><value>Undo</value></data>
+  <data name="EngineEditTooLate" xml:space="preserve"><value>This message can&apos;t be edited any more.</value><comment>The conversation bar: WhatsApp&apos;s time for edits ended (UX-CHAT-43)</comment></data>
+  <data name="EngineRefusedReact" xml:space="preserve"><value>Couldn&apos;t react to this message.</value><comment>The conversation bar when WhatsApp refused a change; what was there is back (REL-SEND-05)</comment></data>
+  <data name="EngineRefusedEdit" xml:space="preserve"><value>Couldn&apos;t edit this message.</value></data>
+  <data name="EngineRefusedDeleteForEveryone" xml:space="preserve"><value>Couldn&apos;t delete this message for everyone.</value></data>
+  <data name="EngineRefusedDeleteForMe" xml:space="preserve"><value>Couldn&apos;t delete this message.</value></data>
+  <data name="EngineRefusedStar" xml:space="preserve"><value>Couldn&apos;t star this message.</value></data>
+  <data name="EngineRefusedPin" xml:space="preserve"><value>Couldn&apos;t pin this message.</value></data>
+  <data name="EngineRefusedUnpin" xml:space="preserve"><value>Couldn&apos;t unpin this message.</value></data>
+  <data name="EnginePinBarName" xml:space="preserve"><value>Pinned message, {0}: {1}</value><comment>Narrator&apos;s name for the pinned bar under the header: {0} the sender, {1} the words</comment></data>
+  <data name="EnginePinBarNameOf" xml:space="preserve"><value>Pinned message {2} of {3}, {0}: {1}</value><comment>The same with two or three pins: {2} which one, {3} how many</comment></data>
+  <data name="EnginePinBarUnpin.Text" xml:space="preserve"><value>Unpin</value><comment>The pinned bar&apos;s menu</comment></data>
+  <data name="EnginePinDialogTitle" xml:space="preserve"><value>Choose how long your pin lasts</value><comment>The dialog after Pin, as on the phone</comment></data>
+  <data name="EnginePinDialogBody" xml:space="preserve"><value>You can unpin at any time.</value></data>
+  <data name="EnginePinDay" xml:space="preserve"><value>24 hours</value></data>
+  <data name="EnginePinWeek" xml:space="preserve"><value>7 days</value><comment>Chosen when the dialog opens, as on the phone</comment></data>
+  <data name="EnginePinMonth" xml:space="preserve"><value>30 days</value></data>
+  <data name="EnginePinReplaces" xml:space="preserve"><value>Your new pin will replace the oldest one.</value><comment>In the pin dialog when the chat has three pins already</comment></data>
+  <data name="EnginePinDialogPin" xml:space="preserve"><value>Pin</value><comment>The pin dialog&apos;s button</comment></data>
+  <data name="EngineDeleteDialogTitle" xml:space="preserve"><value>Delete message?</value><comment>The scope dialog after Delete (UX-CTRL-04); no &quot;Are you sure&quot; line</comment></data>
+  <data name="EngineDeleteForEveryone" xml:space="preserve"><value>Delete for everyone</value><comment>Chosen when the dialog opens, where it is offered</comment></data>
+  <data name="EngineDeleteForMe" xml:space="preserve"><value>Delete for me</value></data>
+  <data name="EngineDeletePrimary" xml:space="preserve"><value>Delete</value><comment>The scope dialog&apos;s button, its default</comment></data>
+  <data name="EngineChangeCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="EngineEditBarTitle.Text" xml:space="preserve"><value>Edit message</value><comment>The strip above the box while a message is edited (UX-CHAT-43)</comment></data>
+  <data name="EngineEditBarName" xml:space="preserve"><value>Editing: {0}</value><comment>Narrator&apos;s name for the edit strip; {0} the message&apos;s words</comment></data>
+  <data name="EngineEditClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cancel edit</value><comment>The edit strip&apos;s close button; Esc does the same</comment></data>
+  <data name="EngineEditClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Cancel edit</value></data>
+  <data name="EngineSaveEdit" xml:space="preserve"><value>Save</value><comment>The send button while a message is edited, a check mark (UX-CHAT-43)</comment></data>
+  <data name="EngineSendLabel" xml:space="preserve"><value>Send</value><comment>The send button&apos;s tooltip and Narrator name</comment></data>
+  <data name="ReactThumbsUp.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Thumbs up</value><comment>The reaction picker's buttons (D2b: strings instead of English in the XAML)</comment></data>
+  <data name="ReactThumbsUp.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Thumbs up</value></data>
+  <data name="ReactHeart.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Heart</value></data>
+  <data name="ReactHeart.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Heart</value></data>
+  <data name="ReactLaugh.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Laugh</value></data>
+  <data name="ReactLaugh.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Laugh</value></data>
+  <data name="ReactSurprised.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Surprised</value></data>
+  <data name="ReactSurprised.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Surprised</value></data>
+  <data name="ReactSad.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Sad</value></data>
+  <data name="ReactSad.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sad</value></data>
+  <data name="ReactPray.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Pray</value></data>
+  <data name="ReactPray.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Pray</value></data>
+  <data name="ReactMore.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>More emojis</value></data>
+  <data name="ReactMore.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>More emojis</value></data>
+  <data name="ReactBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back to quick reactions</value></data>
+  <data name="ReactBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to quick reactions</value></data>
+  <data name="ReactSearch.PlaceholderText" xml:space="preserve"><value>Search emoji</value></data>
+  <data name="ReactSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search emoji</value></data>
 </root>
 
 

@@ -231,6 +231,18 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         return null;
     }
 
+    /// <summary>
+    /// The window closed into the tray (D2b test): the chat is left as Back leaves it, so its draft and reply
+    /// are saved, audio and video stop, nothing is marked read unseen and its rows are freed; the archive
+    /// closes, so the window opens again on the chat list with no chat open. Minimising doesn't come here.
+    /// </summary>
+    public void LeaveForTray()
+    {
+        ForgetTrail();
+        Conversation.Close();
+        IsShowingArchived = false;
+    }
+
     /// <summary>The chat is closed or another was picked: Back no longer goes through the chats "Message" left.</summary>
     public void ForgetTrail()
     {

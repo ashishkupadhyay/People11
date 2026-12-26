@@ -53,6 +53,9 @@ public static class MessageText
     public const string ListAnd = "EngineNoticeListAnd";
     public const string Days = "EngineMsgDays";
     public const string Hours = "EngineMsgHours";
+    public const string Hour = "EngineMsgHour";
+    public const string Minutes = "EngineMsgMinutes";
+    public const string Minute = "EngineMsgMinute";
     /// <summary>"Voice message" without its length: the preview's words have a place for it (C2 test).</summary>
     public const string VoiceWord = "EngineMsgVoice";
 
@@ -443,10 +446,18 @@ public static class MessageText
 
     private static bool SelfNamed(MessageRow row) => row.Named is [{ } person] && person.Id == row.Sender.Id;
 
-    private static string TimerLength(long seconds, Func<string, string> text) =>
-        seconds % 86400 == 0
-            ? string.Format(CultureInfo.CurrentCulture, text(Days), seconds / 86400)
-            : string.Format(CultureInfo.CurrentCulture, text(Hours), Math.Max(1, seconds / 3600));
+    /// <summary>
+    /// A timer's length as the phone says it (UX-CHAT-108): WhatsApp's three are "24 hours", "7 days" and
+    /// "90 days"; any other is whole days past a day, else hours, else minutes, in the singular for one.
+    /// </summary>
+    public static string TimerLength(long seconds, Func<string, string> text) => seconds switch
+    {
+        > 86400 when seconds % 86400 == 0 => string.Format(CultureInfo.CurrentCulture, text(Days), seconds / 86400),
+        >= 7200 => string.Format(CultureInfo.CurrentCulture, text(Hours), seconds / 3600),
+        >= 3600 => text(Hour),
+        >= 120 => string.Format(CultureInfo.CurrentCulture, text(Minutes), seconds / 60),
+        _ => text(Minute),
+    };
 
     private static string? Extension(string? fileName)
     {

@@ -41,15 +41,18 @@ public sealed class MessageTextTests
         [MessageText.Reactions] = "reactions {0}",
         [MessageText.YouObject] = "you",
         [MessageText.NoticeOther] = "{0} changed the group",
-        [MessageText.TimerOff] = "{0} turned off disappearing messages",
+        [MessageText.TimerOff] = "{0} turned off disappearing messages.",
         [MessageText.Days] = "{0} days",
         [MessageText.Hours] = "{0} hours",
+        [MessageText.Hour] = "1 hour",
+        [MessageText.Minutes] = "{0} minutes",
+        [MessageText.Minute] = "1 minute",
         ["EngineNotice_add"] = "{0} added {1}",
         ["EngineNotice_joined"] = "{0} joined",
         ["EngineNotice_left"] = "{0} left",
         ["EngineNotice_remove"] = "{0} removed {1}",
         ["EngineNotice_subject"] = "{0} changed the group name to \u201C{1}\u201D",
-        ["EngineNotice_ephemeral"] = "{0} turned on disappearing messages: {1}",
+        ["EngineNotice_ephemeral"] = "{0} updated the message timer. New messages will disappear from this chat {1} after they're sent, except when kept.",
         ["EngineNotice_default_timer"] = "{0} uses a default timer: {1}",
         ["EngineNotice_default_timer_you"] = "You use a default timer: {0}",
         ["EngineNotice_locked"] = "{0} let only admins edit",
@@ -112,6 +115,32 @@ public sealed class MessageTextTests
     }
 
     [TestMethod]
+    [DataRow(86400L, "24 hours")]
+    [DataRow(604800L, "7 days")]
+    [DataRow(7776000L, "90 days")]
+    [DataRow(172800L, "2 days")]
+    [DataRow(90000L, "25 hours")]
+    [DataRow(3600L, "1 hour")]
+    [DataRow(300L, "5 minutes")]
+    [DataRow(30L, "1 minute")]
+    public void TimerLength_AsThePhoneSaysIt(long seconds, string expected) =>
+        Assert.AreEqual(expected, MessageText.TimerLength(seconds, Text));
+
+    [TestMethod]
+    public void Notice_TimerInAndroidsWordsForTheUserAndOthers()
+    {
+        // UX-CHAT-108, the same words in a group and a one-to-one chat; "Change timer" waits until People can change it.
+        Assert.AreEqual("You updated the message timer. New messages will disappear from this chat 24 hours after they're sent, except when kept.",
+            MessageText.Notice(Notice(Me, """{"type":"ephemeral","values":["86400"]}"""), Text));
+        Assert.AreEqual("~Ben updated the message timer. New messages will disappear from this chat 90 days after they're sent, except when kept.",
+            MessageText.Notice(Notice(Ben, """{"type":"ephemeral","values":["7776000"]}"""), Text));
+        Assert.AreEqual("~Ben turned off disappearing messages.", MessageText.Notice(Notice(Ben, """{"type":"CHANGE_EPHEMERAL_SETTING","values":["0"]}"""), Text));
+        Assert.IsTrue(NoticeTypes.IsTimer(Notice(Ben, """{"type":"ephemeral","values":["0"]}""")));
+        Assert.IsTrue(NoticeTypes.IsTimer(Notice(Me, """{"type":"DISAPPEARING_MODE","values":["7776000","b@lid"]}""")));
+        Assert.IsFalse(NoticeTypes.IsTimer(Notice(Ana, """{"type":"add","values":["b"]}""")));
+    }
+
+    [TestMethod]
     public void Notice_SaysWhoDidWhatToWhom()
     {
         Assert.AreEqual("Ana Silva added ~Ben", MessageText.Notice(Notice(Ana, """{"type":"add","values":["b@s.whatsapp.net"]}""", Ben), Text));
@@ -120,8 +149,9 @@ public sealed class MessageTextTests
         Assert.AreEqual("~Ben joined", MessageText.Notice(Notice(Ben, """{"type":"add","values":["b"]}""", Ben), Text));
         Assert.AreEqual("~Ben left", MessageText.Notice(Notice(Ben, """{"type":"remove","values":["b"]}""", Ben), Text));
         Assert.AreEqual("Ana Silva changed the group name to \u201CTrip\u201D", MessageText.Notice(Notice(Ana, """{"type":"subject","values":["Trip"]}""", [null]), Text));
-        Assert.AreEqual("Ana Silva turned on disappearing messages: 7 days", MessageText.Notice(Notice(Ana, """{"type":"ephemeral","values":["604800"]}"""), Text));
-        Assert.AreEqual("You turned off disappearing messages", MessageText.Notice(Notice(Me, """{"type":"ephemeral","values":["0"]}"""), Text));
+        Assert.AreEqual("Ana Silva updated the message timer. New messages will disappear from this chat 7 days after they're sent, except when kept.",
+            MessageText.Notice(Notice(Ana, """{"type":"ephemeral","values":["604800"]}"""), Text));
+        Assert.AreEqual("You turned off disappearing messages.", MessageText.Notice(Notice(Me, """{"type":"ephemeral","values":["0"]}"""), Text));
         // C5 retest 2: the history's default timer, its seconds and who set it; the history marks it the user's.
         Assert.AreEqual("~Ben uses a default timer: 90 days", MessageText.Notice(Notice(Me, """{"type":"DISAPPEARING_MODE","values":["7776000","b@lid"]}""", null, Ben), Text));
         Assert.AreEqual("You use a default timer: 90 days", MessageText.Notice(Notice(Me, """{"type":"DISAPPEARING_MODE","values":["7776000","m@lid"]}""", null, Me), Text));
@@ -160,7 +190,8 @@ public sealed class MessageTextTests
         Assert.AreEqual("Ana Silva changed the group name to \u201CTrip\u201D", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_SUBJECT","values":["Trip"]}""", [null]), Text));
         Assert.AreEqual("Ana Silva let only admins edit", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_RESTRICT","values":["on"]}""", [null]), Text));
         Assert.AreEqual("Ana Silva let all members send", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_ANNOUNCE","values":["off"]}""", [null]), Text));
-        Assert.AreEqual("Ana Silva turned on disappearing messages: 7 days", MessageText.Notice(Notice(Ana, """{"type":"CHANGE_EPHEMERAL_SETTING","values":["604800"]}"""), Text));
+        Assert.AreEqual("Ana Silva updated the message timer. New messages will disappear from this chat 7 days after they're sent, except when kept.",
+            MessageText.Notice(Notice(Ana, """{"type":"CHANGE_EPHEMERAL_SETTING","values":["604800"]}"""), Text));
         Assert.AreEqual("Ana Silva changed this group's icon", MessageText.Notice(Notice(Ana, """{"type":"GROUP_CHANGE_ICON","values":[]}"""), Text));
         Assert.AreEqual("~Ben joined using a group link", MessageText.Notice(Notice(Ben, """{"type":"GROUP_PARTICIPANT_INVITE","values":["b"]}""", Ben), Text));
         Assert.AreEqual("Messages are end-to-end encrypted.", MessageText.Notice(Notice(Ana, """{"type":"E2E_ENCRYPTED","values":[]}"""), Text));

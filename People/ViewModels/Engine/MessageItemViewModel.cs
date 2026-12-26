@@ -63,6 +63,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         IsMine = entry.Row?.IsMine == true;
         IsNotice = entry.Row is { } row && ConversationLayout.IsNotice(row);
         IsEncryptionNotice = IsNotice && NoticeTypes.IsEncryption(entry.Row!);
+        IsTimerNotice = IsNotice && NoticeTypes.IsTimer(entry.Row!);
         Update(entry, context);
     }
 
@@ -79,12 +80,16 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>The notice that the chat is end-to-end encrypted (UX-CHAT-86).</summary>
     public bool IsEncryptionNotice { get; }
 
-    /// <summary>The template: "Date", "Unread", "Encryption", "Notice", "Mine" or "Theirs".</summary>
+    /// <summary>A disappearing-messages timer notice: the timer icon before it, as on the phone (UX-CHAT-108).</summary>
+    public bool IsTimerNotice { get; }
+
+    /// <summary>The template: "Date", "Unread", "Encryption", "Timer", "Notice", "Mine" or "Theirs".</summary>
     public string Template => Kind switch
     {
         EntryKind.Date => "Date",
         EntryKind.Unread => "Unread",
         _ when IsEncryptionNotice => "Encryption",
+        _ when IsTimerNotice => "Timer",
         _ when IsNotice => "Notice",
         _ => IsMine ? "Mine" : "Theirs",
     };
@@ -628,7 +633,13 @@ public sealed partial class MessageItemViewModel : ObservableObject
         }
         if (row is null) return;
 
-        AccessibleName = MessageText.AccessibleName(row, context.Zone, Text);
+        // Deleted for everyone and WhatsApp hasn't said yes yet: it shows deleted, with "Deleting…" and the clock (D2b).
+        var deleting = row.IsDeleting;
+        if (deleting) row = row with { Revoked = true, Reactions = [] };
+        ShowChanges(row, deleting);
+        AccessibleName = deleting
+            ? string.Join(", ", Text("EngineDeleting"), MessageText.Time(row.ShownTsMs, context.Zone))
+            : MessageText.AccessibleName(row, context.Zone, Text);
         if (IsNotice)
         {
             Line = MessageText.Notice(row, Text);
@@ -664,7 +675,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         IsRevoked = row.Revoked;
         IsBodyNote = row.Revoked || row.Kind is MessageKind.Undecryptable or MessageKind.Unsupported or MessageKind.Missing;
         // A card already says a poll's question, an event's name and an invite's words; a caption shows below the rest.
-        Body = HasCard && row.Kind is MessageKind.Poll or MessageKind.Event or MessageKind.GroupInvite || MessageText.IsOnlyLink(row)
+        Body = deleting ? Text("EngineDeleting")
+            : HasCard && row.Kind is MessageKind.Poll or MessageKind.Event or MessageKind.GroupInvite || MessageText.IsOnlyLink(row)
             ? string.Empty
             : MessageText.Body(row, Text);
         BodySize = row.Kind == MessageKind.Text && MessageText.EmojiCount(row.Text) > 0 ? 32 : 14;

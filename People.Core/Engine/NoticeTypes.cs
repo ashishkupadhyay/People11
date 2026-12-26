@@ -118,6 +118,13 @@ public static class NoticeTypes
     public static bool IsEncryption(MessageRow row) =>
         row.Kind == MessageKind.System && Live(Type(row.Details), Values(row.Details)) == "encrypted";
 
+    /// <summary>A disappearing-messages timer was set, changed or turned off, or someone's default timer applies (UX-CHAT-108).</summary>
+    public static bool IsTimer(MessageRow row) =>
+        row.Kind == MessageKind.System && IsTimer(Live(Type(row.Details), Values(row.Details)));
+
+    /// <summary>The same by a notice's live type.</summary>
+    public static bool IsTimer(string? liveType) => liveType is "ephemeral" or "default_timer";
+
     /// <summary>WhatsApp's names are upper case with underscores; the library's live ones lower case.</summary>
     private static bool IsHistoryName(string type)
     {

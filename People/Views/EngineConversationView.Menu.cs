@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -15,7 +16,8 @@ namespace People.Views;
 /// view's resources, opened from anywhere on the bubble (its words, picture, quote, card, time) with a
 /// right-click, Shift+F10 or the Menu key. The bubble's words have no menu of their own, so "Select
 /// All" doesn't show; selecting part of them with the mouse and Ctrl+C still work. Each command shows
-/// only where it fits the message; later ones (react, forward, star, pin, delete) are added here.
+/// only where it fits the message: Reply, React, Copy, Edit, Star or Unstar, Pin or Unpin, and Delete
+/// (D2b, UX-CHAT-18); Forward and Info come with their stages.
 /// It is a <see cref="MenuFlyout"/>: WinUI opens it with the menu slide, down or up by where it has
 /// room, and the taskbar flyout themes it as its other menus. A CommandBarFlyout with
 /// AlwaysExpanded only fades in, since its slide belongs to expanding from the icon row (D2 test).
@@ -35,15 +37,28 @@ public sealed partial class EngineConversationView
         var selection = SelectedWords(container);
         var canReply = ViewModel.CanReplyTo(item);
         var canCopy = selection is not null || item.CopyText is not null;
-        if (!canReply && !canCopy) return;
+        var canStar = ViewModel.CanStar(item);
+        var starred = item.Row?.Starred == true;
+        var canPin = ViewModel.CanPin(item);
+        var pinned = ViewModel.IsPinned(item);
+        var canDelete = ViewModel.CanDeleteForEveryone(item) || ViewModel.CanDeleteForMe(item);
+        var shown = new Dictionary<string, bool>
+        {
+            ["EngineMenuReply"] = canReply,
+            ["EngineMenuReact"] = ViewModel.CanReactTo(item),
+            ["EngineMenuCopy"] = canCopy,
+            ["EngineMenuEdit"] = ViewModel.CanEdit(item),
+            ["EngineMenuStar"] = canStar && !starred,
+            ["EngineMenuUnstar"] = canStar && starred,
+            ["EngineMenuPin"] = canPin && !pinned,
+            ["EngineMenuUnpin"] = canPin && pinned,
+            ["EngineMenuDeleteLine"] = canDelete,
+            ["EngineMenuDelete"] = canDelete,
+        };
+        if (!shown.ContainsValue(true)) return;
         foreach (var command in menu.Items)
         {
-            command.Visibility = AutomationProperties.GetAutomationId(command) switch
-            {
-                "EngineMenuReply" => canReply ? Visibility.Visible : Visibility.Collapsed,
-                "EngineMenuCopy" => canCopy ? Visibility.Visible : Visibility.Collapsed,
-                _ => command.Visibility,
-            };
+            if (shown.TryGetValue(AutomationProperties.GetAutomationId(command), out var show)) command.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         }
         _menuItem = item;
         _menuSelection = selection;

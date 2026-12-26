@@ -75,7 +75,8 @@ internal sealed partial class FakeEngine
             if (rows.Count == 0 && !_read.ContainsKey(chat) && !_messages.Values.Any(m => m.Chat == chat)) return Task.FromResult<ChatOpening?>(null);
             var (read, unread) = _read.GetValueOrDefault(chat);
             var newest = rows.TakeLast(count).ToArray();
-            return Task.FromResult<ChatOpening?>(new ChatOpening(_rev, read, unread, [], null, newest, rows.Count > count, _markedUnread.Contains(chat), _drafts.GetValueOrDefault(chat)));
+            return Task.FromResult<ChatOpening?>(new ChatOpening(_rev, read, unread, [], null, newest, rows.Count > count, _markedUnread.Contains(chat), _drafts.GetValueOrDefault(chat),
+                Admin: Admin, CanPin: CanPinHere, Pins: _pins.TryGetValue(chat, out var pins) ? pins.Pins : []));
         }
     }
 
@@ -106,7 +107,9 @@ internal sealed partial class FakeEngine
             var gone = inWindow.Where(m => m.Deleted).Select(m => m.Row.Id).ToArray();
             var count = Visible(chat).Count(r => r.Place >= from);
             var people = _renamed.Where(r => r.Rev > rev).Select(r => r.Person).ToArray();
-            return Task.FromResult(new MessageChanges(_rev, changed, gone, count, people, _movedTo.TryGetValue(chat, out var into) ? into : null));
+            var pinsChanged = _pins.TryGetValue(chat, out var pins) && pins.Rev > rev;
+            return Task.FromResult(new MessageChanges(_rev, changed, gone, count, people, _movedTo.TryGetValue(chat, out var into) ? into : null,
+                Pins: pinsChanged ? pins.Pins : null));
         }
     }
 

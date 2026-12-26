@@ -35,6 +35,9 @@ E014  ic_fluent_checkmark_starburst_16_filled  VerifiedBadge
 # the 12 px drawing at 12 px; a GIF's list line, as on the phone (C5 retest 2: it was the video camera).
 E015  ic_fluent_pin_12_filled                PinnedChat
 E016  ic_fluent_gif_20_filled                Gif
+# Filled: a kept message's mark left of the time, a filled bookmark as on Android (D2b test: Segoe's Bookmarks,
+# E8A4, is a list; Segoe Fluent Icons has no bookmark), the 16 px drawing, as it shows at 10 px.
+E017  ic_fluent_bookmark_16_filled           Kept
 # Regular: the call cards in a chat, for the two calls Segoe Fluent Icons has no glyph for.
 E100  ic_fluent_call_outbound_20_regular     CardCallOutbound
 E101  ic_fluent_people_call_20_regular       CardGroupCall
