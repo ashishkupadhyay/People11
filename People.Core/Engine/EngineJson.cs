@@ -56,7 +56,9 @@ public static class EngineJson
 
     /// <summary>A sent link's words for the core (D2): its picture goes beside, as bytes.</summary>
     public static string WriteSentLink(SentLink link) =>
-        JsonSerializer.Serialize(new SentLinkWords(link.Link, link.Title, link.Description), EngineJsonContext.Default.SentLinkWords);
+        JsonSerializer.Serialize(link.Picture is null
+            ? new SentLinkWords(link.Link, link.Title, link.Description)
+            : new SentLinkWords(link.Link, link.Title, link.Description, link.PictureWidth, link.PictureHeight), EngineJsonContext.Default.SentLinkWords);
 
     /// <summary>A chat's downloaded files (Free up space, UX-CHAT-52).</summary>
     public static ChatMedia ReadChatMedia(string json) => Read(json, EngineJsonContext.Default.ChatMedia);
@@ -269,4 +271,7 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(SentLinkWords))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;
 
-internal sealed record SentLinkWords(string Link, string? Title, string? Description);
+/// <param name="Width">The larger picture's sides (D2 test), left out without one.</param>
+internal sealed record SentLinkWords(string Link, string? Title, string? Description,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Width = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Height = null);

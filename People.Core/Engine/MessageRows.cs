@@ -120,9 +120,16 @@ public sealed record MessageRow(
     SharpPreviewRow? Preview,
     IReadOnlyList<ReactionRow> Reactions,
     IReadOnlyDictionary<string, MentionRow>? Mentioned = null,
-    IReadOnlyDictionary<string, long>? Numbers = null)
+    IReadOnlyDictionary<string, long>? Numbers = null,
+    long ShownMs = 0)
 {
     public MessagePlace Place => new(TsMs, Id);
+
+    /// <summary>
+    /// The time the bubble shows (D2 test): a message the user wrote here shows when it was written,
+    /// as on the phone, also when it went later. The order and the day headers keep <see cref="TsMs"/>.
+    /// </summary>
+    public long ShownTsMs => ShownMs > 0 ? ShownMs : TsMs;
 
     public bool IsMine => Sender.IsMe;
 

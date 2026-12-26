@@ -43,6 +43,9 @@ public sealed class LinkPreviews : ILinkPreviews, IDisposable
     /// <summary>The core's limit for the small picture (<c>links.rs</c>).</summary>
     internal const int MaxThumbnail = 96 * 1024;
     internal const int ThumbnailSide = 300;
+    /// <summary>The larger picture the phone shows across its card (D2 test), on its longer side, and its most bytes.</summary>
+    internal const int PictureSide = 1024;
+    internal const int MaxLargePicture = 512 * 1024;
     internal static readonly TimeSpan MaxTime = TimeSpan.FromSeconds(8);
 
     /// <summary>A browser's, without anything of the user or the app: some sites give no tags to unknown clients.</summary>
@@ -80,13 +83,22 @@ public sealed class LinkPreviews : ILinkPreviews, IDisposable
             var words = LinkPage.Read(page.Body, page.Charset, page.At);
             if (words.Title is null && words.Description is null) return null;
             byte[]? thumbnail = null;
+            byte[]? large = null;
+            (int Width, int Height)? sides = null;
             if (words.Picture is { } picture && _thumbnails is { } maker
                 && await GetAsync(picture, page: false, limit.Token).ConfigureAwait(false) is { } image)
             {
                 thumbnail = await maker.MakeAsync(image.Body, ThumbnailSide, limit.Token).ConfigureAwait(false);
                 if (thumbnail is { Length: > MaxThumbnail }) thumbnail = null;
+                // Only a picture larger than the small one gives a larger one: one rule for every site.
+                if (thumbnail is not null && JpegSize.Read(thumbnail) is { } small && Math.Max(small.Width, small.Height) >= ThumbnailSide)
+                {
+                    large = await maker.MakeAsync(image.Body, PictureSide, limit.Token).ConfigureAwait(false);
+                    sides = JpegSize.Read(large);
+                    if (large is not { Length: <= MaxLargePicture } || sides is null) (large, sides) = (null, null);
+                }
             }
-            return new SentLink(link, words.Title, words.Description, thumbnail);
+            return new SentLink(link, words.Title, words.Description, thumbnail, large, sides?.Width ?? 0, sides?.Height ?? 0);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or SocketException
             or InvalidOperationException or System.Text.RegularExpressions.RegexMatchTimeoutException or UriFormatException)

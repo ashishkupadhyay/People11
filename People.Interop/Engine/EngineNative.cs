@@ -93,12 +93,14 @@ internal static unsafe partial class EngineNative
 
     /// <summary>
     /// A text the user sent (ABI 9, D1), answering message <paramref name="quoted"/>, 0 none (ABI 10, D2), with
-    /// a link's preview: <paramref name="link"/> JSON or null, and its JPEG, null and 0 without one (ABI 11).
+    /// a link's preview: <paramref name="link"/> JSON or null, and its JPEG, null and 0 without one (ABI 11); its larger
+    /// JPEG in <paramref name="picture"/>, with its sides in the JSON (D2 test), null and 0 without one.
     /// Answers <c>{"id": …}</c>; NotFound without the chat, Remote where the user can't write, TooLarge over WhatsApp's limit.
     /// </summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_send_text(
-        EngineHandle engine, long chat, string text, long quoted, string? link, byte* thumbnail, nuint thumbnailLength, ulong requestId);
+        EngineHandle engine, long chat, string text, long quoted, string? link, byte* thumbnail, nuint thumbnailLength,
+        byte* picture, nuint pictureLength, ulong requestId);
 
     /// <summary>Not a request (ABI 11): the user is at the window (1) or not (0), with chat <paramref name="chat"/> open, 0 none.</summary>
     [LibraryImport(DllName)]

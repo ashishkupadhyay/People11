@@ -343,7 +343,7 @@ public static class MessageText
         var body = Body(row, text);
         var visual = row.Kind is MessageKind.Text || row.Revoked ? body : MediaWords(row, text, body);
         if (visual.Length > 0) parts.Add(visual);
-        parts.Add(Time(row.TsMs, zone));
+        parts.Add(Time(row.ShownTsMs, zone));
         if (row.IsMine) parts.Add(Status(row, text));
         if (row.IsEdited) parts.Add(text(Edited));
         if (row.Starred) parts.Add(text(Starred));

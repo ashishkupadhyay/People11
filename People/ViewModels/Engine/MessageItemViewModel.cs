@@ -317,36 +317,6 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>The picture's button: "Download photo, 116 KB", "Open photo" or "Play video".</summary>
     [ObservableProperty] public partial string PictureAction { get; private set; } = string.Empty;
 
-    /// <summary>A link's preview, as the sender attached it (UX-CHAT-31).</summary>
-    [ObservableProperty] public partial bool HasLink { get; private set; }
-
-    [ObservableProperty] public partial string LinkTitle { get; private set; } = string.Empty;
-
-    [ObservableProperty] public partial string LinkDescription { get; private set; } = string.Empty;
-
-    /// <summary>The real host, shown in the preview and its tooltip (SEC-FILE-05).</summary>
-    [ObservableProperty] public partial string LinkHost { get; private set; } = string.Empty;
-
-    /// <summary>The site on the card, without "www." (D2 test); the tooltip and the name keep <see cref="LinkHost"/>.</summary>
-    [ObservableProperty] public partial string LinkSite { get; private set; } = string.Empty;
-
-    /// <summary>A video's page: a play mark on the card's picture across the top (D2 test).</summary>
-    [ObservableProperty] public partial bool LinkPlays { get; private set; }
-
-    [ObservableProperty] public partial string LinkName { get; private set; } = string.Empty;
-
-    public Uri? LinkUri { get; private set; }
-
-    [ObservableProperty] public partial bool HasLinkPicture { get; private set; }
-
-    /// <summary>A large enough link picture goes across the top, as the phone has it (C3a test).</summary>
-    [ObservableProperty] public partial bool LinkPictureOnTop { get; private set; }
-
-    /// <summary>A small one goes beside the words.</summary>
-    [ObservableProperty] public partial bool LinkPictureAside { get; private set; }
-
-    [ObservableProperty] public partial double LinkPictureHeight { get; private set; } = LinkPictureHeightDefault;
-
     /// <summary>
     /// The larger preview, a link's picture or a document's first page, once it is here: it covers the
     /// small one, which shows until then (C3a retest). Fetched when the bubble first shows.
@@ -706,7 +676,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         IsHd = HasPicture && row.Media?.Hd == true;
         ShowShade = HasPicture && (IsFrameless || HasVideoLength || IsHd);
 
-        Time = MessageText.Time(row.TsMs, context.Zone);
+        Time = MessageText.Time(row.ShownTsMs, context.Zone);
         IsEdited = row.IsEdited && !row.Revoked;
         EditedLabel = IsEdited ? Text(MessageText.Edited) : string.Empty;
         IsStarred = row.Starred;
@@ -786,39 +756,6 @@ public sealed partial class MessageItemViewModel : ObservableObject
     }
 
     private bool HasUsablePreview(MessageRow row) => !_previewFailed && row.Preview is { State: not MediaState.Expired };
-
-    /// <summary>
-    /// A link's picture across the top when it fills the card, as on Android: a larger preview, or a
-    /// small picture wide enough; else the small picture beside the words (UX-CHAT-31). The larger
-    /// preview's sides come with the message; the small one's are read from its JPEG header.
-    /// </summary>
-    private void PlaceLinkPicture()
-    {
-        var preview = Row is { } row && HasUsablePreview(row) ? row.Preview : null;
-        var small = JpegSize.Read(Picture);
-        var wide = HasLinkPicture && EngineMedia.IsWideCard(preview, small?.Width ?? 0, small?.Height ?? 0);
-        LinkPictureOnTop = wide;
-        LinkPictureAside = HasLinkPicture && Picture is not null && !wide;
-        LinkPlays = wide && Row is { } shown && MessageText.Link(shown) is { Video: true };
-        (double w, double h) = preview is { Width: > 0, Height: > 0 } ? (preview.Width.Value, preview.Height.Value)
-            : small is { Width: > 0, Height: > 0 } s ? (s.Width, s.Height) : (0, 0);
-        LinkPictureHeight = w > 0 ? Math.Round(PictureWidth * Math.Clamp(h / w, LinkWidestRatio, LinkTallestRatio)) : LinkPictureHeightDefault;
-    }
-
-    private void ShowLink(MessageRow row)
-    {
-        var link = MessageText.Link(row);
-        HasLink = link is not null;
-        LinkUri = link?.Link;
-        HasLinkPicture = link is not null && (row.HasThumbnail || HasUsablePreview(row));
-        LinkTitle = link?.Title ?? string.Empty;
-        LinkDescription = link?.Description ?? string.Empty;
-        LinkHost = link?.Host ?? string.Empty;
-        LinkSite = EngineMedia.Site(LinkHost);
-        LinkName = link is null ? string.Empty : string.Format(CultureInfo.CurrentCulture, Text("EngineOpenLink"), LinkTitle.Length > 0 ? LinkTitle : LinkHost, LinkHost);
-        PlaceLinkPicture();
-        BubbleMaxWidth = IsVoice ? VoiceBubbleWidth : HasPicture || HasCard || HasLink ? CardBubbleWidth : BubbleWidth;
-    }
 
     private static string Seed(PersonRow person) =>
         person.Jid ?? person.Id.ToString(CultureInfo.InvariantCulture);

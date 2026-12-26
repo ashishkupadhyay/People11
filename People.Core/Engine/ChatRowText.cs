@@ -184,7 +184,7 @@ public static class ChatRowText
     {
         null => string.Empty,
         { } preview when NoticeLine(preview) is { } notice => NoticeTypes.IsHidden(notice) ? string.Empty : Time(notice.TsMs, now, text),
-        _ => Time(row.LastTsMs, now, text),
+        _ => Time(row.ShownTsMs, now, text),
     };
 
     /// <summary>A message's words as the list puts them, for a quote too (D2 test, <see cref="Quotes"/>).</summary>

@@ -224,4 +224,6 @@ public sealed class EngineException(EngineError error, string? detail = null)
 }
 
 /// <summary>A link's preview as the user sends it (D2): the link as it is in the text, its words, and a small JPEG.</summary>
-public sealed record SentLink(string Link, string? Title, string? Description, byte[]? Thumbnail);
+/// <param name="Picture">A larger JPEG (D2 test), for the phone's large card; null when the page's picture is small.</param>
+public sealed record SentLink(string Link, string? Title, string? Description, byte[]? Thumbnail,
+    byte[]? Picture = null, int PictureWidth = 0, int PictureHeight = 0);

@@ -186,8 +186,8 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         ArgumentOutOfRangeException.ThrowIfNegative(quoted);
         var handle = Handle();
         var linkJson = link is null ? null : EngineJson.WriteSentLink(link);
-        var picture = link?.Thumbnail;
-        var result = await BridgeRequests.StartAsync(id => SendText(handle, chat, text, quoted, linkJson, picture, id), ct).ConfigureAwait(false);
+        var (small, large) = (link?.Thumbnail, link?.Picture);
+        var result = await BridgeRequests.StartAsync(id => SendText(handle, chat, text, quoted, linkJson, small, large, id), ct).ConfigureAwait(false);
         return result.Status switch
         {
             BridgeStatus.Remote => throw new EngineException(EngineError.CantWrite, "send"),
@@ -196,12 +196,14 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         };
     }
 
-    /// <summary>The bridge copies the picture before it returns, so it is pinned only for the call.</summary>
-    private static unsafe int SendText(EngineHandle handle, long chat, string text, long quoted, string? link, byte[]? picture, ulong id)
+    /// <summary>The bridge copies the pictures before it returns, so they are pinned only for the call.</summary>
+    private static unsafe int SendText(EngineHandle handle, long chat, string text, long quoted, string? link, byte[]? small, byte[]? large, ulong id)
     {
-        fixed (byte* bytes = picture)
+        fixed (byte* smallBytes = small)
+        fixed (byte* largeBytes = large)
         {
-            return EngineNative.pe_send_text(handle, chat, text, quoted, link, bytes, (nuint)(picture?.Length ?? 0), id);
+            return EngineNative.pe_send_text(handle, chat, text, quoted, link, smallBytes, (nuint)(small?.Length ?? 0),
+                largeBytes, (nuint)(large?.Length ?? 0), id);
         }
     }
 

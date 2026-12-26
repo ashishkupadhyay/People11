@@ -144,8 +144,12 @@ public sealed record ChatRow(
     string? Picture = null,
     bool PictureDue = false,
     ChatWriting Writing = ChatWriting.Yes,
-    string? Draft = null)
+    string? Draft = null,
+    long ShownMs = 0)
 {
+    /// <summary>The time the row shows: its newest message's as its bubble shows it (D2 test); the order keeps <see cref="LastTsMs"/>.</summary>
+    public long ShownTsMs => ShownMs > 0 ? ShownMs : LastTsMs;
+
     public bool IsPinned => PinnedTsMs > 0;
 
     public ChatPlace Place => new(PinnedTsMs, LastTsMs, Id);

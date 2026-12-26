@@ -113,4 +113,11 @@ public sealed class EngineTypingTests
         var json = EngineJson.WriteSentLink(new SentLink("https://example.com/a", "Made up", null, [1, 2, 3]));
         Assert.AreEqual("""{"link":"https://example.com/a","title":"Made up","description":null}""", json);
     }
+
+    [TestMethod]
+    public void WriteSentLink_GivesTheLargerPicturesSides()
+    {
+        var json = EngineJson.WriteSentLink(new SentLink("https://example.com/a", "Made up", null, [1, 2, 3], [4, 5, 6], 1024, 576));
+        Assert.AreEqual("""{"link":"https://example.com/a","title":"Made up","description":null,"width":1024,"height":576}""", json);
+    }
 }

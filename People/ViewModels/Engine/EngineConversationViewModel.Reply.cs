@@ -15,7 +15,7 @@ public sealed partial class EngineConversationViewModel
     private QuoteViewModel? _replyQuote;
 
     /// <summary>The answered message as a bubble's quote shows it (UX-CHAT-98): the same template.</summary>
-    public QuoteViewModel ReplyQuote => _replyQuote ??= new QuoteViewModel(_engine.ReadThumbnailAsync);
+    public QuoteViewModel ReplyQuote => _replyQuote ??= new QuoteViewModel(message => _engine.ReadThumbnailAsync(message));
 
     /// <summary>What Narrator reads for the bar: "Replying to Ana: …".</summary>
     [ObservableProperty]
