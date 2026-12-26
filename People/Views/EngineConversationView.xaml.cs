@@ -64,6 +64,7 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.Announced += OnAnnounced;
         ViewModel.DownloadNoticed += OnDownloadNoticed;
         ViewModel.ChatLeaving += OnChatLeaving;
+        WatchComposer(true);
         EnsureScroller();
         WatchWindow();
     }
@@ -85,6 +86,9 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.Announced -= OnAnnounced;
         ViewModel.DownloadNoticed -= OnDownloadNoticed;
         ViewModel.ChatLeaving -= OnChatLeaving;
+        WatchComposer(false);
+        // Another page: what was typed is kept (D1).
+        _ = ViewModel.Composer.SaveNowAsync();
         // Another page: the viewer closes with the chat it was opened from.
         CloseViewer();
         if (_appWindow is not null)
@@ -160,6 +164,7 @@ public sealed partial class EngineConversationView : UserControl
     private void OnScrollRequested(object? sender, MessageItemViewModel? item)
     {
         _madeSinceOpen = 0;
+        FocusBoxIfAsked();
         var target = ScrollToOpening(item);
         if (target is null)
         {

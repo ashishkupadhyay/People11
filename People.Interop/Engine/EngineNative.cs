@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 8;
+    public const uint ExpectedAbiVersion = 9;
 
     static EngineNative()
     {
@@ -90,6 +90,18 @@ internal static unsafe partial class EngineNative
     /// <summary>A chat's profile photo, into the avatars folder. Answers <c>{"path": …}</c>, null without one.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_picture(EngineHandle engine, long chat, string folder, ulong requestId);
+
+    /// <summary>A text the user sent (ABI 9, D1). Answers <c>{"id": …}</c>; NotFound without the chat, Remote where the user can't write, TooLarge over WhatsApp's limit.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_send_text(EngineHandle engine, long chat, string text, ulong requestId);
+
+    /// <summary><paramref name="again"/>: 1 Try again, 0 Delete, on a message that wasn't sent. Answers <c>{"marked": …}</c>.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_unsent(EngineHandle engine, long message, int again, ulong requestId);
+
+    /// <summary>A chat's draft; empty forgets it. Answers <c>{"marked": true}</c>.</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_save_draft(EngineHandle engine, long chat, string text, ulong requestId);
 
     /// <summary>Not a request: OK, or NotFound when no download of the message was running.</summary>
     [LibraryImport(DllName)]

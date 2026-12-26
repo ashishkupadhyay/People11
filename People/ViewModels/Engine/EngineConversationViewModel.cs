@@ -67,8 +67,29 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _logger = logger;
         _settings = settings;
         Voice = voice;
+        Composer = new Composer(engine, logger);
         _engine.DownloadProgressed += OnDownloadProgressed;
         if (voice is not null) voice.Changed += OnVoiceChanged;
+    }
+
+    /// <summary>The message box (plan D1): the chat's draft and sending. Its state, not the view's.</summary>
+    public Composer Composer { get; }
+
+    /// <summary>Enter sends and Shift+Enter starts a new line, unless Settings turned it off (Ashish's D1 choice 3).</summary>
+    public bool EnterSends => _settings?.GetValue<bool>("EnterSendsMessage", true) ?? true;
+
+    /// <summary>"Try again" (<paramref name="again"/>) or "Delete" on the user's message that wasn't sent (UX-CHAT-29).</summary>
+    public async Task UnsentAsync(MessageItemViewModel item, bool again)
+    {
+        if (item.Row is not { } row || !item.IsNotSent) return;
+        try
+        {
+            if (!await _engine.UnsentAsync(row.Id, again)) _logger?.LogInformation("A message wasn't one that failed any more");
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
+        {
+            _logger?.LogWarning("Try again or Delete on a message failed: {Kind}", (ex as EngineException)?.Error.ToString() ?? ex.GetType().Name);
+        }
     }
 
     public IVoicePlayer? Voice { get; }
@@ -302,6 +323,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         else if (e.PropertyName == nameof(ChatItemViewModel.Initials)) Initials = _followed?.Initials ?? Initials;
         else if (e.PropertyName == nameof(ChatItemViewModel.IsVerified)) IsVerified = _followed?.IsVerified ?? false;
         else if (e.PropertyName == nameof(ChatItemViewModel.HasTimer)) HasTimer = _followed?.HasTimer ?? false;
+        else if (e.PropertyName == nameof(ChatItemViewModel.Writing) && _followed is { } followed) Composer.WritingChanged(followed.Id, followed.Writing);
         else if (e.PropertyName == nameof(ChatItemViewModel.PersonLine) && _followed is { IsGroup: false } chat) Subtitle = chat.PersonLine;
     }
 
@@ -430,6 +452,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         Initials = chat.Initials;
         ColorSeed = chat.ColorSeed;
         Follow(chat);
+        // The draft typed here last shows at once; the core's comes with the open (D1).
+        Composer.Show(chat.Id, chat.Writing);
         IsGroup = chat.IsGroup;
         Subtitle = chat.IsGroup ? string.Empty : chat.PersonLine;
         NewCount = 0;
@@ -473,6 +497,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         }
 
         Subtitle = row.Kind == ChatKind.Person ? chat.PersonLine : MessageText.MemberLine(store.Members, Text);
+        Composer.DraftRead(chat.Id, store.Draft);
         var building = System.Diagnostics.Stopwatch.GetTimestamp();
         var items = Build(store).Select(NewItem).ToList();
         // A link card's picture goes across the top or beside the words by its own sides, so a bubble
@@ -507,6 +532,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     {
         if (ChatId != 0) ChatLeaving?.Invoke(this, EventArgs.Empty);
         Follow(null);
+        Composer.Leave();
         Voice?.Stop();
         _voiceItem = null;
         _store?.SetActive(false);
@@ -550,6 +576,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     public void SetWindowActive(bool active)
     {
         _windowActive = active;
+        // The window may be closed next: what was typed is kept (D1).
+        if (!active) _ = Composer.SaveNowAsync();
         _ = MarkReadIfSeenAsync();
     }
 

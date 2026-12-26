@@ -198,12 +198,47 @@
             </InfoBar.ActionButton>
         </InfoBar>
 
-        <!-- No composer yet (plan C2 decision 1). -->
-        <Border Grid.Row="3" Padding="16,12" Background="{ThemeResource LayerFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
-            <TextBlock x:Uid="EngineNoSending" HorizontalAlignment="Center" TextWrapping="Wrap"
-                       Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-        </Border>
+        <!-- The message box (plan-09 D1, UX-CHAT-20 and 22): Enter sends, Shift+Enter starts a line, up to six
+             lines before it scrolls, spell check and the emoji panel (Win + .) as in any TextBox. The send button
+             shows only with text. Where the user can't write, a line says why instead (admins only, left group,
+             broadcast list). No typing indicator goes out (Ashish's D1 choice 1), and no link preview is made. -->
+        <Grid Grid.Row="3" Padding="16,8" Background="{ThemeResource LayerFillColorDefaultBrush}"
+              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
+              Visibility="{x:Bind ViewModel.HasChat, Mode=OneWay}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.Composer.CanWrite, Mode=OneWay}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="MessageBox" x:Uid="EngineMessageBox"
+                         Text="{x:Bind ViewModel.Composer.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         AcceptsReturn="True" TextWrapping="Wrap" IsSpellCheckEnabled="True" MaxLength="65536" MaxHeight="152"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto" VerticalAlignment="Bottom"
+                         PreviewKeyDown="OnMessageBoxKeyDown"
+                         TextCompositionStarted="OnMessageBoxCompositionStarted" TextCompositionEnded="OnMessageBoxCompositionEnded"
+                         AutomationProperties.AutomationId="EngineMessageBox" />
+                <Button x:Name="SendButton" x:Uid="EngineSend" Grid.Column="1" Style="{ThemeResource AccentButtonStyle}"
+                        VerticalAlignment="Bottom" MinHeight="32" Click="OnSendClick"
+                        Visibility="{x:Bind ViewModel.Composer.CanSend, Mode=OneWay}" AutomationProperties.AutomationId="EngineSend">
+                    <FontIcon Glyph="&#xE724;" FontSize="16" />
+                </Button>
+            </Grid>
+            <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+                       Text="{x:Bind CantWriteText(ViewModel.Composer.Writing), Mode=OneWay}"
+                       Visibility="{x:Bind ViewModel.Composer.CantWrite, Mode=OneWay}"
+                       Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                       AutomationProperties.AutomationId="EngineCantWrite" />
+            <!-- The core didn't keep the text: it is back in the box (UX-CTRL-08). Read out once by Narrator. -->
+            <TextBlock Grid.Row="1" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Text="{x:Bind ProblemText(ViewModel.Composer.Problem), Mode=OneWay}"
+                       Visibility="{x:Bind ViewModel.Composer.HasProblem, Mode=OneWay}"
+                       Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                       AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="EngineSendProblem" />
+        </Grid>
 
         <!-- Narrator hears new messages here (UX-A11Y-06). -->
         <TextBlock x:Name="Announcer" Grid.Row="3" Opacity="0" IsHitTestVisible="False" Width="1" Height="1"

@@ -9,17 +9,28 @@ namespace People.Core.Helpers;
 public static class MediaDownloadStrings
 {
     /// <summary>
-    /// The flyout's text for a file the server and the sender's phone no longer have. Its one
-    /// placeholder is the kind ("photo", "video", "file"):
+    /// The one place that picks the error bar's text for a failure (UX-CHAT-34, Ashish, 26 Dec); null when
+    /// the bubble's button coming back says enough. Every text takes the kind as {0} ("photo", "video",
+    /// "audio", "file") and the sender's name as {1}; those without them ignore them. No case for a chat,
+    /// a number or a business.
     /// <list type="bullet">
-    /// <item>the user's own message, sent from the phone, which said it no longer has the file:
-    /// "Send it again if you still have it."</item>
-    /// <item>someone else's: "This photo isn't available on this PC. Open the chat on your phone to see it."
-    /// The user's phone may have kept its own copy: a business's picture was there in the C5 retest 2
-    /// while the business answered that it no longer had it. Asking a business to send it again does nothing.</item>
+    /// <item>The phone sent a copy this PC can't open: "This photo can't be downloaded on this PC. You can
+    /// still open it on your phone."</item>
+    /// <item>The sender's phone answered that it no longer has the file: "... If it won't open on your
+    /// phone either, ask {1} to send it again." (or "the sender" with no name), or for the user's own
+    /// message "... it can't be recovered." The answer isn't reliable for old media (a business's picture
+    /// was still on the phone, C5 retest 3), so the text holds either way.</item>
+    /// <item>The phone didn't answer: check it and try again.</item>
     /// </list>
     /// </summary>
-    public static string UnavailableTextKey(bool isOutgoing) => isOutgoing ? "MediaDownloadUnavailableOwn" : "MediaDownloadUnavailable";
+    public static string? TextKey(MediaDownloadFailure failure, bool isOwn, bool hasSenderName) => failure switch
+    {
+        MediaDownloadFailure.CopyCantBeOpened => "MediaDownloadNotOnThisPc",
+        MediaDownloadFailure.Unavailable when isOwn => "MediaDownloadGoneOwn",
+        MediaDownloadFailure.Unavailable => hasSenderName ? "MediaDownloadGoneAskSender" : "MediaDownloadGoneAskTheSender",
+        MediaDownloadFailure.PhoneDidNotAnswer => "MediaDownloadPhoneDidNotAnswer",
+        _ => null,
+    };
 
     /// <summary>The kind word for the flyout text: "photo", "video", "audio" or "file".</summary>
     public static string KindKey(MessageContentType type) => type switch

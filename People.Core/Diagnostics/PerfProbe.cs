@@ -5,7 +5,7 @@ namespace People.Core.Diagnostics;
 
 /// <summary>
 /// Temporary measurements for the performance proposal of 2026-12-23
-/// (docs/whatsapp-docs/08-reports/plan-09-performance-proposal-2026-12-23.md): video frames,
+/// (docs/whatsapp-docs/08-reports/plan-09/plan-09-performance-proposal-2026-12-23.md): video frames,
 /// photos and chat opens, each split into its parts, with memory around them. They change nothing
 /// the user sees. Remove this class and its calls together once the fixes are measured.
 /// </summary>

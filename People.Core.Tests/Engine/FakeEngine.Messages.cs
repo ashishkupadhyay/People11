@@ -75,7 +75,7 @@ internal sealed partial class FakeEngine
             if (rows.Count == 0 && !_read.ContainsKey(chat) && !_messages.Values.Any(m => m.Chat == chat)) return Task.FromResult<ChatOpening?>(null);
             var (read, unread) = _read.GetValueOrDefault(chat);
             var newest = rows.TakeLast(count).ToArray();
-            return Task.FromResult<ChatOpening?>(new ChatOpening(_rev, read, unread, [], null, newest, rows.Count > count, _markedUnread.Contains(chat)));
+            return Task.FromResult<ChatOpening?>(new ChatOpening(_rev, read, unread, [], null, newest, rows.Count > count, _markedUnread.Contains(chat), _drafts.GetValueOrDefault(chat)));
         }
     }
 

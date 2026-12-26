@@ -113,7 +113,12 @@ public sealed partial class EngineChatListPage : Page
     {
         if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch || sender is not UIElement list) return;
         if (!e.GetCurrentPoint(list).Properties.IsLeftButtonPressed) return;
-        if ((e.OriginalSource as FrameworkElement)?.DataContext is ChatItemViewModel chat) ViewModel.PrepareChat(chat);
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is ChatItemViewModel chat)
+        {
+            ViewModel.PrepareChat(chat);
+            // Picked with the mouse or a pen: the message box takes focus once it opens (D1).
+            ConversationView.FocusBoxOnOpen(chat.Id);
+        }
     }
 
     /// <summary>The header's Back: to the chat a contact card's "Message" left, or out of the chat.</summary>

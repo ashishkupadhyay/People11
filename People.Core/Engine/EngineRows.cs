@@ -23,6 +23,18 @@ public enum ChatKind
     Broadcast = 2,
 }
 
+/// <summary>Whether the user can write in a chat, or why not (plan D1; <c>sends.rs</c>).</summary>
+public enum ChatWriting
+{
+    Yes = 0,
+    /// <summary>A group where only admins can send, and the user isn't one.</summary>
+    AdminsOnly = 1,
+    /// <summary>A group the user left or was removed from.</summary>
+    NotMember = 2,
+    /// <summary>A broadcast list's chat, or a status: WhatsApp has no writing there from a linked device.</summary>
+    Broadcast = 3,
+}
+
 /// <summary>The kind of a message, as the store keeps it (<c>ingest/content.rs</c>).</summary>
 public enum MessageKind
 {
@@ -129,7 +141,8 @@ public sealed record ChatRow(
     PersonRow? Person,
     PreviewRow? Preview,
     string? Picture = null,
-    bool PictureDue = false)
+    bool PictureDue = false,
+    ChatWriting Writing = ChatWriting.Yes)
 {
     public bool IsPinned => PinnedTsMs > 0;
 

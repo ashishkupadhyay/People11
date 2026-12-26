@@ -20,4 +20,21 @@ public sealed partial class EngineMessageTemplates : ResourceDictionary
     private void Link_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.Link_Click(sender, e);
 
     private void TemplateButton_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.TemplateButton_Click(sender, e);
+
+    /// <summary>The not-sent row whose menu is open: the menu's items aren't in the view's tree.</summary>
+    private FrameworkElement? _notSentMenuOf;
+
+    private void NotSent_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.Unsent(sender, again: true);
+
+    private void NotSentMenu_Opening(object sender, object e) => _notSentMenuOf = (sender as Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase)?.Target;
+
+    private void NotSentTryAgain_Click(object sender, RoutedEventArgs e)
+    {
+        if (_notSentMenuOf is { } row) EngineConversationView.Of(row)?.Unsent(row, again: true);
+    }
+
+    private void NotSentDelete_Click(object sender, RoutedEventArgs e)
+    {
+        if (_notSentMenuOf is { } row) EngineConversationView.Of(row)?.Unsent(row, again: false);
+    }
 }

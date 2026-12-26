@@ -74,6 +74,9 @@ public sealed class ConversationStore : IDisposable
 
     public IReadOnlyList<PersonRow> Members { get; private set; } = [];
 
+    /// <summary>The text left in the chat's message box, as the core had it at the last open (D1).</summary>
+    public string? Draft { get; private set; }
+
     public bool HasOlder { get; private set; }
 
     public long? MovedTo { get; private set; }
@@ -133,6 +136,7 @@ public sealed class ConversationStore : IDisposable
                 lock (_lock) _markedUpTo = default;
             }
             Members = opening.Members;
+            Draft = opening.Draft;
             Changed?.Invoke(this, new(ConversationChangeKind.Opened));
             await CatchUpAsync(since, ct).ConfigureAwait(false);
         }

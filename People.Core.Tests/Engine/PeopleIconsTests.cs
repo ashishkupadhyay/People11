@@ -35,6 +35,37 @@ public sealed class PeopleIconsTests
         Assert.HasCount(inCode.Count, mapped, "the font holds only the listed icons");
     }
 
+    /// <summary>
+    /// Each glyph's left side bearing is its outline's left edge, as TrueType expects. With 0, Windows drew
+    /// every icon from its left edge, about 2 epx left of centre at 20 px (C5 retest 3: the missed call card).
+    /// </summary>
+    [TestMethod]
+    public void EveryIconIsPlacedWhereItsOutlineIs()
+    {
+        var font = File.ReadAllBytes(Path.Combine(Repo.FullName, "People", "Assets", "Fonts", "PeopleIcons.ttf"));
+        int U16(int at) => BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(at));
+        short S16(int at) => BinaryPrimitives.ReadInt16BigEndian(font.AsSpan(at));
+        var tables = new Dictionary<string, int>();
+        for (var i = 0; i < U16(4); i++)
+        {
+            var record = 12 + i * 16;
+            tables[System.Text.Encoding.ASCII.GetString(font, record, 4)] = (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(record + 8));
+        }
+        var longLoca = S16(tables["head"] + 50) == 1;
+        var glyphs = U16(tables["maxp"] + 4);
+        var metrics = U16(tables["hhea"] + 34);
+        int Loca(int glyph) => longLoca
+            ? (int)BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(tables["loca"] + glyph * 4))
+            : U16(tables["loca"] + glyph * 2) * 2;
+        for (var glyph = 1; glyph < glyphs; glyph++)
+        {
+            if (Loca(glyph) == Loca(glyph + 1)) continue; // empty: nothing to place
+            var xMin = S16(tables["glyf"] + Loca(glyph) + 2);
+            var lsb = glyph < metrics ? S16(tables["hmtx"] + glyph * 4 + 2) : S16(tables["hmtx"] + metrics * 4 + (glyph - metrics) * 2);
+            Assert.AreEqual(xMin, lsb, $"glyph {glyph}: its left side bearing; rebuild the font with tools/icon-font");
+        }
+    }
+
     [TestMethod]
     public void EveryPreviewKindWithAnIconUsesTheFont()
     {

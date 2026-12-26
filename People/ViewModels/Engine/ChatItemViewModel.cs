@@ -132,6 +132,10 @@ public sealed partial class ChatItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool HasTimer { get; private set; }
 
+    /// <summary>Whether the user can write in the chat, or why not (D1): the open chat's message box follows it.</summary>
+    [ObservableProperty]
+    public partial ChatWriting Writing { get; private set; }
+
     /// <summary>What Narrator reads for the row, in one go (UX-A11Y-04).</summary>
     [ObservableProperty]
     public partial string AccessibleName { get; private set; } = string.Empty;
@@ -190,6 +194,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
         IsPinned = row.IsPinned;
         IsMuted = row.IsMutedAt(now.ToUnixTimeMilliseconds());
         HasTimer = row.EphemeralExpiryS > 0;
+        Writing = row.Writing;
 
         var parts = new List<string>(6) { Title };
         if (unread > 0) parts.Add(AppStrings.Format("EngineRowUnread", unread));

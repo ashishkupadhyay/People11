@@ -251,14 +251,6 @@
     <value>Couldn&apos;t download</value>
     <comment>UX-CHAT-34: flyout heading.</comment>
   </data>
-  <data name="MediaDownloadUnavailable" xml:space="preserve">
-    <value>This {0} isn&apos;t available on this PC. Open the chat on your phone to see it.</value>
-    <comment>UX-CHAT-34: flyout text when the server and the sender&apos;s phone no longer have someone else&apos;s file; the user&apos;s phone may have kept a copy (C5 retest 2). {0} is photo, video, audio or file.</comment>
-  </data>
-  <data name="MediaDownloadUnavailableOwn" xml:space="preserve">
-    <value>This {0} is no longer available. Send it again if you still have it.</value>
-    <comment>UX-CHAT-34: flyout text for the user&apos;s own message sent from the phone. {0} is photo, video, audio or file.</comment>
-  </data>
   <data name="MediaDownloadNoConnection" xml:space="preserve">
     <value>You&apos;re not connected. Check your internet connection, then try again.</value>
     <comment>UX-CHAT-34: error bar text when a download the user asked for failed because there is no connection (C3a test). Shown under MediaDownloadUnavailableTitle.</comment>
@@ -267,9 +259,21 @@
     <value>Your phone didn&apos;t respond. Make sure it&apos;s on and connected to the internet, then try again.</value>
     <comment>UX-CHAT-34: flyout text when the server no longer has the file and the user&apos;s phone, asked to send it again, didn&apos;t answer in 35 s. Shown under MediaDownloadUnavailableTitle.</comment>
   </data>
-  <data name="MediaDownloadCopyCantBeOpened" xml:space="preserve">
+  <data name="MediaDownloadNotOnThisPc" xml:space="preserve">
     <value>This {0} can&apos;t be downloaded on this PC. You can still open it on your phone.</value>
-    <comment>UX-CHAT-34: flyout text when the user&apos;s phone sent the file again but its copy can&apos;t be opened (since late September 2026 the phone encrypts it with a key it doesn&apos;t share; WhatsApp Web can&apos;t open it either). {0} is photo, video, audio or file. Shown under MediaDownloadUnavailableTitle.</comment>
+    <comment>UX-CHAT-34: error bar text when the server no longer has the file and the phone sent a copy this PC can&apos;t open (since late September 2026 the phone encrypts it with a key it doesn&apos;t share; WhatsApp Web can&apos;t open it either). Every kind and chat (Ashish, 26 Dec). {0} is photo, video, audio or file. Shown under MediaDownloadUnavailableTitle.</comment>
+  </data>
+  <data name="MediaDownloadGoneAskSender" xml:space="preserve">
+    <value>This {0} can&apos;t be downloaded on this PC. If it won&apos;t open on your phone either, ask {1} to send it again.</value>
+    <comment>UX-CHAT-34: error bar text when the server no longer has someone else&apos;s file and the sender&apos;s phone answered that it doesn&apos;t have it either. That answer isn&apos;t always right, so the user&apos;s phone comes first (Ashish, 26 Dec). {0} is photo, video, audio or file; {1} is the sender&apos;s name or number, in a group the person who sent it.</comment>
+  </data>
+  <data name="MediaDownloadGoneAskTheSender" xml:space="preserve">
+    <value>This {0} can&apos;t be downloaded on this PC. If it won&apos;t open on your phone either, ask the sender to send it again.</value>
+    <comment>UX-CHAT-34: as MediaDownloadGoneAskSender, when no name or number is known. {0} is photo, video, audio or file.</comment>
+  </data>
+  <data name="MediaDownloadGoneOwn" xml:space="preserve">
+    <value>This {0} can&apos;t be downloaded on this PC. If it won&apos;t open on your phone either, it can&apos;t be recovered.</value>
+    <comment>UX-CHAT-34: as MediaDownloadGoneAskSender, for the user&apos;s own message (Ashish, 26 Dec). {0} is photo, video, audio or file.</comment>
   </data>
   <!-- Quick fixes from the UI/UX and notices audits (2026-12-16). Shared dialog buttons. -->
   <data name="DialogCancel" xml:space="preserve"><value>Cancel</value></data>
@@ -445,7 +449,19 @@
   <data name="EngineNotice_default_timer_you" xml:space="preserve"><value>You use a default timer for disappearing messages in new chats. New messages will disappear from this chat {0} after they're sent, except when kept.</value><comment>The same notice when the user set the default. {0} how long, such as "90 days"</comment></data>
   <data name="EngineNotice_ephemeral" xml:space="preserve"><value>{0} turned on disappearing messages: {1}</value><comment>{0} who, {1} how long</comment></data>
   <data name="EngineDownloadTryAgain.Content" xml:space="preserve"><value>Try again</value><comment>UX-CHAT-34: the download error bar's button, only after "Your phone didn't respond". Asks the phone for the file once more (C3b retest 3).</comment></data>
-  <data name="EngineNoSending.Text" xml:space="preserve"><value>Sending comes in a later preview.</value><comment>Instead of the message box in the new core&apos;s preview (plan-09 C2 decision 1)</comment></data>
+  <data name="EngineMessageBox.PlaceholderText" xml:space="preserve"><value>Type a message</value><comment>The new core's message box (plan-09 D1)</comment></data>
+  <data name="EngineMessageBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Message</value></data>
+  <data name="EngineSend.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send</value></data>
+  <data name="EngineSend.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send</value></data>
+  <data name="EngineCantWriteAdmins" xml:space="preserve"><value>Only admins can send messages.</value><comment>Instead of the message box, in a group where only admins send</comment></data>
+  <data name="EngineCantWriteLeft" xml:space="preserve"><value>You can&apos;t send messages to this group because you&apos;re no longer a member.</value></data>
+  <data name="EngineCantWriteBroadcast" xml:space="preserve"><value>Send to this broadcast list from your phone.</value></data>
+  <data name="EngineSendTooLong" xml:space="preserve"><value>This message is too long for WhatsApp.</value><comment>Under the message box; the text stays in it</comment></data>
+  <data name="EngineSendFailed" xml:space="preserve"><value>This message wasn&apos;t sent. It&apos;s back in the box, so you can try again.</value><comment>Under the message box, when the app couldn't keep the message for sending</comment></data>
+  <data name="EngineNotSentLine.Text" xml:space="preserve"><value>Not sent. Click to try again.</value><comment>Under the user's message that wasn't sent (UX-CHAT-29)</comment></data>
+  <data name="EngineNotSentButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Not sent. Try again</value></data>
+  <data name="EngineNotSentTryAgain.Text" xml:space="preserve"><value>Try again</value></data>
+  <data name="EngineNotSentDelete.Text" xml:space="preserve"><value>Delete for me</value><comment>Removes it from this PC only: a message that got no answer may have reached WhatsApp after all, as on the phone</comment></data>
   <data name="EngineChatBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back to chats</value></data>
   <data name="EngineChatBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to chats</value></data>
   <data name="EngineChatRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Opening the chat</value></data>

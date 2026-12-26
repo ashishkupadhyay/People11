@@ -20,27 +20,12 @@ public static class MediaDownloadText
     public static string PhoneDidNotAnswerText => s_strings.Value.GetString("MediaDownloadPhoneDidNotAnswer");
 
     /// <summary>The error bar's text for a failure that gets one; null when the button coming back says enough.</summary>
-    public static string? TextFor(Message message, MediaDownloadFailure failure) => failure switch
+    public static string? TextFor(Message message, MediaDownloadFailure failure)
     {
-        MediaDownloadFailure.Unavailable => UnavailableText(message),
-        MediaDownloadFailure.PhoneDidNotAnswer => PhoneDidNotAnswerText,
-        MediaDownloadFailure.CopyCantBeOpened => CopyCantBeOpenedText(message),
-        _ => null,
-    };
-
-    /// <summary>"This photo can't be downloaded on this PC. You can still open it on your phone."</summary>
-    public static string CopyCantBeOpenedText(Message message)
-    {
+        var name = message.IsOutgoing ? null : message.SenderName?.Trim();
+        if (MediaDownloadStrings.TextKey(failure, message.IsOutgoing, !string.IsNullOrEmpty(name)) is not { } key) return null;
         var strings = s_strings.Value;
         var kind = strings.GetString(MediaDownloadStrings.KindKey(message.Content?.Type ?? MessageContentType.Document));
-        return string.Format(strings.GetString("MediaDownloadCopyCantBeOpened"), kind);
-    }
-
-    /// <summary>"This photo isn't available on this PC. Open the chat on your phone to see it.", or the own message's text.</summary>
-    public static string UnavailableText(Message message)
-    {
-        var strings = s_strings.Value;
-        var kind = strings.GetString(MediaDownloadStrings.KindKey(message.Content?.Type ?? MessageContentType.Document));
-        return string.Format(strings.GetString(MediaDownloadStrings.UnavailableTextKey(message.IsOutgoing)), kind);
+        return string.Format(strings.GetString(key), kind, name);
     }
 }

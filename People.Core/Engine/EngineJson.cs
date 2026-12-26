@@ -50,6 +50,10 @@ public static class EngineJson
 
     public static bool ReadMarked(string json) => Read(json, EngineJsonContext.Default.MarkedAnswer).Marked;
 
+    /// <summary>The ID of the message just stored for sending (D1): positive.</summary>
+    public static long ReadSent(string json) =>
+        Read(json, EngineJsonContext.Default.SentAnswer).Id is > 0 and var id ? id : throw new EngineException(EngineError.InvalidResponse, "sent");
+
     /// <summary>A chat's downloaded files (Free up space, UX-CHAT-52).</summary>
     public static ChatMedia ReadChatMedia(string json) => Read(json, EngineJsonContext.Default.ChatMedia);
 
@@ -219,6 +223,7 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(MessageChanges))]
 [JsonSerializable(typeof(ThumbnailAnswer))]
 [JsonSerializable(typeof(MarkedAnswer))]
+[JsonSerializable(typeof(SentAnswer))]
 [JsonSerializable(typeof(DownloadAnswer))]
 [JsonSerializable(typeof(ChatMedia))]
 [JsonSerializable(typeof(PictureAnswer))]

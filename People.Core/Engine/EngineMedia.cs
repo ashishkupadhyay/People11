@@ -125,17 +125,10 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
         var culture = System.Globalization.CultureInfo.CurrentCulture;
         // C3a test: offline, the ring flashed and the button came back with no word of why.
         if (error == EngineError.Network) return text("MediaDownloadNoConnection");
-        switch (FailureOf(error))
-        {
-            case MediaDownloadFailure.Unavailable:
-                return string.Format(culture, text(MediaDownloadStrings.UnavailableTextKey(row.IsMine)), kind);
-            case MediaDownloadFailure.PhoneDidNotAnswer:
-                return text("MediaDownloadPhoneDidNotAnswer");
-            case MediaDownloadFailure.CopyCantBeOpened:
-                return string.Format(culture, text("MediaDownloadCopyCantBeOpened"), kind);
-            default:
-                return null;
-        }
+        var name = row.IsMine ? null : ChatRowText.PersonName(row.Sender);
+        return MediaDownloadStrings.TextKey(FailureOf(error), row.IsMine, !string.IsNullOrWhiteSpace(name)) is { } key
+            ? string.Format(culture, text(key), kind, name)
+            : null;
     }
 
     /// <summary>

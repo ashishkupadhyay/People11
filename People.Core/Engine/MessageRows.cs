@@ -156,7 +156,8 @@ public sealed record ChatOpening(
     long? MovedTo,
     IReadOnlyList<MessageRow> Messages,
     bool More,
-    bool MarkedUnread = false);
+    bool MarkedUnread = false,
+    string? Draft = null);
 
 /// <summary>A page of messages, oldest first. <paramref name="More"/>: there are more in the direction read.</summary>
 public sealed record MessagePage(long Rev, IReadOnlyList<MessageRow> Messages, bool More);
@@ -178,6 +179,8 @@ public sealed record MessageChanges(
 internal sealed record ThumbnailAnswer(byte[]? Data);
 
 internal sealed record MarkedAnswer(bool Marked);
+
+internal sealed record SentAnswer(long Id);
 
 internal sealed record DownloadAnswer(string Path);
 

@@ -17,7 +17,7 @@ public sealed class EngineMediaTests
         "MediaKindPhoto" => "photo",
         "MediaKindVideo" => "video",
         "MediaKindFile" => "file",
-        _ => key + ":{0}",
+        _ => key + ":{0}:{1}",
     };
 
     private static MediaRow Media(MediaState state = MediaState.Here, string? name = "12.jpg", long size = 1000, long side = 800) =>
@@ -90,13 +90,21 @@ public sealed class EngineMediaTests
     {
         var photo = Msg(1, 1, kind: MessageKind.Image);
 
-        Assert.AreEqual("MediaDownloadPhoneDidNotAnswer:{0}", EngineMedia.FailureText(photo, EngineError.NoAnswer, Text));
-        Assert.AreEqual("MediaDownloadCopyCantBeOpened:photo", EngineMedia.FailureText(photo, EngineError.Unreadable, Text));
-        // C5 retest 2: someone else's file sends the user to their phone, which may have kept a copy.
-        Assert.AreEqual("MediaDownloadUnavailable:photo", EngineMedia.FailureText(photo, EngineError.Gone, Text));
-        Assert.AreEqual("MediaDownloadUnavailableOwn:photo", EngineMedia.FailureText(photo with { Sender = new PersonRow(0, null, null, false) }, EngineError.Gone, Text));
+        // Every text gets the kind and the sender's name; only "ask the sender" shows the name.
+        var shown = ChatRowText.PersonName(photo.Sender);
+        Assert.IsNotNull(shown);
+        Assert.AreEqual($"MediaDownloadPhoneDidNotAnswer:photo:{shown}", EngineMedia.FailureText(photo, EngineError.NoAnswer, Text));
+        // A copy this PC can't open: the phone has it (Ashish, 26 Dec).
+        Assert.AreEqual($"MediaDownloadNotOnThisPc:photo:{shown}", EngineMedia.FailureText(photo, EngineError.Unreadable, Text));
+        // The phone said it no longer has it, which isn't always right: the phone first, then the sender,
+        // by the name a bubble shows, in a group the one who sent it.
+        Assert.AreEqual($"MediaDownloadGoneAskSender:photo:{shown}", EngineMedia.FailureText(photo, EngineError.Gone, Text));
+        var unnamed = photo with { Sender = new PersonRow(5, "4922222@s.whatsapp.net", null, false) };
+        Assert.AreEqual($"MediaDownloadGoneAskSender:photo:{ChatRowText.PersonName(unnamed.Sender)}", EngineMedia.FailureText(unnamed, EngineError.Gone, Text), "no name: the number");
+        Assert.AreEqual("MediaDownloadGoneAskTheSender:video:", EngineMedia.FailureText(Msg(2, 1, kind: MessageKind.Video) with { Sender = new PersonRow(6, null, null, false) }, EngineError.Gone, Text));
+        Assert.AreEqual("MediaDownloadGoneOwn:photo:", EngineMedia.FailureText(photo with { Sender = new PersonRow(0, null, null, false) }, EngineError.Gone, Text));
         // C3a test: offline, the button came back too fast to read as an answer.
-        Assert.AreEqual("MediaDownloadNoConnection:{0}", EngineMedia.FailureText(photo, EngineError.Network, Text));
+        Assert.AreEqual("MediaDownloadNoConnection:{0}:{1}", EngineMedia.FailureText(photo, EngineError.Network, Text));
         Assert.IsNull(EngineMedia.FailureText(photo, EngineError.Other, Text), "the button coming back says enough");
         Assert.IsNull(EngineMedia.FailureText(photo, EngineError.Cancelled, Text));
     }

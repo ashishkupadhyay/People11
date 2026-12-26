@@ -54,12 +54,19 @@ public sealed class MediaDownloadTests
         Assert.IsNull(MediaDownloadResult.Failed(MediaDownloadFailure.Unavailable).Path);
     }
 
+
     [TestMethod]
-    [DataRow(true, "MediaDownloadUnavailableOwn")]
-    [DataRow(false, "MediaDownloadUnavailable")]
-    public void FlyoutText_SendsSomeoneElsesFileToThePhone(bool isOutgoing, string expectedKey)
+    [DataRow(MediaDownloadFailure.CopyCantBeOpened, false, true, "MediaDownloadNotOnThisPc")]
+    [DataRow(MediaDownloadFailure.CopyCantBeOpened, true, false, "MediaDownloadNotOnThisPc")]
+    [DataRow(MediaDownloadFailure.Unavailable, false, true, "MediaDownloadGoneAskSender")]
+    [DataRow(MediaDownloadFailure.Unavailable, false, false, "MediaDownloadGoneAskTheSender")]
+    [DataRow(MediaDownloadFailure.Unavailable, true, false, "MediaDownloadGoneOwn")]
+    [DataRow(MediaDownloadFailure.PhoneDidNotAnswer, false, true, "MediaDownloadPhoneDidNotAnswer")]
+    [DataRow(MediaDownloadFailure.TryAgain, false, true, null)]
+    [DataRow(MediaDownloadFailure.None, false, true, null)]
+    public void TextKey_OneTextPerKindOfFailure(MediaDownloadFailure failure, bool isOwn, bool hasSenderName, string? expected)
     {
-        Assert.AreEqual(expectedKey, MediaDownloadStrings.UnavailableTextKey(isOutgoing));
+        Assert.AreEqual(expected, MediaDownloadStrings.TextKey(failure, isOwn, hasSenderName));
     }
 
     [TestMethod]

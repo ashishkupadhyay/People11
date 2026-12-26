@@ -87,10 +87,15 @@ def build(fonts_dir, icons):
         recording.replay(pen)
         name = f"u{code:04X}"
         order.append(name)
-        glyphs[name] = pen.glyph()
+        outline = pen.glyph()
+        outline.recalcBounds(None)
+        glyphs[name] = outline
         cmap[code] = name
-        # The outline keeps its coordinates, so the upstream advance and side bearing still fit it.
-        advances[name] = font["hmtx"][glyph]
+        # The outline keeps its coordinates and the upstream advance. Its left side bearing is its own left
+        # edge, as TrueType expects: the copied side bearing was 0, which made Windows draw every icon from
+        # its left edge, about 2 epx left of centre at 20 px (C5 retest 3, the missed call card).
+        # PeopleIconsTests checks it.
+        advances[name] = (font["hmtx"][glyph][0], outline.xMin)
 
     builder = FontBuilder(units, isTTF=True)
     builder.setupGlyphOrder(order)

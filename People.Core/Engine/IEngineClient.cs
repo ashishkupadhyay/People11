@@ -114,6 +114,24 @@ public interface IEngineClient
     /// <summary>Stops message <paramref name="message"/>'s download, waiting or running. False when none was running.</summary>
     bool CancelDownload(long message);
 
+    /// <summary>
+    /// The user sent <paramref name="text"/> in chat <paramref name="chat"/> (plan D1): stored at once
+    /// with the clock, and sent while connected, again after a restart or a lost connection under the
+    /// same ID, until WhatsApp takes it or refuses it. Answers the message's ID. Throws
+    /// <see cref="EngineException"/>: <see cref="EngineError.Gone"/> without the chat, and
+    /// <see cref="EngineError.CantWrite"/> where the user can't write (<see cref="ChatRow.Writing"/>).
+    /// </summary>
+    Task<long> SendTextAsync(long chat, string text, CancellationToken ct = default);
+
+    /// <summary>
+    /// "Try again" (<paramref name="again"/>) or "Delete" on message <paramref name="message"/> that
+    /// wasn't sent (UX-CHAT-29). False when it isn't such a message.
+    /// </summary>
+    Task<bool> UnsentAsync(long message, bool again, CancellationToken ct = default);
+
+    /// <summary>Keeps <paramref name="text"/> as chat <paramref name="chat"/>'s draft; empty forgets it. It comes back in <see cref="ChatOpening.Draft"/>.</summary>
+    Task SaveDraftAsync(long chat, string text, CancellationToken ct = default);
+
     /// <summary>How far a download got.</summary>
     event EventHandler<DownloadProgress>? DownloadProgressed;
 
@@ -160,6 +178,10 @@ public enum EngineError
     Network,
     /// <summary>Stopped by the user or a sign-out.</summary>
     Cancelled,
+    /// <summary>The user can't write in the chat (D1): only admins can, or the user left.</summary>
+    CantWrite,
+    /// <summary>The text is longer than WhatsApp takes.</summary>
+    TooLong,
     Other,
 }
 

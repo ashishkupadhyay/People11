@@ -178,6 +178,38 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadMarked(Payload(result, "frame kept"));
     }
 
+    public async Task<long> SendTextAsync(long chat, string text, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chat);
+        ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_send_text(handle, chat, text, id), ct).ConfigureAwait(false);
+        return result.Status switch
+        {
+            BridgeStatus.Remote => throw new EngineException(EngineError.CantWrite, "send"),
+            BridgeStatus.TooLarge => throw new EngineException(EngineError.TooLong, "send"),
+            _ => EngineJson.ReadSent(Payload(result, "send")),
+        };
+    }
+
+    public async Task<bool> UnsentAsync(long message, bool again, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_unsent(handle, message, again ? 1 : 0, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadMarked(Payload(result, again ? "try again" : "delete unsent"));
+    }
+
+    public async Task SaveDraftAsync(long chat, string text, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chat);
+        ArgumentNullException.ThrowIfNull(text);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_save_draft(handle, chat, text, id), ct).ConfigureAwait(false);
+        if (result.Status == BridgeStatus.TooLarge) throw new EngineException(EngineError.TooLong, "draft");
+        Check(result, "draft");
+    }
+
     public bool CancelDownload(long message)
     {
         EngineHandle? handle;

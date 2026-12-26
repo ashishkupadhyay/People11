@@ -18,7 +18,7 @@ public sealed class EngineJsonTests
            "picture":"3-1700000000000.jpg","pictureDue":false},
           {"id":8,"kind":1,"folder":1,"pinnedTsMs":5,"lastTsMs":1,"jid":"1203630@g.us","title":"Group",
            "avatarId":null,"unread":0,"markedUnread":true,"mutedUntilMs":0,"ephemeralExpiryS":86400,"historyComplete":false,
-           "person":null,"preview":null,"picture":null,"pictureDue":true}]}
+           "person":null,"preview":null,"picture":null,"pictureDue":true,"writing":1}]}
         """;
 
     [TestMethod]
@@ -47,6 +47,15 @@ public sealed class EngineJsonTests
         Assert.IsFalse(ana.PictureDue);
         Assert.IsNull(group.Picture);
         Assert.IsTrue(group.PictureDue);
+        Assert.AreEqual(ChatWriting.AdminsOnly, group.Writing);
+        Assert.AreEqual(ChatWriting.Yes, ana.Writing, "a bridge before D1 says nothing: the user can write");
+    }
+
+    [TestMethod]
+    public void ReadSent_ReadsTheNewMessagesId()
+    {
+        Assert.AreEqual(77, EngineJson.ReadSent("""{"id":77}"""));
+        Assert.ThrowsExactly<EngineException>(() => EngineJson.ReadSent("""{"id":0}"""), "an ID is positive");
     }
 
     [TestMethod]
@@ -81,7 +90,7 @@ public sealed class EngineJsonTests
     private const string Opening = """
         {"rev":12,"read":{"tsMs":1700000000000,"id":40},"unread":2,
          "members":[{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"}],
-         "movedTo":null,"more":true,"messages":[
+         "movedTo":null,"more":true,"draft":"made-up draft","messages":[
           {"id":41,"waId":"W41","tsMs":1700000001000,"tsSource":0,"kind":7,"text":null,"caption":null,"details":null,"named":null,
            "forwarded":0,"ack":2,"sendError":null,"editedTsMs":0,"expiresMs":0,"revoked":false,"starred":true,"hasThumbnail":false,
            "sender":{"id":0,"jid":null,"name":null,"saved":false,"firstName":null},
@@ -111,6 +120,7 @@ public sealed class EngineJsonTests
         Assert.AreEqual(2, opening.Unread);
         Assert.AreEqual("Ana", opening.Members.Single().FirstName);
         Assert.IsTrue(opening.More);
+        Assert.AreEqual("made-up draft", opening.Draft);
         var voice = opening.Messages[0];
         Assert.AreEqual(MessageKind.Voice, voice.Kind);
         Assert.IsTrue(voice.IsMine);

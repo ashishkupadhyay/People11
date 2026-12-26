@@ -302,6 +302,7 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <Path Data="M 0,0 H 5.188 C 6.938,0 7.5,1.25 6.467,2.568 L 0,11.193 Z"
                       Fill="{ThemeResource OutgoingBubbleBrush}" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -541,6 +542,32 @@
                         x:Name="ReactionsOut" x:Load="{x:Bind HasReactions, Mode=OneWay}">
                     <TextBlock Text="{x:Bind Reactions, Mode=OneWay}" FontSize="12" />
                 </Border>
+                <!-- Not sent (plan-09 D1, UX-CHAT-29): the failed glyph and words under the bubble; a click tries again,
+                     and its menu (right-click, Shift+F10 or the menu key) has Try again and Delete. Outside the bubble, so
+                     the critical colour stands on the chat's background and not on the accent. -->
+                <Button Grid.Row="2" HorizontalAlignment="Right" Margin="0,2,0,0" Padding="6,2" Background="Transparent" BorderThickness="0"
+                        x:Name="NotSentOut" x:Uid="EngineNotSentButton" x:Load="{x:Bind IsNotSent, Mode=OneWay}"
+                        Click="NotSent_Click" AutomationProperties.AutomationId="EngineNotSent">
+                    <Button.ContextFlyout>
+                        <MenuFlyout Opening="NotSentMenu_Opening">
+                            <MenuFlyoutItem x:Uid="EngineNotSentTryAgain" Click="NotSentTryAgain_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE72C;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem x:Uid="EngineNotSentDelete" Click="NotSentDelete_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE74D;" />
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                        </MenuFlyout>
+                    </Button.ContextFlyout>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE783;" FontSize="14" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <TextBlock x:Uid="EngineNotSentLine" Style="{ThemeResource CaptionTextBlockStyle}"
+                                   Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                    </StackPanel>
+                </Button>
             </Grid>
         </DataTemplate>
 </ResourceDictionary>
