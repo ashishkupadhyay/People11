@@ -36,13 +36,11 @@ public static class MediaDownloadText
         return string.Format(strings.GetString("MediaDownloadCopyCantBeOpened"), kind);
     }
 
-    /// <summary>"This photo is no longer available. Ask Sam to send it again." and its variants.</summary>
+    /// <summary>"This photo isn't available on this PC. Open the chat on your phone to see it.", or the own message's text.</summary>
     public static string UnavailableText(Message message)
     {
         var strings = s_strings.Value;
         var kind = strings.GetString(MediaDownloadStrings.KindKey(message.Content?.Type ?? MessageContentType.Document));
-        var name = message.SenderName?.Trim();
-        var key = MediaDownloadStrings.UnavailableTextKey(message.IsOutgoing, message.IsGroupChat, !string.IsNullOrEmpty(name));
-        return string.Format(strings.GetString(key), kind, name);
+        return string.Format(strings.GetString(MediaDownloadStrings.UnavailableTextKey(message.IsOutgoing)), kind);
     }
 }

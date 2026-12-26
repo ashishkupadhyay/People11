@@ -206,7 +206,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _downloading.Remove(row.Id);
         _logger?.LogInformation("A download failed: {Error}, asked {Asked}", error, asked);
         if (!asked || !Items.Contains(item)) return;
-        if (EngineMedia.FailureText(row, IsGroup, error, Text) is { } words)
+        if (EngineMedia.FailureText(row, error, Text) is { } words)
         {
             DownloadNoticed?.Invoke(this, new DownloadNotice(row.Id, Text("MediaDownloadUnavailableTitle"), words, EngineMedia.MayTryAgain(error)));
         }
@@ -268,6 +268,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     /// <summary>A verified business: the blue badge after the title (UX-CHAT-61).</summary>
     [ObservableProperty] public partial bool IsVerified { get; private set; }
 
+    /// <summary>Messages disappear: the timer's cut-out on the header's photo, as the row has it (UX-CHAT-84).</summary>
+    [ObservableProperty] public partial bool HasTimer { get; private set; }
+
     [ObservableProperty] public partial string ColorSeed { get; private set; } = string.Empty;
 
     /// <summary>The chat's profile photo, as its row in the list has it (C3b).</summary>
@@ -287,6 +290,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _followed = chat;
         PicturePath = chat?.PicturePath;
         IsVerified = chat?.IsVerified ?? false;
+        HasTimer = chat?.HasTimer ?? false;
         if (chat is not null) chat.PropertyChanged += OnFollowedChanged;
     }
 
@@ -297,6 +301,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         else if (e.PropertyName == nameof(ChatItemViewModel.Title)) Title = _followed?.Title ?? Title;
         else if (e.PropertyName == nameof(ChatItemViewModel.Initials)) Initials = _followed?.Initials ?? Initials;
         else if (e.PropertyName == nameof(ChatItemViewModel.IsVerified)) IsVerified = _followed?.IsVerified ?? false;
+        else if (e.PropertyName == nameof(ChatItemViewModel.HasTimer)) HasTimer = _followed?.HasTimer ?? false;
         else if (e.PropertyName == nameof(ChatItemViewModel.PersonLine) && _followed is { IsGroup: false } chat) Subtitle = chat.PersonLine;
     }
 
@@ -367,6 +372,52 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     public bool ShowDetail => !ShowBack || HasChat;
 
+    /// <summary>The chat a press on its row started reading, the read, when the press came, and whether it was kept open.</summary>
+    private (long Chat, Task Reading, long PressedAt, long ReadAt, bool Kept)? _pressed;
+
+    /// <summary>
+    /// A press longer ago than this is not the click's: its chat is read again, for where it is read now
+    /// and who is in it. A click is a fraction of that.
+    /// </summary>
+    private const double PressKeptMs = 2000;
+
+    /// <summary>
+    /// A mouse or pen press on <paramref name="chat"/>'s row: its read starts now, and the click, on the
+    /// release, waits for it instead of starting its own (C5 follow-up). Reading opens nothing: it marks
+    /// nothing read and shows nothing. The chat is kept as an open one would be (PERF-MEM-01). UI thread.
+    /// </summary>
+    public void Prepare(ChatItemViewModel chat)
+    {
+        if (chat.Id == ChatId || _pressed is { } earlier && earlier.Chat == chat.Id && System.Diagnostics.Stopwatch.GetElapsedTime(earlier.PressedAt).TotalMilliseconds < PressKeptMs) return;
+        var kept = _open.Any(open => open.Chat == chat.Id && open.IsOpen);
+        var store = Keep(chat.Id);
+        var pressedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        var reading = ReadPressedAsync(store);
+        _pressed = (chat.Id, reading, pressedAt, 0, kept);
+        // A press that isn't a click: its read ends unseen, a failure only logged.
+        _ = reading.ContinueWith(task => _logger?.LogWarning("Reading a pressed chat failed: {Error}", (task.Exception?.InnerException as EngineException)?.Error),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+    }
+
+    private async Task ReadPressedAsync(ConversationStore store)
+    {
+        await store.OpenAsync();
+        if (_pressed is { } pressed && pressed.Chat == store.Chat) _pressed = pressed with { ReadAt = System.Diagnostics.Stopwatch.GetTimestamp() };
+    }
+
+    /// <summary>The read a press started for <paramref name="chat"/> just now, once; null when none did.</summary>
+    private (Task Reading, bool Kept)? TakePressed(long chat)
+    {
+        if (_pressed is not { } pressed) return null;
+        _pressed = null;
+        var since = (long)System.Diagnostics.Stopwatch.GetElapsedTime(pressed.PressedAt).TotalMilliseconds;
+        if (pressed.Chat != chat || since > PressKeptMs) return null;
+        var done = pressed.Reading.IsCompleted;
+        var readMs = done && pressed.ReadAt != 0 ? (long)System.Diagnostics.Stopwatch.GetElapsedTime(pressed.PressedAt, pressed.ReadAt).TotalMilliseconds : since;
+        PerfProbe.ChatPressOpened(since, done, readMs);
+        return (pressed.Reading, pressed.Kept);
+    }
+
     /// <summary>Shows <paramref name="chat"/>; keeps the last few chats open (PERF-MEM-01).</summary>
     public async Task ShowAsync(ChatItemViewModel chat)
     {
@@ -394,7 +445,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _context = new ConversationContext(chat.IsGroup, TimeZoneInfo.Local, DateOnly.FromDateTime(DateTime.Now));
 
         _store?.SetActive(false);
-        var kept = _open.Any(open => open.Chat == chat.Id && open.IsOpen);
+        var pressed = TakePressed(chat.Id);
+        var kept = pressed?.Kept ?? _open.Any(open => open.Chat == chat.Id && open.IsOpen);
         var store = Keep(chat.Id);
         _store = store;
 
@@ -405,7 +457,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _ = ShowRingLaterAsync(store);
         try
         {
-            await store.OpenAsync();
+            await (pressed?.Reading ?? store.OpenAsync());
         }
         catch (EngineException ex)
         {

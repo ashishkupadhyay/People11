@@ -148,6 +148,7 @@ internal static class EnginePicture
         void Opened(object sender, RoutedEventArgs args)
         {
             Unhook();
+            PerfProbe.Noted(PerfProbe.LateWork.Picture);
             var total = (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
             PerfLog.Stage("media-shown", total);
             Measured(true, total);

@@ -55,15 +55,11 @@ public sealed class MediaDownloadTests
     }
 
     [TestMethod]
-    [DataRow(true, true, true, "MediaDownloadUnavailableOwn")]
-    [DataRow(true, false, false, "MediaDownloadUnavailableOwn")]
-    [DataRow(false, true, true, "MediaDownloadUnavailableGroupNamed")]
-    [DataRow(false, true, false, "MediaDownloadUnavailableGroup")]
-    [DataRow(false, false, true, "MediaDownloadUnavailableNamed")]
-    [DataRow(false, false, false, "MediaDownloadUnavailable")]
-    public void FlyoutText_FitsWhoSentItAndWhere(bool isOutgoing, bool isGroup, bool hasName, string expectedKey)
+    [DataRow(true, "MediaDownloadUnavailableOwn")]
+    [DataRow(false, "MediaDownloadUnavailable")]
+    public void FlyoutText_SendsSomeoneElsesFileToThePhone(bool isOutgoing, string expectedKey)
     {
-        Assert.AreEqual(expectedKey, MediaDownloadStrings.UnavailableTextKey(isOutgoing, isGroup, hasName));
+        Assert.AreEqual(expectedKey, MediaDownloadStrings.UnavailableTextKey(isOutgoing));
     }
 
     [TestMethod]

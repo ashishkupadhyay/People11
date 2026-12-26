@@ -17,7 +17,7 @@ public sealed class EngineMediaTests
         "MediaKindPhoto" => "photo",
         "MediaKindVideo" => "video",
         "MediaKindFile" => "file",
-        _ => key.StartsWith("MediaDownloadUnavailable", StringComparison.Ordinal) ? key + ":{0}:{1}" : key + ":{0}",
+        _ => key + ":{0}",
     };
 
     private static MediaRow Media(MediaState state = MediaState.Here, string? name = "12.jpg", long size = 1000, long side = 800) =>
@@ -90,13 +90,15 @@ public sealed class EngineMediaTests
     {
         var photo = Msg(1, 1, kind: MessageKind.Image);
 
-        Assert.AreEqual("MediaDownloadPhoneDidNotAnswer:{0}", EngineMedia.FailureText(photo, false, EngineError.NoAnswer, Text));
-        Assert.AreEqual("MediaDownloadCopyCantBeOpened:photo", EngineMedia.FailureText(photo, false, EngineError.Unreadable, Text));
-        StringAssert.Contains(EngineMedia.FailureText(photo, true, EngineError.Gone, Text), "photo");
+        Assert.AreEqual("MediaDownloadPhoneDidNotAnswer:{0}", EngineMedia.FailureText(photo, EngineError.NoAnswer, Text));
+        Assert.AreEqual("MediaDownloadCopyCantBeOpened:photo", EngineMedia.FailureText(photo, EngineError.Unreadable, Text));
+        // C5 retest 2: someone else's file sends the user to their phone, which may have kept a copy.
+        Assert.AreEqual("MediaDownloadUnavailable:photo", EngineMedia.FailureText(photo, EngineError.Gone, Text));
+        Assert.AreEqual("MediaDownloadUnavailableOwn:photo", EngineMedia.FailureText(photo with { Sender = new PersonRow(0, null, null, false) }, EngineError.Gone, Text));
         // C3a test: offline, the button came back too fast to read as an answer.
-        Assert.AreEqual("MediaDownloadNoConnection:{0}", EngineMedia.FailureText(photo, false, EngineError.Network, Text));
-        Assert.IsNull(EngineMedia.FailureText(photo, false, EngineError.Other, Text), "the button coming back says enough");
-        Assert.IsNull(EngineMedia.FailureText(photo, false, EngineError.Cancelled, Text));
+        Assert.AreEqual("MediaDownloadNoConnection:{0}", EngineMedia.FailureText(photo, EngineError.Network, Text));
+        Assert.IsNull(EngineMedia.FailureText(photo, EngineError.Other, Text), "the button coming back says enough");
+        Assert.IsNull(EngineMedia.FailureText(photo, EngineError.Cancelled, Text));
     }
 
     [TestMethod]

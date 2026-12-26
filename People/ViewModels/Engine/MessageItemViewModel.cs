@@ -178,23 +178,23 @@ public sealed partial class MessageItemViewModel : ObservableObject
     [ObservableProperty] public partial string CardIcon { get; private set; } = string.Empty;
 
     /// <summary>
-    /// Which of a card's four icons shows (UX-CHAT-70): its glyph or a drawn call icon, each plain or,
-    /// for a missed call, in the critical colour as the phone's is red. Properties, not an x:Bind
-    /// function of several values: the XAML compiler wrote code for that which doesn't build (CS0103).
+    /// Which of a card's icons shows (UX-CHAT-70): its Segoe glyph, or a call's People Icons one, plain or,
+    /// for a missed call, in the critical colour as the phone's is red (a missed call always has its own icon).
+    /// Properties, not an x:Bind function of several values: the XAML compiler wrote code for that which
+    /// doesn't build (CS0103).
     /// </summary>
     [ObservableProperty] public partial bool ShowPlainGlyph { get; private set; }
-
-    [ObservableProperty] public partial bool ShowMissedGlyph { get; private set; }
 
     [ObservableProperty] public partial bool ShowPlainCallIcon { get; private set; }
 
     [ObservableProperty] public partial bool ShowMissedCallIcon { get; private set; }
 
-    /// <summary>A card's glyph and words; a document has its own card with the file's state.</summary>
+    /// <summary>A call: its own card inside the bubble, the icon in a circle (UX-CHAT-70, C5 retest 2).</summary>
+    [ObservableProperty] public partial bool IsCallCard { get; private set; }
+
+    /// <summary>A card's glyph and words; a document and a call have cards of their own.</summary>
     [ObservableProperty] public partial bool ShowCardText { get; private set; }
 
-    /// <summary>A place's map says what it is: no glyph beside its words, as on the phone.</summary>
-    [ObservableProperty] public partial bool ShowCardGlyph { get; private set; }
 
     [ObservableProperty] public partial string Body { get; private set; } = string.Empty;
 
@@ -755,6 +755,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
             CardIcon = card.Icon;
         }
         var missed = card?.Missed == true;
+        IsCallCard = card?.Call == true;
         IsDocument = HasCard && row.Kind == MessageKind.Document;
         Place = HasCard ? MessageText.Place(row) : null;
         IsPlace = Place is not null;
@@ -764,14 +765,13 @@ public sealed partial class MessageItemViewModel : ObservableObject
         HasDocumentPicture = HasCard && IsDocument && (row.HasThumbnail || HasUsablePreview(row));
         IsVoice = HasCard && media is not null && EngineMedia.PlaysInBubble(row.Kind);
         if (IsVoice && VoiceBars.Length == 0) VoiceBars = VoiceWave.Heights(row.Kind == MessageKind.Voice ? media!.Waveform : null);
-        ShowCardText = HasCard && !IsDocument && !IsVoice;
+        ShowCardText = HasCard && !IsDocument && !IsVoice && !IsCallCard;
         ShowContactPerson(row);
-        ShowCardGlyph = ShowCardText && !HasPlacePicture && !IsSingleContact;
+        var glyph = (ShowCardText && !HasPlacePicture && !IsSingleContact) || IsCallCard;
         var drawn = CardIcon.Length > 0;
-        ShowPlainGlyph = ShowCardGlyph && !drawn && !missed;
-        ShowMissedGlyph = ShowCardGlyph && !drawn && missed;
-        ShowPlainCallIcon = ShowCardGlyph && drawn && !missed;
-        ShowMissedCallIcon = ShowCardGlyph && drawn && missed;
+        ShowPlainGlyph = glyph && !drawn;
+        ShowPlainCallIcon = glyph && drawn && !missed;
+        ShowMissedCallIcon = glyph && drawn && missed;
     }
 
     private bool HasUsablePreview(MessageRow row) => !_previewFailed && row.Preview is { State: not MediaState.Expired };

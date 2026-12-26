@@ -39,7 +39,40 @@ public sealed partial class PerfProbeTests
         Assert.StartsWith("detail video-frame: made by the source reader in 400 ms, making 300 ms, video 1920x1080 px, frame 60 KB, private working set 150.0 MB", lines[2]);
         Assert.StartsWith("detail video-frame: kept from before in 3 ms, making 0 ms, video 0x0 px, frame 60 KB", lines[3]);
         Assert.StartsWith("detail chat-open-settled: ", lines[4]);
-        Assert.MatchesRegex(new Regex(@"^detail chat-open-shown: \d+ ms after the click, 14 bubbles made before it, 120 ms after the bubbles were on the list, first bubble made after 10 ms, first layout after 90 ms, 3 layout passes, 2 frames before it$"), lines[5]);
+        Assert.MatchesRegex(new Regex(@"^detail chat-open-shown: \d+ ms after the click, 14 bubbles made before it, 120 ms after the bubbles were on the list, first bubble made after 10 ms, first layout after 90 ms, 3 layout passes, 2 frames before it, GC \d+ times \(gen1 \d+, gen2 \d+, asked by People \d+\), paused \d+ ms$"), lines[5]);
+    }
+
+    [TestMethod]
+    public void ThePressLine_SaysHowFarTheReadGotAndHoldsOnlyNumbers()
+    {
+        PerfProbe.ChatPressOpened(96, true, 31);
+        PerfProbe.ChatPressOpened(40, false, 40);
+
+        var lines = PerfLog.RecentLines().Where(line => line.StartsWith("detail chat-press: ", StringComparison.Ordinal)).TakeLast(2).ToList();
+
+        Assert.HasCount(2, lines);
+        foreach (var line in lines) Assert.MatchesRegex(NumbersOnly(), line);
+        Assert.AreEqual("detail chat-press: opened 96 ms after the press, its read done in 31 ms", lines[0]);
+        Assert.AreEqual("detail chat-press: opened 40 ms after the press, its read still running after 40 ms", lines[1]);
+    }
+
+    [TestMethod]
+    public void ThePassesLine_SaysWhatChangedBeforeEachPassAndHoldsOnlyNumbers()
+    {
+        PerfProbe.TakeLateWork();
+        PerfProbe.Noted(PerfProbe.LateWork.Highlight);
+        PerfProbe.Noted(PerfProbe.LateWork.Highlight);
+        PerfProbe.Noted(PerfProbe.LateWork.Photo);
+        var second = PerfProbe.PassNote(2, 74, 0.4, -12.6, 0, PerfProbe.TakeLateWork());
+        var third = PerfProbe.PassNote(3, 80, 31, 0, 2, PerfProbe.TakeLateWork());
+
+        PerfProbe.ChatOpenPasses([second, third]);
+        PerfProbe.ChatOpenPasses([]);
+
+        var line = PerfLog.RecentLines().Last(l => l.StartsWith("detail chat-open-passes: ", StringComparison.Ordinal));
+        Assert.MatchesRegex(NumbersOnly(), line);
+        Assert.AreEqual("detail chat-open-passes: pass 2 at 74 ms: offset moved 0 epx, list height -13 epx, header 0 epx, 2 highlights drawn, 0 pictures and 1 photos decoded, "
+            + "then pass 3 at 80 ms: offset moved 31 epx, list height 0 epx, header 2 epx, 0 highlights drawn, 0 pictures and 0 photos decoded", line);
     }
 
     [TestMethod]

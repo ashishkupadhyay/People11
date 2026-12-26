@@ -21,6 +21,55 @@ public static class PerfProbe
     /// <summary>How long the UI thread is watched after a chat opens.</summary>
     private const int UiWatchMs = 2_000;
     private static long s_lastChatOpen;
+    /// <summary>The GC's counts and pause time when the open started, for the open's line.</summary>
+    private static (int Gen0, int Gen1, int Gen2, TimeSpan Paused, int Asked) s_gcAtOpen;
+    private static int s_gcAsked;
+
+    /// <summary>
+    /// People asked for a collection (LeftChatCollector, PERF-MEM-03). The open's line tells these from the
+    /// rest: in the test app most full collections during opens were asked for by something else (C5 follow-up).
+    /// </summary>
+    public static void CollectionAsked() => Interlocked.Increment(ref s_gcAsked);
+    private static int s_lateHighlights, s_latePictures, s_latePhotos;
+
+    /// <summary>Work that can ask for another layout while a chat opens (C5 follow-up), counted until taken.</summary>
+    public enum LateWork
+    {
+        /// <summary>A mention's rounded highlight was drawn (EngineRichText).</summary>
+        Highlight,
+        /// <summary>A bubble's picture finished decoding (EnginePicture).</summary>
+        Picture,
+        /// <summary>A sender's or contact's photo finished decoding (EngineAvatar).</summary>
+        Photo,
+    }
+
+    /// <summary>One piece of <see cref="LateWork"/> was done. Any thread; costs an increment.</summary>
+    public static void Noted(LateWork work)
+    {
+        switch (work)
+        {
+            case LateWork.Highlight: Interlocked.Increment(ref s_lateHighlights); break;
+            case LateWork.Picture: Interlocked.Increment(ref s_latePictures); break;
+            default: Interlocked.Increment(ref s_latePhotos); break;
+        }
+    }
+
+    /// <summary>The late work noted since the last call, and starts counting again.</summary>
+    public static (int Highlights, int Pictures, int Photos) TakeLateWork() =>
+        (Interlocked.Exchange(ref s_lateHighlights, 0), Interlocked.Exchange(ref s_latePictures, 0), Interlocked.Exchange(ref s_latePhotos, 0));
+
+    /// <summary>
+    /// What changed before one more layout pass of an opening chat, after its first: the list's scroll
+    /// offset and height, the header's height, in epx, and the late work done meanwhile.
+    /// </summary>
+    public static string PassNote(int pass, long ms, double offset, double extent, double header, (int Highlights, int Pictures, int Photos) work) => Invariant(
+        $"pass {pass} at {ms} ms: offset moved {Math.Round(offset)} epx, list height {Math.Round(extent)} epx, header {Math.Round(header)} epx, {work.Highlights} highlights drawn, {work.Pictures} pictures and {work.Photos} photos decoded");
+
+    /// <summary>The passes after the first, before the open's first frame: what asked for each.</summary>
+    public static void ChatOpenPasses(IReadOnlyList<string> notes)
+    {
+        if (notes.Count > 0) PerfLog.Detail("chat-open-passes", string.Join(", then ", notes));
+    }
 
     /// <summary>Memory now: the private working set and the GC heap, in bytes.</summary>
     public readonly record struct Reading(long PrivateWorkingSet, long GcHeap, int Gen2Collections)
@@ -125,7 +174,11 @@ public static class PerfProbe
     // Chat opens
 
     /// <summary>A chat open starts reading.</summary>
-    public static void ChatOpenStarted() => Interlocked.Exchange(ref s_chatOpenStarted, Stopwatch.GetTimestamp());
+    public static void ChatOpenStarted()
+    {
+        s_gcAtOpen = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalPauseDuration(), Volatile.Read(ref s_gcAsked));
+        Interlocked.Exchange(ref s_chatOpenStarted, Stopwatch.GetTimestamp());
+    }
 
     /// <summary>The chat's messages were read and their bubbles' view models built.</summary>
     /// <param name="kept">The chat was still open from before (PERF-MEM-01), so nothing was read from the core.</param>
@@ -137,6 +190,15 @@ public static class PerfProbe
         PerfLog.Detail("chat-open-parts", Invariant(
             $"read {readMs} ms, built {buildMs} ms, {items} items, {pictures} with a picture, {videos} videos, {(kept ? "kept open" : "read anew")}, {preloaded} link pictures read first in {preloadMs} ms, {(idle < 0 ? "first open" : $"{idle} s since the last open")}, {Memory(Reading.Now())}"));
     }
+
+    /// <summary>
+    /// A chat opened from a press on its row, which started its read (C5 follow-up): from the press to the
+    /// open, which comes on the release, and whether the read was done by then. Not written for an open by
+    /// keyboard or touch, which has no such press.
+    /// </summary>
+    public static void ChatPressOpened(long sincePressMs, bool readDone, long readMs) =>
+        PerfLog.Detail("chat-press", Invariant(
+            $"opened {sincePressMs} ms after the press, {(readDone ? $"its read done in {readMs} ms" : $"its read still running after {readMs} ms")}"));
 
     /// <summary>The list has been laid out and scrolled into place, and the window is idle.</summary>
     public static void ChatOpenSettled()
@@ -161,7 +223,14 @@ public static class PerfProbe
         var started = Interlocked.Read(ref s_chatOpenStarted);
         if (started == 0) return;
         PerfLog.Detail("chat-open-shown", Invariant(
-            $"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after the click, {made} bubbles made before it, {shownMs} ms after the bubbles were on the list, first bubble made after {firstMadeMs} ms, first layout after {firstLayoutMs} ms, {layouts} layout passes, {frames} frames before it"));
+            $"{(long)Stopwatch.GetElapsedTime(started).TotalMilliseconds} ms after the click, {made} bubbles made before it, {shownMs} ms after the bubbles were on the list, first bubble made after {firstMadeMs} ms, first layout after {firstLayoutMs} ms, {layouts} layout passes, {frames} frames before it, {Collections()}"));
+    }
+
+    /// <summary>The GC since the open started: collections, how many reached gen1 and gen2, and the time it paused the app.</summary>
+    private static string Collections()
+    {
+        var at = s_gcAtOpen;
+        return Invariant($"GC {GC.CollectionCount(0) - at.Gen0} times (gen1 {GC.CollectionCount(1) - at.Gen1}, gen2 {GC.CollectionCount(2) - at.Gen2}, asked by People {Volatile.Read(ref s_gcAsked) - at.Asked}), paused {(long)(GC.GetTotalPauseDuration() - at.Paused).TotalMilliseconds} ms");
     }
 
     // The UI thread

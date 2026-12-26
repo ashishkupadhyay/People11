@@ -49,6 +49,8 @@ public sealed class MessageTextTests
         ["EngineNotice_remove"] = "{0} removed {1}",
         ["EngineNotice_subject"] = "{0} changed the group name to \u201C{1}\u201D",
         ["EngineNotice_ephemeral"] = "{0} turned on disappearing messages: {1}",
+        ["EngineNotice_default_timer"] = "{0} uses a default timer: {1}",
+        ["EngineNotice_default_timer_you"] = "You use a default timer: {0}",
         ["EngineNotice_locked"] = "{0} let only admins edit",
         ["EngineNotice_not_announcement"] = "{0} let all members send",
         ["EngineNotice_icon"] = "{0} changed this group's icon",
@@ -94,6 +96,10 @@ public sealed class MessageTextTests
         Msg(1, 1000, kind: MessageKind.System) with { Text = null, Sender = actor, Details = Json(details), Named = named.Length == 0 ? null : named };
 
     /// <summary>UX-CHAT-77: shared history and a message the phone keeps from linked devices.</summary>
+    /// <summary>A call's card: drawn as a card of its own (UX-CHAT-70).</summary>
+    private static MessageCard CallCard(string glyph, string title, string detail, string icon = "", bool Missed = false) =>
+        new(glyph, title, detail, icon, Missed, Call: true);
+
     [TestMethod]
     public void NoticeAndBody_SharedHistoryAndPhoneOnly()
     {
@@ -115,6 +121,11 @@ public sealed class MessageTextTests
         Assert.AreEqual("Ana Silva changed the group name to \u201CTrip\u201D", MessageText.Notice(Notice(Ana, """{"type":"subject","values":["Trip"]}""", [null]), Text));
         Assert.AreEqual("Ana Silva turned on disappearing messages: 7 days", MessageText.Notice(Notice(Ana, """{"type":"ephemeral","values":["604800"]}"""), Text));
         Assert.AreEqual("You turned off disappearing messages", MessageText.Notice(Notice(Me, """{"type":"ephemeral","values":["0"]}"""), Text));
+        // C5 retest 2: the history's default timer, its seconds and who set it; the history marks it the user's.
+        Assert.AreEqual("~Ben uses a default timer: 90 days", MessageText.Notice(Notice(Me, """{"type":"DISAPPEARING_MODE","values":["7776000","b@lid"]}""", null, Ben), Text));
+        Assert.AreEqual("You use a default timer: 90 days", MessageText.Notice(Notice(Me, """{"type":"DISAPPEARING_MODE","values":["7776000","m@lid"]}""", null, Me), Text));
+        Assert.AreEqual("Someone uses a default timer: 90 days", MessageText.Notice(Notice(Me, """{"type":"DISAPPEARING_MODE","values":["7776000","x@lid"]}"""), Text));
+        Assert.IsFalse(NoticeTypes.IsHidden(Notice(Me, """{"type":"DISAPPEARING_MODE","values":["7776000","b@lid"]}""")));
         Assert.AreEqual("Ana Silva changed the group", MessageText.Notice(Notice(Ana, """{"type":"something_new","values":[]}"""), Text));
         Assert.AreEqual("Ana Silva changed the group", MessageText.Notice(Notice(Ana, "null"), Text), "no details at all");
     }
@@ -160,9 +171,9 @@ public sealed class MessageTextTests
     {
         var missed = Notice(Ana, """{"type":"CALL_MISSED_VOICE","values":[]}""");
         Assert.IsFalse(ConversationLayout.IsNotice(missed), "a call is a bubble");
-        Assert.AreEqual(new MessageCard("", "Missed voice call", "", PeopleIcons.CardCallMissed, Missed: true), MessageText.Card(missed, Text));
+        Assert.AreEqual(CallCard("", "Missed voice call", "", PeopleIcons.CardCallMissed, Missed: true), MessageText.Card(missed, Text));
         Assert.AreEqual("Missed group video call", MessageText.Card(Notice(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""), Text).Title);
-        Assert.AreEqual(new MessageCard("", "Voice call", "No answer", PeopleIcons.CardCallOutbound), MessageText.Card(Notice(Me, """{"type":"CALL_MISSED_VOICE","values":[]}"""), Text));
+        Assert.AreEqual(CallCard("", "Voice call", "No answer", PeopleIcons.CardCallOutbound), MessageText.Card(Notice(Me, """{"type":"CALL_MISSED_VOICE","values":[]}"""), Text));
 
         Assert.IsTrue(NoticeTypes.IsHidden(Notice(Ana, """{"type":"E2E_IDENTITY_CHANGED","values":[]}""")), "no words for it: hidden");
         Assert.IsTrue(NoticeTypes.IsHidden(Notice(Ana, """{"type":"BIZ_PRIVACY_MODE_TO_BSP","values":[]}""")));
@@ -178,8 +189,8 @@ public sealed class MessageTextTests
         var answered = Notice(Ana, """{"type":"call_answered_video","values":[]}""");
         Assert.IsFalse(ConversationLayout.IsNotice(answered), "a call is a bubble");
         Assert.IsFalse(NoticeTypes.IsHidden(answered));
-        Assert.AreEqual(new MessageCard("\uE714", "Video call", "Answered on another device"), MessageText.Card(answered, Text));
-        Assert.AreEqual(new MessageCard("", "Missed call", "", PeopleIcons.CardCallMissed, Missed: true), MessageText.Card(Notice(Ana, """{"type":"call_missed","values":[]}"""), Text));
+        Assert.AreEqual(CallCard("\uE714", "Video call", "Answered on another device"), MessageText.Card(answered, Text));
+        Assert.AreEqual(CallCard("", "Missed call", "", PeopleIcons.CardCallMissed, Missed: true), MessageText.Card(Notice(Ana, """{"type":"call_missed","values":[]}"""), Text));
     }
 
     /// <summary>
@@ -190,16 +201,16 @@ public sealed class MessageTextTests
     public void Calls_HaveAnIconForEachCaseAndNoLength()
     {
         MessageCard Card(PersonRow who, string details) => MessageText.Card(Notice(who, details), Text);
-        Assert.AreEqual(new MessageCard("\uE77E", "Voice call", "Answered on another device"), Card(Ana, """{"type":"call_answered_voice","values":[],"seconds":8}"""));
-        Assert.AreEqual(new MessageCard("\uE77E", "Voice call", "Answered on another device"), Card(Ana, """{"type":"call_answered_voice","values":[]}"""));
+        Assert.AreEqual(CallCard("\uE77E", "Voice call", "Answered on another device"), Card(Ana, """{"type":"call_answered_voice","values":[],"seconds":8}"""));
+        Assert.AreEqual(CallCard("\uE77E", "Voice call", "Answered on another device"), Card(Ana, """{"type":"call_answered_voice","values":[]}"""));
         // C4 retest 3: while it rings, not yet missed, and not red.
-        Assert.AreEqual(new MessageCard("\uE77E", "Incoming voice call", ""), Card(Ana, """{"type":"call_ringing_voice","values":[]}"""));
-        Assert.AreEqual(new MessageCard("\uE714", "Incoming video call", "", ""), Card(Ana, """{"type":"call_ringing_video","values":[]}"""));
-        Assert.AreEqual(new MessageCard("\uF405", "Voice call", "Declined on another device"), Card(Ana, """{"type":"call_declined_voice","values":[]}"""));
-        Assert.AreEqual(new MessageCard("", "Missed video call", "", PeopleIcons.CardVideoMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_VIDEO","values":[]}"""));
-        Assert.AreEqual(new MessageCard("", "Missed group voice call", "", PeopleIcons.CardCallMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VOICE","values":[]}"""));
-        Assert.AreEqual(new MessageCard("", "Missed group video call", "", PeopleIcons.CardVideoMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""));
-        Assert.AreEqual(new MessageCard("\uE714", "Video call", "No answer"), Card(Me, """{"type":"CALL_MISSED_VIDEO","values":[],"seconds":10}"""));
+        Assert.AreEqual(CallCard("\uE77E", "Incoming voice call", ""), Card(Ana, """{"type":"call_ringing_voice","values":[]}"""));
+        Assert.AreEqual(CallCard("\uE714", "Incoming video call", "", ""), Card(Ana, """{"type":"call_ringing_video","values":[]}"""));
+        Assert.AreEqual(CallCard("\uF405", "Voice call", "Declined on another device"), Card(Ana, """{"type":"call_declined_voice","values":[]}"""));
+        Assert.AreEqual(CallCard("", "Missed video call", "", PeopleIcons.CardVideoMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_VIDEO","values":[]}"""));
+        Assert.AreEqual(CallCard("", "Missed group voice call", "", PeopleIcons.CardCallMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VOICE","values":[]}"""));
+        Assert.AreEqual(CallCard("", "Missed group video call", "", PeopleIcons.CardVideoMissed, Missed: true), Card(Ana, """{"type":"CALL_MISSED_GROUP_VIDEO","values":[]}"""));
+        Assert.AreEqual(CallCard("\uE714", "Video call", "No answer"), Card(Me, """{"type":"CALL_MISSED_VIDEO","values":[],"seconds":10}"""));
     }
 
     [TestMethod]

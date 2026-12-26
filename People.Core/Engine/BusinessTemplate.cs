@@ -38,7 +38,9 @@ public sealed record BusinessTemplate(string? Title, string? Footer, IReadOnlyLi
 {
     public static BusinessTemplate? Of(MessageRow row)
     {
-        if (row.Kind != MessageKind.Text || row.Revoked
+        // A business message with a picture, video or document above its words is that media (UX-CHAT-91),
+        // and keeps its footer and buttons: the core sends them for these four kinds only.
+        if (row.Kind is not (MessageKind.Text or MessageKind.Image or MessageKind.Video or MessageKind.Document) || row.Revoked
             || row.Details is not { ValueKind: JsonValueKind.Object } details
             || !details.TryGetProperty("template", out var template) || template.ValueKind != JsonValueKind.Object)
         {

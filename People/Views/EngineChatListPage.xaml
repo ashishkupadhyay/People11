@@ -43,7 +43,9 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <Grid Width="48" Height="48" Margin="0,0,12,0">
+                <!-- Messages disappear: a timer in a round cut-out at the photo's lower right, as on the phone (UX-CHAT-84,
+                     C5 retest 2). A real hole (AvatarNotch), so Mica, hover and selection show through it in every theme. -->
+                <Grid Width="48" Height="48" Margin="0,0,12,0" helpers:AvatarNotch.Diameter="20" helpers:AvatarNotch.IsOn="{x:Bind HasTimer, Mode=OneWay}">
                     <PersonPicture Width="48" Height="48"
                                    IsGroup="{x:Bind ShowsGroupGlyph, Mode=OneWay}"
                                    Initials="{x:Bind Initials, Mode=OneWay}"
@@ -51,16 +53,11 @@
                                    helpers:ParticipantAccent.AvatarSeed="{x:Bind ColorSeed}"
                                    helpers:EngineAvatar.Path="{x:Bind PicturePath, Mode=OneWay}"
                                    AutomationProperties.AccessibilityView="Raw" />
-                    <!-- Messages disappear: a timer at the photo's lower right, as on the phone (UX-CHAT-84). Loaded only
-                         for such a chat. No ring: the list is on Mica, which a solid ring wouldn't match. -->
-                    <Border x:Name="TimerBadge" x:Load="{x:Bind HasTimer, Mode=OneWay}"
-                            Width="18" Height="18" CornerRadius="9"
-                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-2,-2"
-                            Background="{ThemeResource AppAccentBrush}"
-                            AutomationProperties.AccessibilityView="Raw">
-                        <FontIcon FontFamily="{StaticResource PeopleIconsFontFamily}" Glyph="&#xE104;" FontSize="12" IsTextScaleFactorEnabled="False"
-                                  Foreground="{ThemeResource AppAccentForegroundBrush}" />
-                    </Border>
+                    <!-- In the hole, in the secondary text colour, no fill; loaded only for such a chat. -->
+                    <FontIcon x:Name="TimerIcon" x:Load="{x:Bind HasTimer, Mode=OneWay}" Width="20" Height="20"
+                              HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-2"
+                              FontFamily="{StaticResource PeopleIconsFontFamily}" Glyph="&#xE104;" FontSize="12" IsTextScaleFactorEnabled="False"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
                 </Grid>
 
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -152,8 +149,10 @@
                         <FontIcon Glyph="&#xE74F;" FontSize="12" VerticalAlignment="Center"
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                   Visibility="{x:Bind IsMuted, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <!-- Filled, as on the phone (UX-CHAT-85, C5 retest): Segoe Fluent PinFill. -->
-                        <FontIcon Glyph="&#xE842;" FontSize="12" VerticalAlignment="Center"
+                        <!-- Filled, the whole pin with its needle, as on the phone (UX-CHAT-85, C5 retest 2): People Icons'
+                             PinnedChat, Fluent's pin_12_filled. Segoe Fluent's PinFill has only the head. -->
+                        <FontIcon FontFamily="{StaticResource PeopleIconsFontFamily}" Glyph="&#xE015;" FontSize="12" VerticalAlignment="Center"
+                                  IsTextScaleFactorEnabled="False" AutomationProperties.AccessibilityView="Raw"
                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                   Visibility="{x:Bind IsPinned, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                         <InfoBadge Value="{x:Bind Badge, Mode=OneWay}"

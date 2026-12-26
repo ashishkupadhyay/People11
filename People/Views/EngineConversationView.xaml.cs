@@ -163,6 +163,9 @@ public sealed partial class EngineConversationView : UserControl
         var target = ScrollToOpening(item);
         if (target is null)
         {
+            // Nothing to scroll to: the jump button never shows in an empty chat (C5 retest 2: it showed in a
+            // chat whose one notice People had no words for).
+            ViewModel.IsAtBottom = true;
             ViewModel.FirstScreenShown = true;
             return;
         }
@@ -200,6 +203,9 @@ public sealed partial class EngineConversationView : UserControl
     private long _firstLayoutTicks;
     private long _firstMadeTicks;
     private EventHandler<object>? _firstFrame;
+    /// <summary>The list's offset and height and the header's height at the last pass, and what changed before each later one.</summary>
+    private (double Offset, double Extent, double Header) _lastPass;
+    private readonly List<string> _passNotes = [];
 
     /// <summary>
     /// The list's cache of screens above and below, once the first screen is drawn (CacheLength 1 in the
@@ -239,6 +245,8 @@ public sealed partial class EngineConversationView : UserControl
         _layoutsSinceOpen = 0;
         _firstLayoutTicks = 0;
         _firstMadeTicks = 0;
+        _passNotes.Clear();
+        People.Core.Diagnostics.PerfProbe.TakeLateWork();
         CacheOnlyTheScreen(true);
         var frames = 0;
         _firstFrame = (_, _) =>
@@ -262,6 +270,7 @@ public sealed partial class EngineConversationView : UserControl
             var firstMade = _firstMadeTicks == 0 ? -1 : (long)System.Diagnostics.Stopwatch.GetElapsedTime(giveUp, _firstMadeTicks).TotalMilliseconds;
             People.Core.Diagnostics.PerfProbe.ChatOpenShown(_madeSinceOpen,
                 (long)System.Diagnostics.Stopwatch.GetElapsedTime(giveUp).TotalMilliseconds, firstLayout, _layoutsSinceOpen, frames, firstMade);
+            People.Core.Diagnostics.PerfProbe.ChatOpenPasses(_passNotes);
         };
         MessagesList.LayoutUpdated += OnListLaidOut;
         CompositionTarget.Rendered += OnRendered;
@@ -272,7 +281,19 @@ public sealed partial class EngineConversationView : UserControl
     private void OnListLaidOut(object? sender, object e)
     {
         _layoutsSinceOpen++;
-        if (_firstLayoutTicks == 0) _firstLayoutTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        var now = (Offset: _scroller?.VerticalOffset ?? 0, Extent: _scroller?.ExtentHeight ?? 0, Header: HeaderTitleArea.ActualHeight);
+        var work = People.Core.Diagnostics.PerfProbe.TakeLateWork();
+        if (_firstLayoutTicks == 0)
+        {
+            _firstLayoutTicks = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+        else if (_passNotes.Count < 3)
+        {
+            // Measurements (PerfProbe): what changed before this pass, which the first frame waits for.
+            var ms = (long)System.Diagnostics.Stopwatch.GetElapsedTime(_firstLayoutTicks).TotalMilliseconds;
+            _passNotes.Add(People.Core.Diagnostics.PerfProbe.PassNote(_layoutsSinceOpen, ms, now.Offset - _lastPass.Offset, now.Extent - _lastPass.Extent, now.Header - _lastPass.Header, work));
+        }
+        _lastPass = now;
     }
 
     /// <summary>How far the messages slide up as a chat opens (UX-MOTION-07).</summary>

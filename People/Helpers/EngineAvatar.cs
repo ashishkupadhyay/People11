@@ -34,11 +34,14 @@ public static class EngineAvatar
         }
         var side = double.IsNaN(picture.Width) || picture.Width <= 0 ? 48 : picture.Width;
         // A file that is gone fails to open; the initials stay.
-        picture.ProfilePicture = new BitmapImage
+        var photo = new BitmapImage
         {
             DecodePixelType = DecodePixelType.Logical,
             DecodePixelWidth = (int)side,
-            UriSource = new System.Uri(path),
         };
+        // Measurements (PerfProbe): a photo decoded while a chat opens can ask for another layout.
+        photo.ImageOpened += (_, _) => People.Core.Diagnostics.PerfProbe.Noted(People.Core.Diagnostics.PerfProbe.LateWork.Photo);
+        photo.UriSource = new System.Uri(path);
+        picture.ProfilePicture = photo;
     }
 }

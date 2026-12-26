@@ -24,10 +24,9 @@ public sealed partial class EngineConversationView
             return;
         }
         if (target.Kind != SpanTargetKind.Number) return;
-        // Inside the window, so WinUI moves it left of the number when the number is near the right edge (C5
-        // retest: the menu ran past the window's edge). A menu opened at a point in the words is small, and
-        // it fits the narrowest window (UX-CTRL-11).
-        var menu = new MenuFlyout { ShouldConstrainToRootBounds = true };
+        // A menu in its own window, as WinUI opens one by default: below and right of the number, also past the
+        // window's edge, which Ashish likes (UX-CTRL-11, C5 retest 2).
+        var menu = new MenuFlyout();
         if (target.Chat is { } numberChat)
         {
             var chatWith = new MenuFlyoutItem { Text = Helpers.AppStrings.Format("EngineNumberChatWith", written), Icon = new FontIcon { Glyph = "\uE8BD" } };
@@ -37,7 +36,7 @@ public sealed partial class EngineConversationView
         var copy = new MenuFlyoutItem { Text = Helpers.AppStrings.Get("EngineNumberCopy"), Icon = new FontIcon { Glyph = "\uE8C8" } };
         copy.Click += (_, _) => CopyNumber(written);
         menu.Items.Add(copy);
-        // At the number itself: the text's place in the block, below its line.
+        // At the number itself, below its line; without a point the menu would open at the whole block.
         var at = link.ContentStart.GetCharacterRect(Microsoft.UI.Xaml.Documents.LogicalDirection.Forward);
         menu.ShowAt(block, new FlyoutShowOptions { Position = new Windows.Foundation.Point(at.X, at.Bottom), Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft });
     }

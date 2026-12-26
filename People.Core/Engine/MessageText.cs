@@ -9,7 +9,8 @@ namespace People.Core.Engine;
 /// <param name="Glyph">A Segoe Fluent Icons code point.</param>
 /// <param name="Icon">A People Icons glyph where Segoe Fluent Icons has none (<see cref="PeopleIcons"/>); then <paramref name="Glyph"/> is unused.</param>
 /// <param name="Missed">Shown in the critical colour, as the phone shows a missed call in red (UX-CHAT-70).</param>
-public sealed record MessageCard(string Glyph, string Title, string Detail, string Icon = "", bool Missed = false);
+/// <param name="Call">A call's card, drawn as a card of its own inside the bubble (UX-CHAT-70).</param>
+public sealed record MessageCard(string Glyph, string Title, string Detail, string Icon = "", bool Missed = false, bool Call = false);
 
 /// <summary>The preview a sender attached to a link (UX-CHAT-31): nothing is fetched for it (SEC-FILE-09).</summary>
 /// <param name="Host">The real host, in its ASCII form, so a look-alike name shows as what it is (SEC-FILE-05).</param>
@@ -212,7 +213,9 @@ public static class MessageText
     /// is "Incoming voice call", not yet red (C4 retest 3: it read "Missed" while the phone still rang).
     /// No length: none ever came, and it was settled that none shows (C5 retest, UX-CHAT-82).
     /// </summary>
-    public static MessageCard CallCard(CallNotice call, bool mine, Func<string, string> text)
+    public static MessageCard CallCard(CallNotice call, bool mine, Func<string, string> text) => CallCase(call, mine, text) with { Call = true };
+
+    private static MessageCard CallCase(CallNotice call, bool mine, Func<string, string> text)
     {
         var title = text(call.Video ? "EngineCallVideo" : "EngineCallVoice");
         // A group call has its own icon whatever happened to it; so does a video call, as Segoe Fluent
@@ -279,6 +282,18 @@ public static class MessageText
                 return seconds <= 0
                     ? string.Format(CultureInfo.CurrentCulture, text(TimerOff), actor)
                     : string.Format(CultureInfo.CurrentCulture, text("EngineNotice_ephemeral"), actor, TimerLength(seconds, text));
+            case "default_timer":
+                // The history's values (C5 store copy): the timer's seconds and who set the default. The phone:
+                // "<name> uses a default timer for disappearing messages in new chats. New messages will
+                // disappear from this chat 90 days after they're sent, except when kept."
+                var length = values.Count > 0 && long.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var timer) && timer > 0
+                    ? TimerLength(timer, text)
+                    : null;
+                var owner = Named(row, values, 1);
+                if (length is null) break;
+                return owner is { IsMe: true }
+                    ? string.Format(CultureInfo.CurrentCulture, text("EngineNotice_default_timer_you"), length)
+                    : string.Format(CultureInfo.CurrentCulture, text("EngineNotice_default_timer"), owner is null ? text(Someone) : SenderName(owner, text), length);
             case "subject":
                 return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_subject"), actor, values.FirstOrDefault() ?? string.Empty);
             case "left" or "joined":

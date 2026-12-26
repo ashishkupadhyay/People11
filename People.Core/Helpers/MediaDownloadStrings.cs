@@ -9,24 +9,17 @@ namespace People.Core.Helpers;
 public static class MediaDownloadStrings
 {
     /// <summary>
-    /// The flyout's text for a file that is gone. Each key's string has one placeholder, the kind
-    /// ("photo", "video", "file"), and the "Named" ones a second, the sender's name:
+    /// The flyout's text for a file the server and the sender's phone no longer have. Its one
+    /// placeholder is the kind ("photo", "video", "file"):
     /// <list type="bullet">
-    /// <item>the user's own message (sent from the phone): "Send it again if you still have it."</item>
-    /// <item>a group message: "Ask {sender} to send it to the group again."</item>
-    /// <item>a direct chat: "Ask {sender} to send it again."</item>
-    /// <item>no name known: "the sender" instead of a name.</item>
+    /// <item>the user's own message, sent from the phone, which said it no longer has the file:
+    /// "Send it again if you still have it."</item>
+    /// <item>someone else's: "This photo isn't available on this PC. Open the chat on your phone to see it."
+    /// The user's phone may have kept its own copy: a business's picture was there in the C5 retest 2
+    /// while the business answered that it no longer had it. Asking a business to send it again does nothing.</item>
     /// </list>
     /// </summary>
-    public static string UnavailableTextKey(bool isOutgoing, bool isGroup, bool hasSenderName) =>
-        isOutgoing ? "MediaDownloadUnavailableOwn"
-        : (isGroup, hasSenderName) switch
-        {
-            (true, true) => "MediaDownloadUnavailableGroupNamed",
-            (true, false) => "MediaDownloadUnavailableGroup",
-            (false, true) => "MediaDownloadUnavailableNamed",
-            _ => "MediaDownloadUnavailable",
-        };
+    public static string UnavailableTextKey(bool isOutgoing) => isOutgoing ? "MediaDownloadUnavailableOwn" : "MediaDownloadUnavailable";
 
     /// <summary>The kind word for the flyout text: "photo", "video", "audio" or "file".</summary>
     public static string KindKey(MessageContentType type) => type switch

@@ -469,6 +469,13 @@ public class ThemeService : IThemeService
         SetOrMutateBrush("QuotedOutgoingSenderBrush", quotedOutSender);
         SetOrMutateBrush("QuotedOutgoingTextBrush", quotedOutText);
 
+        // A call's card a little darker than its bubble, the circle behind its icon a little lighter than the card,
+        // from the bubble itself so it holds for the accent, the brand green and both themes (UX-CHAT-70).
+        SetOrMutateBrush("CallCardIncomingBrush", CallCard(incomingBg, incomingText));
+        SetOrMutateBrush("CallCardIncomingCircleBrush", CallCircle(incomingBg, incomingText));
+        SetOrMutateBrush("CallCardOutgoingBrush", CallCard(outgoingBubbleBg, outgoingBubbleText));
+        SetOrMutateBrush("CallCardOutgoingCircleBrush", CallCircle(outgoingBubbleBg, outgoingBubbleText));
+
         SetOrMutateBrush("TextControlSelectionHighlightColor", effectiveAccent);
 
         // InfoBar's Informational icon reads SystemFillColorAttentionBrush (the system accent,
@@ -543,6 +550,21 @@ public class ThemeService : IThemeService
                 SetOrMutateBrush(key, effectiveAccent);
             }
         }
+    }
+
+    // A bubble with dark words is light: its card only a little darker, the circle near white. A bubble with light
+    // words is dark: a deeper card and a circle a little lighter. The words decide, not the bubble, so the dark
+    // theme's light accent keeps its dark icon readable (UX-CHAT-70, C5 retest 2).
+    private static Windows.UI.Color CallCard(Windows.UI.Color bubble, Windows.UI.Color text) =>
+        Mix(bubble, Microsoft.UI.Colors.Black, GetRelativeLuminance(text) < 0.5 ? 0.06 : 0.18);
+
+    private static Windows.UI.Color CallCircle(Windows.UI.Color bubble, Windows.UI.Color text) =>
+        Mix(CallCard(bubble, text), Microsoft.UI.Colors.White, GetRelativeLuminance(text) < 0.5 ? 0.7 : 0.08);
+
+    private static Windows.UI.Color Mix(Windows.UI.Color from, Windows.UI.Color to, double amount)
+    {
+        byte Part(byte a, byte b) => (byte)Math.Round(a + (b - a) * amount);
+        return ColorHelper.FromArgb(255, Part(from.R, to.R), Part(from.G, to.G), Part(from.B, to.B));
     }
 
     private static double GetRelativeLuminance(Windows.UI.Color c)

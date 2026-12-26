@@ -59,6 +59,11 @@ public sealed partial class EngineChatListPage : Page
         };
         Loaded += (_, _) => ViewModel.Conversation.ShowBack = LayoutStates.CurrentState == NarrowState;
 
+        // A press on a row starts reading its chat; the list selects on the release (C5 follow-up).
+        // Handled events too: the row's ListViewItem marks the press handled.
+        ChatsList.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(Chats_PointerPressed), true);
+        ArchivedList.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(Chats_PointerPressed), true);
+
         // A list gets its template when it is first shown, so look again when its size changes.
         ChatsList.SizeChanged += (_, _) => WatchScrolling(ChatsList);
         ArchivedList.SizeChanged += (_, _) => WatchScrolling(ArchivedList);
@@ -98,6 +103,17 @@ public sealed partial class EngineChatListPage : Page
     private void Chats_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (sender is ListView { SelectedItem: ChatItemViewModel chat }) _ = ViewModel.OpenChatAsync(chat);
+    }
+
+    /// <summary>
+    /// The left button or a pen's tip on a row. Not touch: there a press mostly starts a pan of the list,
+    /// and each would read a chat for nothing.
+    /// </summary>
+    private void Chats_PointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch || sender is not UIElement list) return;
+        if (!e.GetCurrentPoint(list).Properties.IsLeftButtonPressed) return;
+        if ((e.OriginalSource as FrameworkElement)?.DataContext is ChatItemViewModel chat) ViewModel.PrepareChat(chat);
     }
 
     /// <summary>The header's Back: to the chat a contact card's "Message" left, or out of the chat.</summary>

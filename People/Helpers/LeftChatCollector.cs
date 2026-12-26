@@ -65,6 +65,7 @@ internal sealed class LeftChatCollector(DispatcherQueue queue, Func<bool> busy)
         }
         _lastAsk = Stopwatch.GetTimestamp();
         _lowest = now > 0 ? now : long.MaxValue;
+        PerfProbe.CollectionAsked();
         _ = Task.Run(() => GC.Collect(2, GCCollectionMode.Forced, blocking: false));
     }
 }

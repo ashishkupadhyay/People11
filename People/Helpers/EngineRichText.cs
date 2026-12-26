@@ -133,11 +133,16 @@ public static class EngineRichText
 
     /// <summary>
     /// The rounded highlights of one block: a canvas put first in the block's parent grid, under the words.
-    /// They are drawn again after the block's next layout (new words, a new width or theme).
+    /// The canvas goes in as the words are set, before the bubble's first layout, and the highlights are
+    /// drawn when that layout sizes the block: a canvas or highlights added after it asked the whole list
+    /// for a second layout pass before the chat's first frame (C5 follow-up). Drawn again after a later
+    /// layout for new words, and on a new width.
     /// </summary>
     private sealed class Marks
     {
-        private const double Radius = 4, PadX = 2;
+        // 1.5 epx either side of the letters leaves most of a space between the highlight and the next word,
+        // the same on both sides (C5 retest 2: "@all" almost touched the word after it).
+        private const double Radius = 4, PadX = 1.5;
         private readonly RichTextBlock _block;
         private Canvas? _layer;
         private bool _waiting;
@@ -146,6 +151,7 @@ public static class EngineRichText
         {
             _block = block;
             block.SizeChanged += (_, _) => Draw();
+            Layer();
         }
 
         public List<Run> Runs { get; } = [];
@@ -158,9 +164,20 @@ public static class EngineRichText
 
         public void DrawAfterLayout()
         {
-            if (Runs.Count == 0 || _waiting) return;
+            // Not laid out yet: its first layout sizes it, and SizeChanged draws them then.
+            if (Runs.Count == 0 || _waiting || _block.ActualWidth <= 0) return;
             _waiting = true;
             _block.LayoutUpdated += OnLayoutUpdated;
+        }
+
+        /// <summary>The canvas, first in the block's grid; null while the block has no grid.</summary>
+        private Canvas? Layer()
+        {
+            if (_layer is not null || _block.Parent is not Grid grid) return _layer;
+            _layer = new Canvas { IsHitTestVisible = false };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_layer, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            grid.Children.Insert(0, _layer);
+            return _layer;
         }
 
         private void OnLayoutUpdated(object? sender, object e)
@@ -173,14 +190,8 @@ public static class EngineRichText
         private void Draw()
         {
             _layer?.Children.Clear();
-            if (Runs.Count == 0 || GetHighlightBackground(_block) is not { } fill) return;
-            if (_layer is null)
-            {
-                if (_block.Parent is not Grid grid) return;
-                _layer = new Canvas { IsHitTestVisible = false };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_layer, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-                grid.Children.Insert(0, _layer);
-            }
+            if (Runs.Count == 0 || GetHighlightBackground(_block) is not { } fill || Layer() is not { } layer) return;
+            People.Core.Diagnostics.PerfProbe.Noted(People.Core.Diagnostics.PerfProbe.LateWork.Highlight);
             foreach (var run in Runs)
             {
                 foreach (var line in Lines(run))
@@ -195,7 +206,7 @@ public static class EngineRichText
                     };
                     Canvas.SetLeft(mark, line.X - PadX);
                     Canvas.SetTop(mark, line.Y);
-                    _layer.Children.Add(mark);
+                    layer.Children.Add(mark);
                 }
             }
         }
@@ -208,7 +219,11 @@ public static class EngineRichText
             for (var i = 0; i < length; i++)
             {
                 var start = run.ContentStart.GetPositionAtOffset(i, LogicalDirection.Forward).GetCharacterRect(LogicalDirection.Forward);
-                var end = run.ContentStart.GetPositionAtOffset(i + 1, LogicalDirection.Forward).GetCharacterRect(LogicalDirection.Backward);
+                // A letter ends where the next one starts. Backward, the rectangle is the letter's own start, which
+                // left the last letter out: the highlight ended 2 epx inside it on the right (C5 retest 2).
+                var after = run.ContentStart.GetPositionAtOffset(i + 1, LogicalDirection.Forward);
+                var end = after.GetCharacterRect(LogicalDirection.Forward);
+                if (Math.Abs(end.Y - start.Y) >= 0.5) end = after.GetCharacterRect(LogicalDirection.Backward);
                 if (end.X < start.X || start.Height <= 0) continue;
                 if (lines.Count > 0 && Math.Abs(lines[^1].Y - start.Y) < 0.5)
                 {

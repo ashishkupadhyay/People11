@@ -113,7 +113,7 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// The error bar's words for a failed download, or <see langword="null"/> when the bubble's
     /// download button is enough (UX-CHAT-34). Strings come from <c>.resw</c> through <paramref name="text"/>.
     /// </summary>
-    public static string? FailureText(MessageRow row, bool isGroup, EngineError error, Func<string, string> text)
+    public static string? FailureText(MessageRow row, EngineError error, Func<string, string> text)
     {
         var kind = text(MediaDownloadStrings.KindKey(row.Kind switch
         {
@@ -128,9 +128,7 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
         switch (FailureOf(error))
         {
             case MediaDownloadFailure.Unavailable:
-                var name = row.Sender.Name is { Length: > 0 } ? MessageText.SenderName(row.Sender, text) : null;
-                var key = MediaDownloadStrings.UnavailableTextKey(row.IsMine, isGroup, name is not null);
-                return string.Format(culture, text(key), kind, name);
+                return string.Format(culture, text(MediaDownloadStrings.UnavailableTextKey(row.IsMine)), kind);
             case MediaDownloadFailure.PhoneDidNotAnswer:
                 return text("MediaDownloadPhoneDidNotAnswer");
             case MediaDownloadFailure.CopyCantBeOpened:

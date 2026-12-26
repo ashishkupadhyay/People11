@@ -41,6 +41,8 @@ public static class NoticeTypes
         ["GROUP_PARTICIPANT_CHANGE_NUMBER"] = "changed_number",
         ["INDIVIDUAL_CHANGE_NUMBER"] = "changed_number",
         ["CHANGE_EPHEMERAL_SETTING"] = "ephemeral",
+        // Someone's default timer for new chats (C5 retest 2): its values are the timer's seconds and who.
+        ["DISAPPEARING_MODE"] = "default_timer",
         ["E2E_ENCRYPTED"] = "encrypted",
         ["E2E_ENCRYPTED_NOW"] = "encrypted",
         ["PINNED_MESSAGE_IN_CHAT"] = "pinned",

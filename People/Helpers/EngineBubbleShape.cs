@@ -37,15 +37,15 @@ public static class EngineBubbleShape
     public static Thickness Inside(bool frameless) => frameless ? new Thickness(0) : new Thickness(8, 6, 8, 6);
 
     /// <summary>
-    /// In a bubble with a frame, a picture, a document's card or a link's preview reaches to 4 epx of
-    /// its edges, as on the phone (C3a test), while words keep the 8 epx inside.
-    /// </summary>
-    /// <summary>
     /// A received voice note's time ends under the waveform's end, left of the photo (UX-CHAT-56): the
     /// photo's 44 epx, 6 between, and the bars' 9 epx inset.
     /// </summary>
     public static Thickness TheirVoiceTime(bool voice) => new(0, 0, voice ? 59 : 0, 0);
 
+    /// <summary>
+    /// In a bubble with a frame, a picture, a document's card or a link's preview reaches to 4 epx of
+    /// its edges, as on the phone (C3a test), while words keep the 8 epx inside.
+    /// </summary>
     public static Thickness PictureInset(bool frameless) => frameless ? new Thickness(0) : new Thickness(-4, -2, -4, 0);
 
     /// <summary>The corners inside the bubble's: its 8 less the 4 of the inset.</summary>

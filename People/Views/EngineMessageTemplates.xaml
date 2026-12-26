@@ -87,17 +87,6 @@
                             <FontIcon Glyph="{x:Bind CardGlyph, Mode=OneWay}" FontSize="20" VerticalAlignment="Top" Margin="0,2,0,0"
                                       Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                       Visibility="{x:Bind ShowPlainGlyph, Mode=OneWay}" />
-                            <!-- A call's own icon, red when missed, loaded only for such a card (UX-CHAT-70). -->
-                            <FontIcon x:Name="MissedGlyphIn" x:Load="{x:Bind ShowMissedGlyph, Mode=OneWay}"
-                                      Glyph="{x:Bind CardGlyph, Mode=OneWay}" FontSize="20" VerticalAlignment="Top" Margin="0,2,0,0"
-                                      Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
-                            <!-- An outgoing or group call, which Segoe Fluent Icons has no glyph for: People Icons (UX-ICON-05). -->
-                            <FontIcon x:Name="CallIconIn" x:Load="{x:Bind ShowPlainCallIcon, Mode=OneWay}"
-                                      FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False" AutomationProperties.AccessibilityView="Raw" Glyph="{x:Bind CardIcon, Mode=OneWay}" FontSize="20"
-                                      VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
-                            <FontIcon x:Name="MissedIconIn" x:Load="{x:Bind ShowMissedCallIcon, Mode=OneWay}"
-                                      FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False" AutomationProperties.AccessibilityView="Raw" Glyph="{x:Bind CardIcon, Mode=OneWay}" FontSize="20"
-                                      VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
                             <!-- One shared contact: their photo or initials, as on Android (C3c, UX-CHAT-60). -->
                             <PersonPicture x:Name="ContactPhotoIn" x:Load="{x:Bind IsSingleContact, Mode=OneWay}" Width="40" Height="40" VerticalAlignment="Center"
                                            Initials="{x:Bind ContactInitials, Mode=OneWay}" DisplayName="{x:Bind helpers:EngineAvatar.Name(CardTitle), Mode=OneWay}"
@@ -108,6 +97,31 @@
                                 <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{ThemeResource IncomingBubbleTextBrush}" />
                                 <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
+                                           Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                            </StackPanel>
+                        </Grid>
+                        <!-- A call (UX-CHAT-70): a card 6 epx inside the bubble, a little darker; its icon centred in a
+                             lighter 40 epx circle, red only when missed; the title and any second line beside it. -->
+                        <Grid x:Name="CallCardIn" x:Load="{x:Bind IsCallCard, Mode=OneWay}" Style="{StaticResource EngineCallCardStyle}"
+                              Background="{ThemeResource CallCardIncomingBrush}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Style="{StaticResource EngineCallCircleStyle}" Background="{ThemeResource CallCardIncomingCircleBrush}">
+                                <FontIcon Glyph="{x:Bind CardGlyph, Mode=OneWay}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource IncomingBubbleTextBrush}" x:Name="CallGlyphIn" x:Load="{x:Bind ShowPlainGlyph, Mode=OneWay}" />
+                                <!-- An outgoing, group or missed call, which Segoe Fluent Icons has no glyph for: People Icons (UX-ICON-05). -->
+                                <FontIcon x:Name="CallIconIn" x:Load="{x:Bind ShowPlainCallIcon, Mode=OneWay}" Style="{StaticResource EngineCallIconStyle}"
+                                          Glyph="{x:Bind CardIcon, Mode=OneWay}" Foreground="{ThemeResource IncomingBubbleTextBrush}" />
+                                <FontIcon x:Name="MissedIconIn" x:Load="{x:Bind ShowMissedCallIcon, Mode=OneWay}" Style="{StaticResource EngineCallIconStyle}"
+                                          Glyph="{x:Bind CardIcon, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontSize="15" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource IncomingBubbleTextBrush}" />
+                                <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="13" TextWrapping="Wrap"
                                            Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
@@ -335,10 +349,6 @@
                             <FontIcon Glyph="{x:Bind CardGlyph, Mode=OneWay}" FontSize="20" VerticalAlignment="Top" Margin="0,2,0,0"
                                       Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                       Visibility="{x:Bind ShowPlainGlyph, Mode=OneWay}" />
-                            <!-- The user's own call: an outgoing icon; never missed (UX-CHAT-70). -->
-                            <FontIcon x:Name="CallIconOut" x:Load="{x:Bind ShowPlainCallIcon, Mode=OneWay}"
-                                      FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False" AutomationProperties.AccessibilityView="Raw" Glyph="{x:Bind CardIcon, Mode=OneWay}" FontSize="20"
-                                      VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
                             <!-- One shared contact: their photo or initials, as on Android (C3c, UX-CHAT-60). -->
                             <PersonPicture x:Name="ContactPhotoOut" x:Load="{x:Bind IsSingleContact, Mode=OneWay}" Width="40" Height="40" VerticalAlignment="Center"
                                            Initials="{x:Bind ContactInitials, Mode=OneWay}" DisplayName="{x:Bind helpers:EngineAvatar.Name(CardTitle), Mode=OneWay}"
@@ -349,6 +359,30 @@
                                 <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
                                 <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
+                                           Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                            </StackPanel>
+                        </Grid>
+                        <!-- The user's own call: the same card in the outgoing bubble's shades (UX-CHAT-70). -->
+                        <Grid x:Name="CallCardOut" x:Load="{x:Bind IsCallCard, Mode=OneWay}" Style="{StaticResource EngineCallCardStyle}"
+                              Background="{ThemeResource CallCardOutgoingBrush}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid Style="{StaticResource EngineCallCircleStyle}" Background="{ThemeResource CallCardOutgoingCircleBrush}">
+                                <FontIcon Glyph="{x:Bind CardGlyph, Mode=OneWay}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{ThemeResource OutgoingBubbleTextBrush}" x:Name="CallGlyphOut" x:Load="{x:Bind ShowPlainGlyph, Mode=OneWay}" />
+                                <FontIcon x:Name="CallIconOut" x:Load="{x:Bind ShowPlainCallIcon, Mode=OneWay}" Style="{StaticResource EngineCallIconStyle}"
+                                          Glyph="{x:Bind CardIcon, Mode=OneWay}" Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
+                                <!-- Only a call of unknown kind is missed on the user's side. -->
+                                <FontIcon x:Name="MissedIconOut" x:Load="{x:Bind ShowMissedCallIcon, Mode=OneWay}" Style="{StaticResource EngineCallIconStyle}"
+                                          Glyph="{x:Bind CardIcon, Mode=OneWay}" Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontSize="15" TextWrapping="Wrap"
+                                           Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
+                                <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="13" TextWrapping="Wrap"
                                            Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>

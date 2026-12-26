@@ -251,21 +251,9 @@
     <value>Couldn&apos;t download</value>
     <comment>UX-CHAT-34: flyout heading.</comment>
   </data>
-  <data name="MediaDownloadUnavailableNamed" xml:space="preserve">
-    <value>This {0} is no longer available. Ask {1} to send it again.</value>
-    <comment>UX-CHAT-34: flyout text, direct chat. {0} is photo, video, audio or file; {1} is the sender&apos;s name.</comment>
-  </data>
   <data name="MediaDownloadUnavailable" xml:space="preserve">
-    <value>This {0} is no longer available. Ask the sender to send it again.</value>
-    <comment>UX-CHAT-34: flyout text, direct chat, no name known. {0} is photo, video, audio or file.</comment>
-  </data>
-  <data name="MediaDownloadUnavailableGroupNamed" xml:space="preserve">
-    <value>This {0} is no longer available. Ask {1} to send it to the group again.</value>
-    <comment>UX-CHAT-34: flyout text, group. {0} is photo, video, audio or file; {1} is the sender&apos;s name.</comment>
-  </data>
-  <data name="MediaDownloadUnavailableGroup" xml:space="preserve">
-    <value>This {0} is no longer available. Ask the sender to send it to the group again.</value>
-    <comment>UX-CHAT-34: flyout text, group, no name known. {0} is photo, video, audio or file.</comment>
+    <value>This {0} isn&apos;t available on this PC. Open the chat on your phone to see it.</value>
+    <comment>UX-CHAT-34: flyout text when the server and the sender&apos;s phone no longer have someone else&apos;s file; the user&apos;s phone may have kept a copy (C5 retest 2). {0} is photo, video, audio or file.</comment>
   </data>
   <data name="MediaDownloadUnavailableOwn" xml:space="preserve">
     <value>This {0} is no longer available. Send it again if you still have it.</value>
@@ -453,6 +441,8 @@
   <data name="EngineNotice_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings so only admins can send messages</value><comment>{0} who</comment></data>
   <data name="EngineNotice_not_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings so all members can send messages</value><comment>{0} who</comment></data>
   <data name="EngineNotice_create" xml:space="preserve"><value>{0} created this group</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_default_timer" xml:space="preserve"><value>{0} uses a default timer for disappearing messages in new chats. New messages will disappear from this chat {1} after they're sent, except when kept.</value><comment>A notice from the phone's history (C5 retest 2, as the phone words it). {0} who set the default, {1} how long, such as "90 days"</comment></data>
+  <data name="EngineNotice_default_timer_you" xml:space="preserve"><value>You use a default timer for disappearing messages in new chats. New messages will disappear from this chat {0} after they're sent, except when kept.</value><comment>The same notice when the user set the default. {0} how long, such as "90 days"</comment></data>
   <data name="EngineNotice_ephemeral" xml:space="preserve"><value>{0} turned on disappearing messages: {1}</value><comment>{0} who, {1} how long</comment></data>
   <data name="EngineDownloadTryAgain.Content" xml:space="preserve"><value>Try again</value><comment>UX-CHAT-34: the download error bar's button, only after "Your phone didn't respond". Asks the phone for the file once more (C3b retest 3).</comment></data>
   <data name="EngineNoSending.Text" xml:space="preserve"><value>Sending comes in a later preview.</value><comment>Instead of the message box in the new core&apos;s preview (plan-09 C2 decision 1)</comment></data>

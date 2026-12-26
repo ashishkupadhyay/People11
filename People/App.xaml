@@ -55,6 +55,12 @@
             <SolidColorBrush x:Key="QuotedOutgoingSenderBrush" Color="#004578" />
             <SolidColorBrush x:Key="QuotedOutgoingTextBrush" Color="#383838" />
 
+            <!-- A call's card and the circle behind its icon (UX-CHAT-70): ThemeService works them out from the bubbles. -->
+            <SolidColorBrush x:Key="CallCardIncomingBrush" Color="#252525" />
+            <SolidColorBrush x:Key="CallCardIncomingCircleBrush" Color="#363636" />
+            <SolidColorBrush x:Key="CallCardOutgoingBrush" Color="#0063AE" />
+            <SolidColorBrush x:Key="CallCardOutgoingCircleBrush" Color="#1471B6" />
+
             <!-- Fluent Design Text Control Focus Styling (Bottom 2px accent line only, 0px on top/left/right) -->
             <Thickness x:Key="TextControlBorderThemeThicknessFocused">0,0,0,2</Thickness>
 

@@ -35,6 +35,10 @@ public static class PeopleIcons
     public const string VideoMissed = "\uE013";
     public const string VerifiedBadge = "\uE014";
 
+    // Filled: a pinned chat's whole pin, and a GIF's list line (C5 retest 2).
+    public const string PinnedChat = "\uE015";
+    public const string Gif = "\uE016";
+
     // Regular, 20 px: a call card's icon where Segoe Fluent Icons has none (UX-CHAT-70).
     public const string CardCallOutbound = "\uE100";
     public const string CardGroupCall = "\uE101";
@@ -51,7 +55,8 @@ public static class PeopleIcons
     public static string Preview(MessageKind kind, MessageCard? call = null) => kind switch
     {
         MessageKind.Image => Photo,
-        MessageKind.Video or MessageKind.VideoNote or MessageKind.Gif => Video,
+        MessageKind.Video or MessageKind.VideoNote => Video,
+        MessageKind.Gif => Gif,
         MessageKind.Voice => Voice,
         MessageKind.Audio => Audio,
         MessageKind.Document => Document,

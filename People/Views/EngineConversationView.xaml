@@ -76,13 +76,20 @@
                     AutomationProperties.Name="{x:Bind ViewModel.BackLabel, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.ShowBackButton, Mode=OneWay}" Click="Back_Click"
                     AutomationProperties.AutomationId="EngineChatBackBtn" />
-            <PersonPicture Grid.Column="1" Width="40" Height="40"
-                           IsGroup="{x:Bind ViewModel.ShowsGroupGlyph, Mode=OneWay}"
-                           Initials="{x:Bind ViewModel.Initials, Mode=OneWay}"
-                           DisplayName="{x:Bind helpers:EngineAvatar.Name(ViewModel.Title), Mode=OneWay}"
-                           helpers:ParticipantAccent.AvatarSeed="{x:Bind ViewModel.ColorSeed, Mode=OneWay}"
-                           helpers:EngineAvatar.Path="{x:Bind ViewModel.PicturePath, Mode=OneWay}"
-                           AutomationProperties.AccessibilityView="Raw" />
+            <!-- The timer's cut-out on the header's photo too, as on the phone (UX-CHAT-84, C5 retest 2). -->
+            <Grid Grid.Column="1" Width="40" Height="40" helpers:AvatarNotch.Diameter="18" helpers:AvatarNotch.IsOn="{x:Bind ViewModel.HasTimer, Mode=OneWay}">
+                <PersonPicture Width="40" Height="40"
+                               IsGroup="{x:Bind ViewModel.ShowsGroupGlyph, Mode=OneWay}"
+                               Initials="{x:Bind ViewModel.Initials, Mode=OneWay}"
+                               DisplayName="{x:Bind helpers:EngineAvatar.Name(ViewModel.Title), Mode=OneWay}"
+                               helpers:ParticipantAccent.AvatarSeed="{x:Bind ViewModel.ColorSeed, Mode=OneWay}"
+                               helpers:EngineAvatar.Path="{x:Bind ViewModel.PicturePath, Mode=OneWay}"
+                               AutomationProperties.AccessibilityView="Raw" />
+                <FontIcon x:Name="HeaderTimerIcon" x:Load="{x:Bind ViewModel.HasTimer, Mode=OneWay}" Width="18" Height="18"
+                          HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-2"
+                          FontFamily="{StaticResource PeopleIconsFontFamily}" Glyph="&#xE104;" FontSize="12" IsTextScaleFactorEnabled="False"
+                          Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+            </Grid>
             <StackPanel x:Name="HeaderTitleArea" Grid.Column="2" VerticalAlignment="Center" Spacing="2"
                         SizeChanged="HeaderTitleArea_SizeChanged">
                 <!-- A verified business: WhatsApp's blue badge after the name, which trims before it (UX-CHAT-61). -->

@@ -185,6 +185,9 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         }
     }
 
+    /// <summary>A mouse or pen press on a chat's row: its read starts before the click opens it (C5 follow-up).</summary>
+    public void PrepareChat(ChatItemViewModel chat) => Conversation.Prepare(chat);
+
     /// <summary>Shows a chat the user picked in either list; the chats "Message" left are forgotten.</summary>
     public Task OpenChatAsync(ChatItemViewModel chat)
     {

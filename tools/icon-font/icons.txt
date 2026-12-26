@@ -31,6 +31,10 @@ E011  ic_fluent_pause_20_filled              VoicePause
 E012  ic_fluent_call_missed_20_filled        CallMissed
 E013  ic_fluent_video_off_20_filled          VideoMissed
 E014  ic_fluent_checkmark_starburst_16_filled  VerifiedBadge
+# Filled: a pinned chat's pin, the whole pin with its needle (C5 retest 2: Segoe's PinFill has only the head),
+# the 12 px drawing at 12 px; a GIF's list line, as on the phone (C5 retest 2: it was the video camera).
+E015  ic_fluent_pin_12_filled                PinnedChat
+E016  ic_fluent_gif_20_filled                Gif
 # Regular: the call cards in a chat, for the two calls Segoe Fluent Icons has no glyph for.
 E100  ic_fluent_call_outbound_20_regular     CardCallOutbound
 E101  ic_fluent_people_call_20_regular       CardGroupCall

@@ -19,6 +19,7 @@
                 </LinearGradientBrush>
                 <SolidColorBrush x:Key="EnginePictureTextBrush" Color="White" />
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="#99000000" />
+                <SolidColorBrush x:Key="CallCardStrokeBrush" Color="Transparent" />
             </ResourceDictionary>
             <ResourceDictionary x:Key="Light">
                 <LinearGradientBrush x:Key="EnginePictureShadeBrush" StartPoint="0,0" EndPoint="0,1">
@@ -27,6 +28,7 @@
                 </LinearGradientBrush>
                 <SolidColorBrush x:Key="EnginePictureTextBrush" Color="White" />
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="#99000000" />
+                <SolidColorBrush x:Key="CallCardStrokeBrush" Color="Transparent" />
             </ResourceDictionary>
             <ResourceDictionary x:Key="HighContrast">
                 <SolidColorBrush x:Key="EnginePictureShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -34,6 +36,8 @@
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="{ThemeResource SystemColorWindowColor}" />
                 <!-- The read ticks and a played note's blue: the app's brush has no contrast colour of its own. -->
                 <SolidColorBrush x:Key="ReadTickBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                <!-- A call's card: shades don't show in a contrast theme, so a line around it in the text colour (UX-CHAT-70). -->
+                <SolidColorBrush x:Key="CallCardStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             </ResourceDictionary>
         </ResourceDictionary.ThemeDictionaries>
 
@@ -43,6 +47,31 @@
         <converters:MessageStatusSendingVisibilityConverter x:Key="MessageStatusSendingVisibilityConverter" />
         <converters:MessageStatusSentVisibilityConverter x:Key="MessageStatusSentVisibilityConverter" />
         <converters:MessageStatusDoubleCheckVisibilityConverter x:Key="MessageStatusDoubleCheckVisibilityConverter" />
+
+        <!-- A call's card (UX-CHAT-70, C5 retest 2): 6 epx inside the bubble's edge (its words keep 8), 12 epx inside,
+             the line of a contrast theme counted in; the shades come from ThemeService with the bubble's. -->
+        <Style x:Key="EngineCallCardStyle" TargetType="Grid">
+            <Setter Property="Margin" Value="-2,0,-2,0" />
+            <Setter Property="Padding" Value="11" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{ThemeResource CallCardStrokeBrush}" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="ColumnSpacing" Value="12" />
+        </Style>
+        <Style x:Key="EngineCallCircleStyle" TargetType="Grid">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="CornerRadius" Value="20" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="EngineCallIconStyle" TargetType="FontIcon">
+            <Setter Property="FontFamily" Value="{StaticResource PeopleIconsFontFamily}" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="IsTextScaleFactorEnabled" Value="False" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+        </Style>
 
         <!-- A picture or preview that is a button: no frame or fill of its own, the system focus rect. -->
         <Style x:Key="EnginePictureButtonStyle" TargetType="Button">
