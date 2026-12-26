@@ -138,6 +138,11 @@
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                         </Grid>
+                        <!-- A draft instead of the newest message, as on the phone: "Draft:" in the accent colour, then
+                             its words (plan-09 D2). The other two lines are empty meanwhile. -->
+                        <TextBlock x:Name="DraftLine" x:Load="{x:Bind HasDraft, Mode=OneWay}" Grid.Column="1" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1" TextWrapping="NoWrap"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"><Run Text="{x:Bind DraftLabel}" Foreground="{ThemeResource AppAccentBrush}" /><Run Text=" " /><Run Text="{x:Bind DraftText, Mode=OneWay}" /></TextBlock>
                     </Grid>
                 </StackPanel>
 

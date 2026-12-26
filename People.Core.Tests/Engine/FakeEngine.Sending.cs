@@ -14,8 +14,11 @@ internal sealed partial class FakeEngine
     /// <summary>Try again (true) or Delete (false) on messages that weren't sent.</summary>
     public List<(long Message, bool Again)> Unsent { get; } = [];
 
-    /// <summary>Drafts saved, in order: chat and text.</summary>
-    public List<(long Chat, string Text)> DraftsSaved { get; } = [];
+    /// <summary>What each sent text answered, in the order of <see cref="Sent"/>: 0 nothing (D2).</summary>
+    public List<long> SentQuoted { get; } = [];
+
+    /// <summary>Drafts saved, in order: chat, text, the message the reply bar answers and whether the user left the chat (D2).</summary>
+    public List<(long Chat, string Text, long Quoted, bool Leaving)> DraftsSaved { get; } = [];
 
     /// <summary>The next send fails with this.</summary>
     public EngineError? FailNextSend { get; set; }
@@ -36,13 +39,13 @@ internal sealed partial class FakeEngine
     /// <summary>While set, a send waits for it, as the core's store write takes its time.</summary>
     public TaskCompletionSource? HoldSends { get; set; }
 
-    public async Task<long> SendTextAsync(long chat, string text, CancellationToken ct = default)
+    public async Task<long> SendTextAsync(long chat, string text, long quoted = 0, CancellationToken ct = default)
     {
         if (HoldSends is { } hold) await hold.Task;
-        return Send(chat, text);
+        return Send(chat, text, quoted);
     }
 
-    private long Send(long chat, string text)
+    private long Send(long chat, string text, long quoted)
     {
         if (FailNextSend is { } error)
         {
@@ -54,6 +57,7 @@ internal sealed partial class FakeEngine
         {
             id = ++_nextSent;
             Sent.Add((chat, text));
+            SentQuoted.Add(quoted);
             _drafts.Remove(chat);
         }
         var row = Msg(id, SendTsMs, sender: 0, text: text) with { Ack = MessageAck.Pending, TsSource = TimeSource.ThisPc };
@@ -67,12 +71,12 @@ internal sealed partial class FakeEngine
         return Task.FromResult(true);
     }
 
-    public Task SaveDraftAsync(long chat, string text, CancellationToken ct = default)
+    public Task SaveDraftAsync(long chat, string text, long quoted = 0, bool leaving = false, CancellationToken ct = default)
     {
         lock (_chats)
         {
-            DraftsSaved.Add((chat, text));
-            if (string.IsNullOrWhiteSpace(text)) _drafts.Remove(chat);
+            DraftsSaved.Add((chat, text, quoted, leaving));
+            if (string.IsNullOrWhiteSpace(text) && quoted == 0) _drafts.Remove(chat);
             else _drafts[chat] = text;
         }
         return Task.CompletedTask;

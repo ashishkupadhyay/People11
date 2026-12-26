@@ -10,6 +10,11 @@ namespace People.Core.Engine;
 /// core stores a text before anything goes out, so once <see cref="SendAsync"/> returned the message
 /// is safe: the clock, then the ticks, or "Not sent" with Try again (UX-CHAT-29). Nothing of the text
 /// is logged (SEC-LOG-01). UI thread, except the draft saves, which keep their own lock.
+/// <para>
+/// D2: the reply bar (<see cref="Replying"/>) is part of the draft, and the chat list shows a draft
+/// from when the user left the chat with it (<see cref="Leave"/>), as on the phone; saves while
+/// typing keep it for a crash but don't move the row.
+/// </para>
 /// </summary>
 public sealed partial class Composer(IEngineClient engine, ILogger? logger = null) : ObservableObject
 {
@@ -19,14 +24,18 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     /// <summary>The most WhatsApp takes, in UTF-16 units: the box's MaxLength. The core counts characters, never more.</summary>
     public const int MaxLength = 65_536;
 
+    /// <summary>A draft the core may not have yet: the text, the message it answers, and whether the user left the chat.</summary>
+    private sealed record Unsaved(string Text, MessageRow? Quoted, bool Leaving);
+
     private readonly Lock _lock = new();
     /// <summary>Drafts typed here that the core may not have yet, by chat. Under <see cref="_lock"/>.</summary>
-    private readonly Dictionary<long, string> _unsaved = [];
+    private readonly Dictionary<long, Unsaved> _unsaved = [];
     private readonly SemaphoreSlim _sending = new(1, 1);
     private CancellationTokenSource? _saveLater;
-    /// <summary>The text is being set by this class, not typed.</summary>
+    /// <summary>The text or the reply is being set by this class, not by the user.</summary>
     private bool _setting;
-    private bool _typed;
+    /// <summary>The user changed the text or the reply since the chat opened: leaving lists the draft.</summary>
+    private bool _edited;
 
     /// <summary>The chat the box writes in; 0 with none open.</summary>
     public long Chat { get; private set; }
@@ -34,6 +43,13 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanSend))]
     public partial string Text { get; set; } = string.Empty;
+
+    /// <summary>The message the text answers: the bar above the box shows it, with its close button (D2).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsReplying))]
+    public partial MessageRow? Replying { get; private set; }
+
+    public bool IsReplying => Replying is not null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanWrite), nameof(CantWrite), nameof(CanSend))]
@@ -73,24 +89,26 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         Chat = chat;
         Writing = writing;
         Problem = null;
-        _typed = false;
-        string? draft;
+        Unsaved? draft;
         lock (_lock) draft = _unsaved.GetValueOrDefault(chat);
-        Set(draft ?? string.Empty);
+        Set(draft?.Text ?? string.Empty, draft?.Quoted);
         OnPropertyChanged(nameof(CanWrite));
         OnPropertyChanged(nameof(CantWrite));
         OnPropertyChanged(nameof(CanSend));
     }
 
-    /// <summary>The core's draft of <paramref name="chat"/>, read as it opened: shown unless the user typed already.</summary>
-    public void DraftRead(long chat, string? draft)
+    /// <summary>
+    /// The core's draft of <paramref name="chat"/> and the message its reply bar answers, read as it
+    /// opened: shown unless the user changed the box already.
+    /// </summary>
+    public void DraftRead(long chat, string? draft, MessageRow? quoted = null)
     {
-        if (chat != Chat || _typed || string.IsNullOrEmpty(draft)) return;
+        if (chat != Chat || _edited || (string.IsNullOrEmpty(draft) && quoted is null)) return;
         lock (_lock)
         {
             if (_unsaved.ContainsKey(chat)) return;
         }
-        Set(draft);
+        Set(draft ?? string.Empty, quoted);
     }
 
     /// <summary>The chat's row changed, while it is open: admins only, left, or back.</summary>
@@ -99,50 +117,69 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         if (chat == Chat) Writing = writing;
     }
 
-    /// <summary>No chat open any more, or the window goes: the draft is saved now.</summary>
+    /// <summary>"Reply" on <paramref name="message"/> of the open chat: the bar shows it, and the next text answers it.</summary>
+    public void Reply(MessageRow message)
+    {
+        if (!CanWrite) return;
+        Replying = message;
+        Problem = null;
+        Edited();
+    }
+
+    /// <summary>The bar's close button, or Esc: the next text answers nothing.</summary>
+    public void CancelReply()
+    {
+        if (Replying is null) return;
+        Replying = null;
+        Edited();
+    }
+
+    /// <summary>No chat open any more: the draft is saved now, and the chat list shows it (D2).</summary>
     public void Leave()
     {
         if (Chat == 0) return;
-        var chat = Chat;
-        CancelSaveLater();
-        string? unsaved;
-        lock (_lock) unsaved = _unsaved.GetValueOrDefault(chat);
-        if (unsaved is not null) _ = SaveAsync(chat, unsaved);
+        _ = SaveLeavingAsync();
         Chat = 0;
-        Set(string.Empty);
+        Set(string.Empty, null);
         OnPropertyChanged(nameof(CanWrite));
         OnPropertyChanged(nameof(CantWrite));
         OnPropertyChanged(nameof(CanSend));
     }
 
-    /// <summary>Saves the draft now without leaving the chat: the app is closing or the window lost focus.</summary>
-    public Task SaveNowAsync()
+    /// <summary>
+    /// Saves the draft now without leaving the chat. <paramref name="leaving"/>: the chat goes off the
+    /// screen (another page), so the list shows the draft; false when the window only lost focus, as
+    /// before it hides to the tray. At the next start the core lists what was typed then.
+    /// </summary>
+    public Task SaveNowAsync(bool leaving = false)
     {
         if (Chat == 0) return Task.CompletedTask;
+        if (leaving) return SaveLeavingAsync();
         CancelSaveLater();
-        string? unsaved;
+        Unsaved? unsaved;
         lock (_lock) unsaved = _unsaved.GetValueOrDefault(Chat);
         return unsaved is null ? Task.CompletedTask : SaveAsync(Chat, unsaved);
     }
 
     /// <summary>
-    /// Sends the box's text in its chat: the box empties at once, and the text comes back if the core
-    /// couldn't store it. Surrounding spaces and empty lines go, as on the phone.
+    /// Sends the box's text in its chat, answering the bar's message: the box and the bar empty at once,
+    /// and come back if the core couldn't store it. Surrounding spaces and empty lines go, as on the phone.
     /// </summary>
     public async Task SendAsync()
     {
         if (!CanSend) return;
         var chat = Chat;
         var text = Text.Trim();
+        var quoted = Replying;
         CancelSaveLater();
         lock (_lock) _unsaved.Remove(chat);
         Problem = null;
-        Set(string.Empty);
-        _typed = false;
+        Set(string.Empty, null);
+        _edited = false;
         await _sending.WaitAsync();
         try
         {
-            var id = await engine.SendTextAsync(chat, text);
+            var id = await engine.SendTextAsync(chat, text, quoted?.Id ?? 0);
             Sent?.Invoke(this, id);
         }
         catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
@@ -150,16 +187,16 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
             var error = ex is EngineException engineError ? engineError.Error : EngineError.NotStarted;
             logger?.LogWarning("A text wasn't stored for sending: {Error}", error);
             // Back where it was written, unless the user typed something new there meanwhile.
-            if (chat == Chat && Text.Length == 0)
+            if (chat == Chat && Text.Length == 0 && Replying is null)
             {
-                Set(text);
+                Set(text, quoted);
                 Problem = error;
                 // Kept as the draft if the user leaves the chat now.
-                TryKeep(chat, text);
+                TryKeep(chat, new Unsaved(text, quoted, Leaving: false));
             }
-            else if (TryKeep(chat, text))
+            else if (new Unsaved(text, quoted, Leaving: true) is var kept && TryKeep(chat, kept))
             {
-                _ = SaveAsync(chat, text);
+                _ = SaveAsync(chat, kept);
             }
         }
         finally
@@ -169,30 +206,56 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     }
 
     /// <summary>Keeps a text that wasn't sent as its chat's draft, unless there is a newer one.</summary>
-    private bool TryKeep(long chat, string text)
+    private bool TryKeep(long chat, Unsaved draft)
     {
-        lock (_lock) return _unsaved.TryAdd(chat, text);
+        lock (_lock) return _unsaved.TryAdd(chat, draft);
     }
 
     partial void OnTextChanged(string value)
     {
         if (_setting || Chat == 0) return;
-        _typed = true;
         Problem = null;
+        Edited();
+    }
+
+    /// <summary>The user changed the box: the draft is saved after a pause, and listed when they leave.</summary>
+    private void Edited()
+    {
+        if (_setting || Chat == 0) return;
+        _edited = true;
         var chat = Chat;
-        lock (_lock) _unsaved[chat] = value;
+        var draft = new Unsaved(Text, Replying, Leaving: false);
+        lock (_lock) _unsaved[chat] = draft;
         CancelSaveLater();
         var later = new CancellationTokenSource();
         _saveLater = later;
-        _ = SaveLaterAsync(chat, value, later.Token);
+        _ = SaveLaterAsync(chat, draft, later.Token);
     }
 
-    private void Set(string text)
+    /// <summary>
+    /// The chat goes off the screen: what the user changed here goes to the core as a draft the list
+    /// shows. Nothing changed: nothing is written, so the row keeps its place and its time.
+    /// </summary>
+    private Task SaveLeavingAsync()
+    {
+        var chat = Chat;
+        CancelSaveLater();
+        bool keptFromSend;
+        lock (_lock) keptFromSend = _unsaved.ContainsKey(chat);
+        if (!_edited && !keptFromSend) return Task.CompletedTask;
+        _edited = false;
+        var draft = new Unsaved(Text, Replying, Leaving: true);
+        lock (_lock) _unsaved[chat] = draft;
+        return SaveAsync(chat, draft);
+    }
+
+    private void Set(string text, MessageRow? quoted)
     {
         _setting = true;
         try
         {
             Text = text;
+            Replying = quoted;
         }
         finally
         {
@@ -207,7 +270,7 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         _saveLater = null;
     }
 
-    private async Task SaveLaterAsync(long chat, string text, CancellationToken ct)
+    private async Task SaveLaterAsync(long chat, Unsaved draft, CancellationToken ct)
     {
         try
         {
@@ -217,26 +280,26 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         {
             return;
         }
-        await SaveAsync(chat, text).ConfigureAwait(false);
+        await SaveAsync(chat, draft).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Saves a draft in turn with the sends, and only while it is still the newest: a save that began
     /// before a send of the same text would otherwise bring the sent text back as a draft.
     /// </summary>
-    private async Task SaveAsync(long chat, string text)
+    private async Task SaveAsync(long chat, Unsaved draft)
     {
         await _sending.WaitAsync().ConfigureAwait(false);
         try
         {
             lock (_lock)
             {
-                if (!_unsaved.TryGetValue(chat, out var newest) || newest != text) return;
+                if (!_unsaved.TryGetValue(chat, out var newest) || !ReferenceEquals(newest, draft)) return;
             }
-            await engine.SaveDraftAsync(chat, text).ConfigureAwait(false);
+            await engine.SaveDraftAsync(chat, draft.Text, draft.Quoted?.Id ?? 0, draft.Leaving).ConfigureAwait(false);
             lock (_lock)
             {
-                if (_unsaved.TryGetValue(chat, out var newest) && newest == text) _unsaved.Remove(chat);
+                if (_unsaved.TryGetValue(chat, out var newest) && ReferenceEquals(newest, draft)) _unsaved.Remove(chat);
             }
         }
         catch (Exception ex) when (ex is EngineException or ObjectDisposedException)

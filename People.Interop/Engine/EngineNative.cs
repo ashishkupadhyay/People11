@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 9;
+    public const uint ExpectedAbiVersion = 10;
 
     static EngineNative()
     {
@@ -91,17 +91,17 @@ internal static unsafe partial class EngineNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_picture(EngineHandle engine, long chat, string folder, ulong requestId);
 
-    /// <summary>A text the user sent (ABI 9, D1). Answers <c>{"id": …}</c>; NotFound without the chat, Remote where the user can't write, TooLarge over WhatsApp's limit.</summary>
+    /// <summary>A text the user sent (ABI 9, D1), answering message <paramref name="quoted"/>, 0 none (ABI 10, D2). Answers <c>{"id": …}</c>; NotFound without the chat, Remote where the user can't write, TooLarge over WhatsApp's limit.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int pe_send_text(EngineHandle engine, long chat, string text, ulong requestId);
+    public static partial int pe_send_text(EngineHandle engine, long chat, string text, long quoted, ulong requestId);
 
     /// <summary><paramref name="again"/>: 1 Try again, 0 Delete, on a message that wasn't sent. Answers <c>{"marked": …}</c>.</summary>
     [LibraryImport(DllName)]
     public static partial int pe_unsent(EngineHandle engine, long message, int again, ulong requestId);
 
-    /// <summary>A chat's draft; empty forgets it. Answers <c>{"marked": true}</c>.</summary>
+    /// <summary>A chat's draft and the message its reply bar answers (0 none); both empty forget it. <paramref name="leaving"/> 1: the chat list shows it now (ABI 10, D2). Answers <c>{"marked": true}</c>.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int pe_save_draft(EngineHandle engine, long chat, string text, ulong requestId);
+    public static partial int pe_save_draft(EngineHandle engine, long chat, string text, long quoted, int leaving, ulong requestId);
 
     /// <summary>Not a request: OK, or NotFound when no download of the message was running.</summary>
     [LibraryImport(DllName)]

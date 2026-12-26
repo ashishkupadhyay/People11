@@ -121,7 +121,8 @@ public interface IEngineClient
     /// <see cref="EngineException"/>: <see cref="EngineError.Gone"/> without the chat, and
     /// <see cref="EngineError.CantWrite"/> where the user can't write (<see cref="ChatRow.Writing"/>).
     /// </summary>
-    Task<long> SendTextAsync(long chat, string text, CancellationToken ct = default);
+    /// <remarks><paramref name="quoted"/>: the message it answers (D2), 0 none; one that went meanwhile is left out.</remarks>
+    Task<long> SendTextAsync(long chat, string text, long quoted = 0, CancellationToken ct = default);
 
     /// <summary>
     /// "Try again" (<paramref name="again"/>) or "Delete" on message <paramref name="message"/> that
@@ -129,8 +130,14 @@ public interface IEngineClient
     /// </summary>
     Task<bool> UnsentAsync(long message, bool again, CancellationToken ct = default);
 
-    /// <summary>Keeps <paramref name="text"/> as chat <paramref name="chat"/>'s draft; empty forgets it. It comes back in <see cref="ChatOpening.Draft"/>.</summary>
-    Task SaveDraftAsync(long chat, string text, CancellationToken ct = default);
+    /// <summary>
+    /// Keeps <paramref name="text"/> and the message the reply bar answers (<paramref name="quoted"/>,
+    /// 0 none) as chat <paramref name="chat"/>'s draft; both empty forget it. They come back in
+    /// <see cref="ChatOpening.Draft"/> and <see cref="ChatOpening.DraftQuoted"/>. <paramref name="leaving"/>:
+    /// the user left the chat, so the chat list shows it now (<see cref="ChatRow.Draft"/>, D2); saves
+    /// while typing don't move the row.
+    /// </summary>
+    Task SaveDraftAsync(long chat, string text, long quoted = 0, bool leaving = false, CancellationToken ct = default);
 
     /// <summary>How far a download got.</summary>
     event EventHandler<DownloadProgress>? DownloadProgressed;

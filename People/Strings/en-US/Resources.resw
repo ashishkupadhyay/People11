@@ -571,6 +571,13 @@
     <value>{0} joined using a group link</value>
     <comment>Someone other than the user joined by a link; the user's own reads EngineNotice_joined_link.</comment>
   </data>
+  <data name="EngineReplyClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cancel reply</value><comment>The close button of the reply bar above the message box (UX-CHAT-23, D2)</comment></data>
+  <data name="EngineReplyClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Cancel reply</value></data>
+  <data name="EngineMenuReply.Label" xml:space="preserve"><value>Reply</value><comment>A message's menu (UX-CHAT-18, D2)</comment></data>
+  <data name="EngineMenuReply.KeyboardAcceleratorTextOverride" xml:space="preserve"><value>Ctrl+R</value><comment>The shortcut of Reply (UX-KBD-04); localise where the key differs (UX-KBD-06)</comment></data>
+  <data name="EngineReplyBarName" xml:space="preserve"><value>Replying to {0}: {1}</value><comment>Read by Narrator for the reply bar: the sender, then the words</comment></data>
+  <data name="EngineRowDraft" xml:space="preserve"><value>Draft:</value><comment>Before a draft in a chat list row, in the accent colour, as on the phone (D2)</comment></data>
+  <data name="EngineRowDraftName" xml:space="preserve"><value>Draft: {0}</value><comment>Read by Narrator for a chat list row with a draft (D2)</comment></data>
 </root>
 
 

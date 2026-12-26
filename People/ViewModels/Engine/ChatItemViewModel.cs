@@ -105,6 +105,17 @@ public sealed partial class ChatItemViewModel : ObservableObject
     [ObservableProperty]
     public partial bool IsDeleted { get; private set; }
 
+    /// <summary>The user left a draft in the chat: the row shows "Draft:" and its words instead of the newest message, as on the phone (D2).</summary>
+    [ObservableProperty]
+    public partial bool HasDraft { get; private set; }
+
+    /// <summary>The draft's words on one line.</summary>
+    [ObservableProperty]
+    public partial string DraftText { get; private set; } = string.Empty;
+
+    /// <summary>"Draft:", in the accent colour.</summary>
+    public string DraftLabel => Text("EngineRowDraft");
+
     [ObservableProperty]
     public partial string Time { get; private set; } = string.Empty;
 
@@ -183,8 +194,18 @@ public sealed partial class ChatItemViewModel : ObservableObject
             PreviewBody = deleted ? string.Empty : body;
             PreviewKind = !deleted && row.Preview is { } shown ? shown.Kind : MessageKind.Missing;
         }
+        // A draft takes the newest message's place, ticks and all (D2, as on the phone).
+        HasDraft = row.Draft is not null;
+        DraftText = row.Draft?.ReplaceLineEndings(" ") ?? string.Empty;
+        if (HasDraft)
+        {
+            IsDeleted = false;
+            PreviewSender = PreviewBody = PreviewIcon = string.Empty;
+            PreviewKind = MessageKind.Missing;
+            IsReactionLine = false;
+        }
         // A call has no ticks (UX-CHAT-70).
-        ShowStatusIcon = row.Preview is { Sender.IsMe: true, Revoked: false, Reaction: null } and not { Kind: MessageKind.System };
+        ShowStatusIcon = !HasDraft && row.Preview is { Sender.IsMe: true, Revoked: false, Reaction: null } and not { Kind: MessageKind.System };
         Status = row.Preview is { } preview ? StatusOf(preview) : default;
 
         Time = ChatRowText.RowTime(row, now, Text);
@@ -202,7 +223,8 @@ public sealed partial class ChatItemViewModel : ObservableObject
         if (IsPinned) parts.Add(Text("EngineRowPinned"));
         if (IsMuted) parts.Add(Text("EngineRowMuted"));
         if (HasTimer) parts.Add(Text("EngineRowDisappearing"));
-        if (PreviewLine.Length > 0) parts.Add(PreviewLine);
+        if (HasDraft) parts.Add(AppStrings.Format("EngineRowDraftName", DraftText));
+        else if (PreviewLine.Length > 0) parts.Add(PreviewLine);
         if (Time.Length > 0) parts.Add(Time);
         AccessibleName = string.Join(", ", parts);
     }

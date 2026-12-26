@@ -87,8 +87,8 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.DownloadNoticed -= OnDownloadNoticed;
         ViewModel.ChatLeaving -= OnChatLeaving;
         WatchComposer(false);
-        // Another page: what was typed is kept (D1).
-        _ = ViewModel.Composer.SaveNowAsync();
+        // Another page: what was typed is kept (D1), and the chat list shows it (D2).
+        _ = ViewModel.Composer.SaveNowAsync(leaving: true);
         // Another page: the viewer closes with the chat it was opened from.
         CloseViewer();
         if (_appWindow is not null)

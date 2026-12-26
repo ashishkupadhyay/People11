@@ -56,6 +56,13 @@ public sealed partial class EngineConversationView
 
     private void OnMessageBoxKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        // Esc closes the reply bar (UX-CHAT-23); the text stays.
+        if (e.Key == VirtualKey.Escape && ViewModel.Composer.IsReplying && !_composing)
+        {
+            e.Handled = true;
+            ViewModel.Composer.CancelReply();
+            return;
+        }
         if (e.Key != VirtualKey.Enter || _composing || !ViewModel.EnterSends) return;
         var shift = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift);
         if ((shift & CoreVirtualKeyStates.Down) == CoreVirtualKeyStates.Down) return;

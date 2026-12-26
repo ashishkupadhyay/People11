@@ -85,7 +85,8 @@ public sealed partial class PerfLogTests
         recorder.EndChatOpen();
 
         Assert.HasCount(1, logger.Lines);
-        StringAssert.StartsWith(logger.Lines[0], "chat-open-built memory 30 messages in 95 ms (working set ");
+        StringAssert.StartsWith(logger.Lines[0], "chat-open-built memory 30 messages in 95 ms (private ");
+        StringAssert.Contains(logger.Lines[0], " MB, working set ", "private bytes first, the recorder's measure, then the working set");
     }
 
     [TestMethod]

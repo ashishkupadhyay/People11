@@ -18,7 +18,7 @@ public sealed class EngineJsonTests
            "picture":"3-1700000000000.jpg","pictureDue":false},
           {"id":8,"kind":1,"folder":1,"pinnedTsMs":5,"lastTsMs":1,"jid":"1203630@g.us","title":"Group",
            "avatarId":null,"unread":0,"markedUnread":true,"mutedUntilMs":0,"ephemeralExpiryS":86400,"historyComplete":false,
-           "person":null,"preview":null,"picture":null,"pictureDue":true,"writing":1}]}
+           "person":null,"preview":null,"picture":null,"pictureDue":true,"writing":1,"draft":"made-up draft"}]}
         """;
 
     [TestMethod]
@@ -49,6 +49,23 @@ public sealed class EngineJsonTests
         Assert.IsTrue(group.PictureDue);
         Assert.AreEqual(ChatWriting.AdminsOnly, group.Writing);
         Assert.AreEqual(ChatWriting.Yes, ana.Writing, "a bridge before D1 says nothing: the user can write");
+        Assert.AreEqual("made-up draft", group.Draft, "the draft the row shows (D2)");
+        Assert.IsNull(ana.Draft);
+    }
+
+    [TestMethod]
+    public void ReadOpening_ReadsTheMessageTheDraftAnswers()
+    {
+        const string quoted = """
+            {"id":43,"waId":"W43","tsMs":1700000004000,"tsSource":0,"kind":1,"text":"made up","caption":null,"details":null,"named":null,
+             "forwarded":0,"ack":0,"sendError":null,"editedTsMs":0,"expiresMs":0,"revoked":false,"starred":false,"hasThumbnail":false,
+             "sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"},"quote":null,"media":null,"preview":null,"reactions":[]}
+            """;
+        var opening = EngineJson.ReadOpening(Opening.Replace("\"draft\":\"made-up draft\",", "\"draft\":\"\",\"draftQuoted\":" + quoted + ","))!;
+        Assert.AreEqual(43, opening.DraftQuoted!.Id);
+        Assert.AreEqual("made up", opening.DraftQuoted.Text);
+        Assert.AreEqual(3, opening.DraftQuoted.Sender.Id);
+        Assert.IsNull(EngineJson.ReadOpening(Opening)!.DraftQuoted, "none");
     }
 
     [TestMethod]

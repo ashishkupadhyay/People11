@@ -148,6 +148,8 @@ public sealed record MessageRow(
 /// <param name="Messages">The newest messages, oldest first.</param>
 /// <param name="More">There are older ones.</param>
 /// <param name="MarkedUnread">Marked unread, on the phone or here: opening it reads it, even with nothing new (C4).</param>
+/// <param name="Draft">The text the user left in the message box (D1).</param>
+/// <param name="DraftQuoted">The message the draft's reply bar answers (D2).</param>
 public sealed record ChatOpening(
     long Rev,
     MessagePlace Read,
@@ -157,7 +159,8 @@ public sealed record ChatOpening(
     IReadOnlyList<MessageRow> Messages,
     bool More,
     bool MarkedUnread = false,
-    string? Draft = null);
+    string? Draft = null,
+    MessageRow? DraftQuoted = null);
 
 /// <summary>A page of messages, oldest first. <paramref name="More"/>: there are more in the direction read.</summary>
 public sealed record MessagePage(long Rev, IReadOnlyList<MessageRow> Messages, bool More);

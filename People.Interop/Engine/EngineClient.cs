@@ -178,12 +178,13 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadMarked(Payload(result, "frame kept"));
     }
 
-    public async Task<long> SendTextAsync(long chat, string text, CancellationToken ct = default)
+    public async Task<long> SendTextAsync(long chat, string text, long quoted = 0, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chat);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
+        ArgumentOutOfRangeException.ThrowIfNegative(quoted);
         var handle = Handle();
-        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_send_text(handle, chat, text, id), ct).ConfigureAwait(false);
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_send_text(handle, chat, text, quoted, id), ct).ConfigureAwait(false);
         return result.Status switch
         {
             BridgeStatus.Remote => throw new EngineException(EngineError.CantWrite, "send"),
@@ -200,12 +201,13 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadMarked(Payload(result, again ? "try again" : "delete unsent"));
     }
 
-    public async Task SaveDraftAsync(long chat, string text, CancellationToken ct = default)
+    public async Task SaveDraftAsync(long chat, string text, long quoted = 0, bool leaving = false, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chat);
         ArgumentNullException.ThrowIfNull(text);
+        ArgumentOutOfRangeException.ThrowIfNegative(quoted);
         var handle = Handle();
-        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_save_draft(handle, chat, text, id), ct).ConfigureAwait(false);
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_save_draft(handle, chat, text, quoted, leaving ? 1 : 0, id), ct).ConfigureAwait(false);
         if (result.Status == BridgeStatus.TooLarge) throw new EngineException(EngineError.TooLong, "draft");
         Check(result, "draft");
     }

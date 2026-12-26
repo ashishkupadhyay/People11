@@ -231,7 +231,9 @@ internal sealed class PerfRecorder
         PerfEventSource.Log.ChatOpenStop(source, open.Messages, total);
         // "built", not "open": this stops before layout and drawing. The open's time as the eye sees it is
         // chat-open-shown (PerfProbe.ChatOpenShown); a median of this line was once quoted as it (C4 retest 3).
-        Emit($"chat-open-built {source} {open.Messages} messages in {FormatMs(total)} (working set {FormatMb(Environment.WorkingSet)}{FormatPrivateWorkingSet(ProcessMemory.PrivateWorkingSet())})");
+        // Private bytes lead: the measure the recorder and the reports use (D2, 26 Dec), so a log line and a
+        // recording can be compared as they are. The working sets follow for Task Manager.
+        Emit($"chat-open-built {source} {open.Messages} messages in {FormatMs(total)} (private {FormatMb(PrivateBytes())}, working set {FormatMb(Environment.WorkingSet)}{FormatPrivateWorkingSet(ProcessMemory.PrivateWorkingSet())})");
     }
 
     public void OlderPage(int messages, long bridgeMs, long totalMs)
@@ -300,6 +302,19 @@ internal sealed class PerfRecorder
         ms < 10_000_000
             ? ms.ToString(CultureInfo.InvariantCulture) + " ms"
             : (ms / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s";
+
+    private static long PrivateBytes()
+    {
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            return process.PrivateMemorySize64;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            return 0;
+        }
+    }
 
     internal static string FormatMb(long bytes) =>
         ToMb(bytes).ToString("0.0", CultureInfo.InvariantCulture) + " MB";

@@ -68,6 +68,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _settings = settings;
         Voice = voice;
         Composer = new Composer(engine, logger);
+        Composer.PropertyChanged += OnComposerChanged;
         _engine.DownloadProgressed += OnDownloadProgressed;
         if (voice is not null) voice.Changed += OnVoiceChanged;
     }
@@ -497,7 +498,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         }
 
         Subtitle = row.Kind == ChatKind.Person ? chat.PersonLine : MessageText.MemberLine(store.Members, Text);
-        Composer.DraftRead(chat.Id, store.Draft);
+        Composer.DraftRead(chat.Id, store.Draft, store.DraftQuoted);
         var building = System.Diagnostics.Stopwatch.GetTimestamp();
         var items = Build(store).Select(NewItem).ToList();
         // A link card's picture goes across the top or beside the words by its own sides, so a bubble

@@ -124,6 +124,7 @@ public sealed record PreviewReaction(string Emoji, bool ByMe, string? Name, Mess
 /// <param name="Jid">The chat's own ID; <see langword="null"/> when <see cref="Person"/> has it.</param>
 /// <param name="MutedUntilMs">0 not muted, -1 for good.</param>
 /// <param name="Person">The other person in a chat of two.</param>
+/// <param name="Draft">The draft the row shows instead of the newest message, "Draft: …", dated <paramref name="LastTsMs"/> (D2).</param>
 public sealed record ChatRow(
     long Id,
     ChatKind Kind,
@@ -142,7 +143,8 @@ public sealed record ChatRow(
     PreviewRow? Preview,
     string? Picture = null,
     bool PictureDue = false,
-    ChatWriting Writing = ChatWriting.Yes)
+    ChatWriting Writing = ChatWriting.Yes,
+    string? Draft = null)
 {
     public bool IsPinned => PinnedTsMs > 0;
 
