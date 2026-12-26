@@ -37,6 +37,7 @@ public static class MessageText
     public const string Forwarded = "EngineMsgForwarded";
     public const string ForwardedMany = "EngineMsgForwardedMany";
     public const string Starred = "EngineMsgStarred";
+    public const string Kept = "EngineMsgKept";
     public const string ViewOnce = "EngineMsgViewOnce";
     public const string Pages = "EngineMsgPages";
     public const string OnePage = "EngineMsgOnePage";
@@ -347,6 +348,7 @@ public static class MessageText
         if (row.IsMine) parts.Add(Status(row, text));
         if (row.IsEdited) parts.Add(text(Edited));
         if (row.Starred) parts.Add(text(Starred));
+        if (row.Kept) parts.Add(text(Kept));
         if (row.Reactions.Count > 0) parts.Add(string.Format(CultureInfo.CurrentCulture, text(Reactions), ReactionSummary(row.Reactions)));
         return string.Join(", ", parts);
     }

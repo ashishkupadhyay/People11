@@ -34,6 +34,11 @@ public static class EngineBubbleShape
     }
 
     /// <summary>Space inside the bubble; none around a picture that is its own bubble (UX-CHAT-37).</summary>
+    /// <summary>A bubble alone in its run, as the typing bubble is (UX-CHAT-105).</summary>
+    public static CornerRadius Lone => Corners(false, true, true, false);
+
+    public static Thickness TheirsInside => Inside(false);
+
     public static Thickness Inside(bool frameless) => frameless ? new Thickness(0) : new Thickness(8, 6, 8, 6);
 
     /// <summary>

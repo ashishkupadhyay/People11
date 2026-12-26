@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -85,6 +86,31 @@ public sealed partial class EngineMediaViewer : UserControl
             if (ReferenceEquals(items[i], item)) return i;
         }
         return -1;
+    }
+
+    /// <summary>
+    /// The chat's list changed: photos and videos no longer in <paramref name="listed"/> (they disappeared,
+    /// or were deleted) leave the viewer, and it closes when the one shown went (UX-CHAT-101).
+    /// </summary>
+    public void KeepOnly(IEnumerable<MessageItemViewModel> listed)
+    {
+        if (!IsOpen) return;
+        var still = new HashSet<MessageItemViewModel>(listed, ReferenceEqualityComparer.Instance);
+        if (_items.All(still.Contains)) return;
+        if (Pictures.SelectedItem is not MessageItemViewModel shown || !still.Contains(shown))
+        {
+            Dismiss();
+            return;
+        }
+        var items = _items.Where(still.Contains).ToList();
+        _opening = true;
+        foreach (var item in _near) item.SetNear(false);
+        _near = [];
+        _items = items;
+        Pictures.ItemsSource = items;
+        Pictures.SelectedIndex = IndexOf(items, shown);
+        _opening = false;
+        Show(shown);
     }
 
     /// <summary>Whether a photo or video is shown.</summary>

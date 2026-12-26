@@ -16,6 +16,9 @@ namespace People.Views;
 /// right-click, Shift+F10 or the Menu key. The bubble's words have no menu of their own, so "Select
 /// All" doesn't show; selecting part of them with the mouse and Ctrl+C still work. Each command shows
 /// only where it fits the message; later ones (react, forward, star, pin, delete) are added here.
+/// It is a <see cref="MenuFlyout"/>: WinUI opens it with the menu slide, down or up by where it has
+/// room, and the taskbar flyout themes it as its other menus. A CommandBarFlyout with
+/// AlwaysExpanded only fades in, since its slide belongs to expanding from the icon row (D2 test).
 /// </summary>
 public sealed partial class EngineConversationView
 {
@@ -28,19 +31,18 @@ public sealed partial class EngineConversationView
     private void MessagesList_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
         var container = ContainerOf(args.OriginalSource as DependencyObject);
-        if (container?.Content is not MessageItemViewModel item || Resources["MessageMenu"] is not CommandBarFlyout menu) return;
+        if (container?.Content is not MessageItemViewModel item || Resources["MessageMenu"] is not MenuFlyout menu) return;
         var selection = SelectedWords(container);
         var canReply = ViewModel.CanReplyTo(item);
         var canCopy = selection is not null || item.CopyText is not null;
         if (!canReply && !canCopy) return;
-        foreach (var command in menu.SecondaryCommands)
+        foreach (var command in menu.Items)
         {
-            if (command is not AppBarButton button) continue;
-            button.Visibility = AutomationProperties.GetAutomationId(button) switch
+            command.Visibility = AutomationProperties.GetAutomationId(command) switch
             {
                 "EngineMenuReply" => canReply ? Visibility.Visible : Visibility.Collapsed,
                 "EngineMenuCopy" => canCopy ? Visibility.Visible : Visibility.Collapsed,
-                _ => button.Visibility,
+                _ => command.Visibility,
             };
         }
         _menuItem = item;
@@ -48,6 +50,7 @@ public sealed partial class EngineConversationView
         var options = new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard };
         // From the keyboard there is no point: the menu opens at the message.
         if (args.TryGetPosition(container, out var point)) options.Position = point;
+        FlyoutWindow.ApplyMenuFlyoutTheming(menu, XamlRoot);
         menu.ShowAt(container, options);
         args.Handled = true;
     }

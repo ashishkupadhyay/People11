@@ -23,16 +23,25 @@ public sealed class ComposerTypingTests
         Assert.IsTrue(done(), "it happened in time");
     }
 
-    private sealed class Links(SentLink? answer, TimeSpan? takes = null) : ILinkPreviews
+    /// <summary>A made-up page: its words after <paramref name="takes"/>, its picture after <paramref name="pictureTakes"/>.</summary>
+    private sealed class Links(SentLink? answer, TimeSpan? takes = null, TimeSpan? pictureTakes = null) : ILinkPreviews
     {
         public bool Enabled { get; set; } = true;
         public List<string> Asked { get; } = [];
 
-        public async Task<SentLink?> FetchAsync(string link, CancellationToken ct)
+        public async Task<LinkWords?> ReadAsync(string link, CancellationToken ct)
         {
             lock (Asked) Asked.Add(link);
             if (takes is { } time) await Task.Delay(time, ct);
-            return answer is null ? null : answer with { Link = link };
+            if (answer is null) return null;
+            var words = answer with { Link = link, Thumbnail = null, Picture = null };
+            return new LinkWords(words, answer.Thumbnail is null ? null : new Uri("https://example.com/picture.jpg"), 0);
+        }
+
+        public async Task<SentLink> AddPictureAsync(LinkWords words, CancellationToken ct)
+        {
+            if (pictureTakes is { } time) await Task.Delay(time, ct);
+            return answer! with { Link = words.Shown.Link };
         }
     }
 
@@ -104,6 +113,61 @@ public sealed class ComposerTypingTests
         await composer.SendAsync();
         Assert.AreEqual("Made up title", engine.SentLinks.Single()?.Title);
         Assert.IsFalse(composer.HasLink, "the bar goes with the text");
+    }
+
+    [TestMethod]
+    public async Task Link_ThePlaceholderThenTheWordsThenThePicture()
+    {
+        var engine = new FakeEngine();
+        var links = new Links(new SentLink("", "Made up title", null, [0xFF, 0xD8, 0xFF]), pictureTakes: TimeSpan.FromMilliseconds(400));
+        var composer = new Composer(engine) { Links = links };
+        composer.Show(Ana, ChatWriting.Yes);
+        composer.Text = "https://example.com/steps";
+        Assert.IsTrue(composer.ShowsLinkBar, "the placeholder shows as soon as the link is found");
+        Assert.IsTrue(composer.LinkShimmers);
+        Assert.IsFalse(composer.HasLink);
+
+        await WaitForAsync(() => composer.HasLink);
+        Assert.IsFalse(composer.LinkLoading);
+        Assert.IsTrue(composer.LinkPictureComing, "the words first, the picture still coming");
+        Assert.IsTrue(composer.LinkShimmers);
+        Assert.IsNull(composer.Link!.Thumbnail);
+
+        await WaitForAsync(() => !composer.LinkPictureComing);
+        Assert.IsNotNull(composer.Link!.Thumbnail);
+        Assert.IsFalse(composer.LinkShimmers);
+        Assert.IsTrue(composer.ShowsLinkBar);
+    }
+
+    [TestMethod]
+    public async Task Link_NoPreviewThePlaceholderGoesQuietly()
+    {
+        var engine = new FakeEngine();
+        var links = new Links(null);
+        var composer = new Composer(engine) { Links = links };
+        composer.Show(Ana, ChatWriting.Yes);
+        composer.Text = "https://example.com/nothing";
+        Assert.IsTrue(composer.ShowsLinkBar);
+        await WaitForAsync(() => !composer.ShowsLinkBar);
+        Assert.IsFalse(composer.LinkShimmers);
+        Assert.IsFalse(composer.HasLink);
+    }
+
+    [TestMethod]
+    public async Task Link_ASendWhileThePictureComesTakesTheWords()
+    {
+        var engine = new FakeEngine();
+        var links = new Links(new SentLink("", "Words only", null, [0xFF, 0xD8, 0xFF]), pictureTakes: TimeSpan.FromSeconds(5));
+        var composer = new Composer(engine) { Links = links };
+        composer.Show(Ana, ChatWriting.Yes);
+        composer.Text = "https://example.com/late-picture";
+        await WaitForAsync(() => composer.HasLink);
+        var started = Environment.TickCount64;
+        await composer.SendAsync();
+        Assert.IsLessThan(2_000, Environment.TickCount64 - started, "sending doesn't wait for a slow picture");
+        Assert.AreEqual("Words only", engine.SentLinks.Single()?.Title);
+        Assert.IsNull(engine.SentLinks.Single()?.Thumbnail);
+        Assert.IsFalse(composer.ShowsLinkBar, "the bar goes with the text");
     }
 
     [TestMethod]

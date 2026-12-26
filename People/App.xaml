@@ -123,6 +123,9 @@
                     <x:Double x:Key="WhatsAppDoodleOpacity">0.05</x:Double>
                     <!-- Read ticks (plan-09 C2 test): WhatsApp's blue in Dark; darker in Light, where it had 2.2:1 on white. -->
                     <SolidColorBrush x:Key="ReadTickBrush" Color="#53BDEB" />
+                    <!-- A placeholder's grey and its shimmer (UX-CHAT-103). -->
+                    <SolidColorBrush x:Key="EngineSkeletonBrush" Color="#1FFFFFFF" />
+                    <Color x:Key="EngineSkeletonShineColor">#24FFFFFF</Color>
                 </ResourceDictionary>
                 
                 <ResourceDictionary x:Key="Light">
@@ -137,6 +140,8 @@
                     <x:Double x:Key="WhatsAppDoodleOpacity">0.06</x:Double>
                     <SolidColorBrush x:Key="ReadTickBrush" Color="#0B8AC9" />
                     <SolidColorBrush x:Key="SyncingWhatsAppLogoBrush" Color="#B5B5B5" />
+                    <SolidColorBrush x:Key="EngineSkeletonBrush" Color="#17000000" />
+                    <Color x:Key="EngineSkeletonShineColor">#B3FFFFFF</Color>
                 </ResourceDictionary>
                 
                 <ResourceDictionary x:Key="Dark">
@@ -152,6 +157,8 @@
                     <!-- Read ticks (plan-09 C2 test): WhatsApp's blue in Dark; darker in Light, where it had 2.2:1 on white. -->
                     <SolidColorBrush x:Key="ReadTickBrush" Color="#53BDEB" />
                     <SolidColorBrush x:Key="SyncingWhatsAppLogoBrush" Color="#606060" />
+                    <SolidColorBrush x:Key="EngineSkeletonBrush" Color="#1FFFFFFF" />
+                    <Color x:Key="EngineSkeletonShineColor">#24FFFFFF</Color>
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <!-- Other app resources here -->

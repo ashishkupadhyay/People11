@@ -421,6 +421,7 @@
   <data name="EngineMsgForwarded" xml:space="preserve"><value>Forwarded</value></data>
   <data name="EngineMsgForwardedMany" xml:space="preserve"><value>Forwarded many times</value></data>
   <data name="EngineMsgStarred" xml:space="preserve"><value>starred</value><comment>Narrator, after the time</comment></data>
+  <data name="EngineMsgKept" xml:space="preserve"><value>kept in chat</value><comment>Narrator, after the time: a disappearing message someone kept ("Keep in chat"), so it stays</comment></data>
   <data name="EngineMsgViewOnce" xml:space="preserve"><value>{0}, view once</value><comment>{0} Photo, Video or Voice message</comment></data>
   <data name="EngineMsgPages" xml:space="preserve"><value>{0} pages</value><comment>A document&apos;s page count, 2 or more</comment></data>
   <data name="EngineMsgOnePage" xml:space="preserve"><value>1 page</value><comment>A document with one page</comment></data>
@@ -579,14 +580,15 @@
   <data name="EngineRecordingOne" xml:space="preserve"><value>{0} is recording audio…</value><comment>A group: {0} is the member's name (UX-CHAT-95)</comment></data>
   <data name="EngineTypingTwo" xml:space="preserve"><value>{0} and {1} are typing…</value><comment>A group: two members' names (UX-CHAT-95)</comment></data>
   <data name="EngineTypingMany" xml:space="preserve"><value>{0} people are typing…</value><comment>A group: {0} is a number, 3 or more (UX-CHAT-95)</comment></data>
+  <data name="EngineLinkBarLoading" xml:space="preserve"><value>Loading link preview</value><comment>Narrator's name of the link preview's placeholder above the message box while the page is read (UX-CHAT-103, D2 test)</comment></data>
   <data name="EngineLinkBarName" xml:space="preserve"><value>Link preview: {0}</value><comment>Narrator's name of the link preview above the message box; {0} is the page's title (UX-CHAT-97, D2)</comment></data>
   <data name="EngineLinkClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove link preview</value><comment>The close button of the link preview above the message box (UX-CHAT-97)</comment></data>
   <data name="EngineLinkClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Remove link preview</value></data>
   <data name="SettingsLinkPreviews.Header" xml:space="preserve"><value>Link previews</value><comment>Settings, WhatsApp (UX-CHAT-97)</comment></data>
   <data name="SettingsLinkPreviews.Description" xml:space="preserve"><value>Show a preview of a link you type or paste, and send it with the message. People fetches the page to make it.</value></data>
   <data name="SettingsLinkPreviewsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Link previews</value></data>
-  <data name="EngineMenuCopy.Label" xml:space="preserve"><value>Copy</value><comment>A message's menu: copies its words, or the part selected (UX-CHAT-18, D2 test)</comment></data>
-  <data name="EngineMenuReply.Label" xml:space="preserve"><value>Reply</value><comment>A message's menu (UX-CHAT-18, D2)</comment></data>
+  <data name="EngineMenuCopy.Text" xml:space="preserve"><value>Copy</value><comment>A message's menu: copies its words, or the part selected (UX-CHAT-18, D2 test)</comment></data>
+  <data name="EngineMenuReply.Text" xml:space="preserve"><value>Reply</value><comment>A message's menu (UX-CHAT-18, D2)</comment></data>
   <data name="EngineMenuReply.KeyboardAcceleratorTextOverride" xml:space="preserve"><value>Ctrl+R</value><comment>The shortcut of Reply (UX-KBD-04); localise where the key differs (UX-KBD-06)</comment></data>
   <data name="EngineReplyBarName" xml:space="preserve"><value>Replying to {0}: {1}</value><comment>Read by Narrator for the reply bar: the sender, then the words</comment></data>
   <data name="EngineRowDraft" xml:space="preserve"><value>Draft:</value><comment>Before a draft in a chat list row, in the accent colour, as on the phone (D2)</comment></data>

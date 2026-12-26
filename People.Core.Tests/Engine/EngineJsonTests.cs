@@ -114,7 +114,7 @@ public sealed class EngineJsonTests
            "quote":{"waId":"W40","kind":1,"preview":"hi","sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"}},
            "media":{"state":2,"hd":false,"mime":"audio/ogg","fileName":null,"size":5000,"width":null,"height":null,"durationMs":3000,"waveform":"AQID","localPath":null},
            "preview":{"state":2,"width":1200,"height":630,"localPath":"41.preview.jpg"},
-           "reactions":[{"emoji":"👍","tsMs":1700000002000,"sender":{"id":3,"jid":null,"name":"Ana Silva","saved":true,"firstName":null}}]},
+           "reactions":[{"emoji":"👍","tsMs":1700000002000,"sender":{"id":3,"jid":null,"name":"Ana Silva","saved":true,"firstName":null}}],"kept":true},
           {"id":42,"waId":"W42","tsMs":1700000003000,"tsSource":3,"kind":16,"text":null,"caption":null,
            "details":{"type":"add","values":["491111@s.whatsapp.net","x"]},
            "named":[{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"},null],
@@ -142,6 +142,8 @@ public sealed class EngineJsonTests
         Assert.AreEqual(MessageKind.Voice, voice.Kind);
         Assert.IsTrue(voice.IsMine);
         Assert.IsTrue(voice.Starred);
+        Assert.IsTrue(voice.Kept);
+        Assert.IsFalse(opening.Messages[1].Kept, "a row without it");
         Assert.AreEqual(MessageAck.Delivered, voice.Ack);
         Assert.AreEqual("hi", voice.Quote!.Preview);
         Assert.AreEqual(MediaState.Here, voice.Media!.State);

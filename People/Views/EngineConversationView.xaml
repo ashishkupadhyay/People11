@@ -42,25 +42,26 @@
             </DoubleAnimationUsingKeyFrames>
         </Storyboard>
         <converters:StringToVisibilityConverter x:Key="StringToVisibility" />
+        <!-- One shimmer for every placeholder of the chat: its sweep runs only while one shows (UX-CHAT-103). -->
+        <helpers:ShimmerBrush x:Key="EngineShimmer" Color="{ThemeResource EngineSkeletonShineColor}" />
 
         <!-- A message's menu (UX-CHAT-18, plan-09 D2): one for the whole chat, opened by the list's
              ContextRequested (right-click anywhere on the bubble, its words too, Shift+F10, the Menu key);
              EngineConversationView.Menu.cs shows the commands that fit the message. Later commands (react,
-             forward, star, pin, delete) go here. -->
-        <CommandBarFlyout x:Key="MessageMenu" AlwaysExpanded="True">
-            <CommandBarFlyout.SecondaryCommands>
-                <AppBarButton x:Uid="EngineMenuReply" Click="MenuReply_Click" AutomationProperties.AutomationId="EngineMenuReply">
-                    <AppBarButton.Icon>
-                        <FontIcon Glyph="&#xE97A;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-                <AppBarButton x:Uid="EngineMenuCopy" Click="MenuCopy_Click" AutomationProperties.AutomationId="EngineMenuCopy">
-                    <AppBarButton.Icon>
-                        <FontIcon Glyph="&#xE8C8;" />
-                    </AppBarButton.Icon>
-                </AppBarButton>
-            </CommandBarFlyout.SecondaryCommands>
-        </CommandBarFlyout>
+             forward, star, pin, delete) go here. A MenuFlyout, which opens with WinUI's menu slide; a
+             CommandBarFlyout with AlwaysExpanded only fades in (UX-CHAT-18, D2 test). -->
+        <MenuFlyout x:Key="MessageMenu">
+            <MenuFlyoutItem x:Uid="EngineMenuReply" Click="MenuReply_Click" AutomationProperties.AutomationId="EngineMenuReply">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE97A;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuCopy" Click="MenuCopy_Click" AutomationProperties.AutomationId="EngineMenuCopy">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE8C8;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+        </MenuFlyout>
 
         <views:EngineMessageTemplateSelector x:Key="MessageTemplates"
                                              Date="{StaticResource DateTemplate}"
@@ -155,6 +156,7 @@
                   SelectionMode="None" IsItemClickEnabled="False" Padding="8,0,8,12"
                   ContainerContentChanging="MessagesList_ContainerContentChanging"
                   ContextRequested="MessagesList_ContextRequested" KeyboardAcceleratorPlacementMode="Hidden"
+                  GettingFocus="MessagesList_GettingFocus" GotFocus="MessagesList_GotFocus"
                   AutomationProperties.AutomationId="EngineMessagesList">
             <!-- Reply to the focused message (UX-KBD-04). -->
             <ListView.KeyboardAccelerators>
@@ -188,6 +190,46 @@
                               IsActive="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}"
                               Visibility="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}" />
             </ListView.Header>
+            <!-- While the other side types or records, a bubble with three moving dots after the newest message
+                 (UX-CHAT-105, D2 test), as on the phone; in a group with the typist's photo and name. Made only
+                 while someone types; its dots move on the compositor. -->
+            <ListView.Footer>
+                <Grid SizeChanged="TypingFooter_SizeChanged">
+                    <Grid x:Name="TypingBubble" x:Load="{x:Bind ViewModel.ShowsTypingBubble, Mode=OneWay}" Margin="0,2,0,8"
+                          Padding="{x:Bind helpers:EngineBubbleShape.TheirsPadding(ViewModel.ShowsTypist), Mode=OneWay}"
+                          HorizontalAlignment="Left" AutomationProperties.AccessibilityView="Raw">
+                        <PersonPicture x:Name="TypistPhoto" x:Load="{x:Bind ViewModel.ShowsTypist, Mode=OneWay}" Width="28" Height="28"
+                                       HorizontalAlignment="Left" VerticalAlignment="Top" Margin="{x:Bind helpers:EngineBubbleShape.SenderPhotoMargin}"
+                                       Initials="{x:Bind ViewModel.TypistInitials, Mode=OneWay}"
+                                       DisplayName="{x:Bind helpers:EngineAvatar.Name(ViewModel.TypistName), Mode=OneWay}"
+                                       helpers:ParticipantAccent.AvatarSeed="{x:Bind ViewModel.TypistSeed, Mode=OneWay}"
+                                       helpers:EngineAvatar.Path="{x:Bind ViewModel.TypistPicturePath, Mode=OneWay}" />
+                        <Path Data="M 2.812,0 H 8 V 11.193 L 1.533,3.568 C 0.5,2.25 1.062,0 2.812,0 Z"
+                              Fill="{ThemeResource IncomingBubbleBrush}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                              Margin="-7,0,0,0" Width="8" Height="13" />
+                        <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="{x:Bind helpers:EngineBubbleShape.Lone}">
+                            <StackPanel Spacing="4" Margin="{x:Bind helpers:EngineBubbleShape.TheirsInside}">
+                                <Grid x:Name="TypistLine" x:Load="{x:Bind ViewModel.ShowsTypist, Mode=OneWay}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind ViewModel.TypistName, Mode=OneWay}" FontWeight="SemiBold" FontSize="12"
+                                               TextTrimming="CharacterEllipsis" MaxLines="1"
+                                               helpers:ParticipantAccent.TextSeed="{x:Bind ViewModel.TypistSeed, Mode=OneWay}" />
+                                    <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{x:Bind ViewModel.TypistNumber, Mode=OneWay}" FontSize="12" MaxLines="1"
+                                               Foreground="{ThemeResource IncomingBubbleSubtextBrush}" Visibility="{x:Bind ViewModel.HasTypistNumber, Mode=OneWay}" />
+                                </Grid>
+                                <StackPanel x:Name="TypingDots" Orientation="Horizontal" Spacing="5" Height="20" Margin="4,0" Loaded="TypingDots_Loaded">
+                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{ThemeResource IncomingBubbleSubtextBrush}" />
+                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{ThemeResource IncomingBubbleSubtextBrush}" />
+                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{ThemeResource IncomingBubbleSubtextBrush}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </ListView.Footer>
         </ListView>
 
         <!-- Jump to the newest, with how many came meanwhile: on the in-app acrylic with a card stroke, as
@@ -230,7 +272,9 @@
              lines before it scrolls, spell check and the emoji panel (Win + .) as in any TextBox. The send button
              shows only with text. Where the user can't write, a line says why instead (admins only, left group,
              broadcast list). D2: the reply bar above the box (UX-CHAT-23), part of the draft; "typing…" goes
-             while the user types (UX-CHAT-96); a link's preview above the box (UX-CHAT-97). -->
+             while the user types (UX-CHAT-96); a link's preview above the box (UX-CHAT-97). The bars sit in the
+             box's column, so that they have its left and right edges (UX-CHAT-104, D2 test); the send button
+             is outside it, with its gap as its own margin, so that no gap is left while it is hidden. -->
         <Grid Grid.Row="3" Padding="16,8" Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
               Visibility="{x:Bind ViewModel.HasChat, Mode=OneWay}">
@@ -240,6 +284,10 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
             <!-- The message the text answers: its sender and words as a bubble's quote shows them, and a close
                  button; Esc in the box closes it too. -->
             <Border Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
@@ -261,21 +309,46 @@
                 </Grid>
             </Border>
             <!-- A link's preview (plan-09 D2, UX-CHAT-97): the page's picture, title, words and site, and a close
-                 button. It goes with the text; closed, that link's preview doesn't come back while it stays. -->
+                 button. It goes with the text; closed, that link's preview doesn't come back while it stays. While
+                 it loads (UX-CHAT-103, D2 test): as soon as the link is found a placeholder, a grey square with a
+                 link icon and grey lines, shimmering; then the words while the square still shimmers; then the
+                 picture. A page without a picture keeps the square with its icon. One height throughout, so
+                 that the box doesn't move between the steps; no preview: the bar goes. -->
             <Border Grid.Row="1" Margin="0,0,0,8" Padding="4" CornerRadius="{ThemeResource ControlCornerRadius}"
                     Background="{ThemeResource QuotedIncomingBackgroundBrush}"
-                    Visibility="{x:Bind ViewModel.Composer.HasLink, Mode=OneWay}" AutomationProperties.AutomationId="EngineLinkBar"
+                    Visibility="{x:Bind ViewModel.Composer.ShowsLinkBar, Mode=OneWay}" AutomationProperties.AutomationId="EngineLinkBar"
                     AutomationProperties.Name="{x:Bind LinkBarName(ViewModel.Composer.Link), Mode=OneWay}">
-                <Grid ColumnSpacing="12">
+                <Grid ColumnSpacing="12" MinHeight="68">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Border x:Name="LinkPictureFrame" Width="64" Height="64" CornerRadius="{ThemeResource ControlCornerRadius}" Visibility="Collapsed">
-                        <Image x:Name="LinkPicture" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Grid Width="64" Height="64" CornerRadius="{ThemeResource ControlCornerRadius}" VerticalAlignment="Center"
+                          Background="{ThemeResource EngineSkeletonBrush}">
+                        <Border x:Name="LinkPictureShimmer" x:Load="{x:Bind ViewModel.Composer.LinkShimmers, Mode=OneWay}"
+                                CornerRadius="{ThemeResource ControlCornerRadius}" Background="{StaticResource EngineShimmer}" />
+                        <FontIcon Glyph="&#xE71B;" FontSize="20" Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        <Border x:Name="LinkPictureFrame" CornerRadius="{ThemeResource ControlCornerRadius}" Visibility="Collapsed">
+                            <Image x:Name="LinkPicture" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                        </Border>
+                    </Grid>
+                    <!-- The words' places while the page is read: the title's line, the words' and the site's. -->
+                    <StackPanel x:Name="LinkLinesShimmer" x:Load="{x:Bind ViewModel.Composer.LinkLoading, Mode=OneWay}" Grid.Column="1"
+                                VerticalAlignment="Center" Margin="8,0,0,0" Spacing="8">
+                        <Grid Height="12" Width="160" HorizontalAlignment="Left" CornerRadius="2" Background="{ThemeResource EngineSkeletonBrush}">
+                            <Border CornerRadius="2" Background="{StaticResource EngineShimmer}" />
+                        </Grid>
+                        <Grid Height="10" MaxWidth="320" CornerRadius="2" Background="{ThemeResource EngineSkeletonBrush}">
+                            <Border CornerRadius="2" Background="{StaticResource EngineShimmer}" />
+                        </Grid>
+                        <Grid Height="10" Width="96" HorizontalAlignment="Left" CornerRadius="2" Background="{ThemeResource EngineSkeletonBrush}">
+                            <Border CornerRadius="2" Background="{StaticResource EngineShimmer}" />
+                        </Grid>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0"
+                                Visibility="{x:Bind ViewModel.Composer.HasLink, Mode=OneWay}">
                         <TextBlock Text="{x:Bind ViewModel.Composer.Link.Title, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource BodyStrongTextBlockStyle}"
                                    MaxLines="1" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
                         <TextBlock Text="{x:Bind ViewModel.Composer.Link.Description, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}"
@@ -290,31 +363,26 @@
                     </Button>
                 </Grid>
             </Border>
-            <Grid Grid.Row="2" ColumnSpacing="8" Visibility="{x:Bind ViewModel.Composer.CanWrite, Mode=OneWay}">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBox x:Name="MessageBox" x:Uid="EngineMessageBox"
-                         Text="{x:Bind ViewModel.Composer.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         AcceptsReturn="True" TextWrapping="Wrap" IsSpellCheckEnabled="True" MaxLength="65536" MaxHeight="152"
-                         ScrollViewer.VerticalScrollBarVisibility="Auto" VerticalAlignment="Bottom"
-                         PreviewKeyDown="OnMessageBoxKeyDown"
-                         TextCompositionStarted="OnMessageBoxCompositionStarted" TextCompositionEnded="OnMessageBoxCompositionEnded"
-                         AutomationProperties.AutomationId="EngineMessageBox" />
-                <Button x:Name="SendButton" x:Uid="EngineSend" Grid.Column="1" Style="{ThemeResource AccentButtonStyle}"
-                        VerticalAlignment="Bottom" MinHeight="32" Click="OnSendClick"
-                        Visibility="{x:Bind ViewModel.Composer.CanSend, Mode=OneWay}" AutomationProperties.AutomationId="EngineSend">
-                    <FontIcon Glyph="&#xE724;" FontSize="16" />
-                </Button>
-            </Grid>
-            <TextBlock Grid.Row="2" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+            <TextBox x:Name="MessageBox" x:Uid="EngineMessageBox" Grid.Row="2"
+                     Visibility="{x:Bind ViewModel.Composer.CanWrite, Mode=OneWay}"
+                     Text="{x:Bind ViewModel.Composer.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True" TextWrapping="Wrap" IsSpellCheckEnabled="True" MaxLength="65536" MaxHeight="152"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto" VerticalAlignment="Bottom"
+                     PreviewKeyDown="OnMessageBoxKeyDown"
+                     TextCompositionStarted="OnMessageBoxCompositionStarted" TextCompositionEnded="OnMessageBoxCompositionEnded"
+                     AutomationProperties.AutomationId="EngineMessageBox" />
+            <Button x:Name="SendButton" x:Uid="EngineSend" Grid.Row="2" Grid.Column="1" Margin="8,0,0,0" Style="{ThemeResource AccentButtonStyle}"
+                    VerticalAlignment="Bottom" MinHeight="32" Click="OnSendClick"
+                    Visibility="{x:Bind ViewModel.Composer.CanSend, Mode=OneWay}" AutomationProperties.AutomationId="EngineSend">
+                <FontIcon Glyph="&#xE724;" FontSize="16" />
+            </Button>
+            <TextBlock Grid.Row="2" Grid.ColumnSpan="2" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
                        Text="{x:Bind CantWriteText(ViewModel.Composer.Writing), Mode=OneWay}"
                        Visibility="{x:Bind ViewModel.Composer.CantWrite, Mode=OneWay}"
                        Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        AutomationProperties.AutomationId="EngineCantWrite" />
             <!-- The core didn't keep the text: it is back in the box (UX-CTRL-08). Read out once by Narrator. -->
-            <TextBlock Grid.Row="3" Margin="0,4,0,0" TextWrapping="Wrap"
+            <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Margin="0,4,0,0" TextWrapping="Wrap"
                        Text="{x:Bind ProblemText(ViewModel.Composer.Problem), Mode=OneWay}"
                        Visibility="{x:Bind ViewModel.Composer.HasProblem, Mode=OneWay}"
                        Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"

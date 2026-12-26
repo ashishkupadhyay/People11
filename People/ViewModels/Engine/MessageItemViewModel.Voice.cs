@@ -130,9 +130,10 @@ public sealed partial class MessageItemViewModel
         if (!IsVoice || Row is not { } row) return;
         var current = player is not null && player.Current == row.Id;
         var length = current && player!.Duration > TimeSpan.Zero ? player.Duration : TimeSpan.FromMilliseconds(VoiceDurationMs);
+        // Played to its end, or stopped: back at the start, shown so too (D2 test: it stayed at the end).
+        if (!current && IsVoiceCurrent && player is not null && player.Current is null) _voiceFrom = TimeSpan.Zero;
         var at = current ? player!.Position : _voiceFrom;
         if (current) _voiceFrom = at;
-        else if (IsVoiceCurrent && player is not null && player.Current is null) _voiceFrom = TimeSpan.Zero; // played to its end
         IsVoiceCurrent = current;
         IsVoicePlaying = current && player!.IsPlaying;
         var shown = at > TimeSpan.Zero || current;

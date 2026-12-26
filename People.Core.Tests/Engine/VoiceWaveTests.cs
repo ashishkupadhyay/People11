@@ -6,6 +6,28 @@ namespace People.Core.Tests.Engine;
 [TestClass]
 public sealed class VoiceWaveTests
 {
+    private static MessageRow Voice(long id, long sender) => FakeEngine.Msg(id, id * 1000, sender, kind: MessageKind.Voice);
+
+    [TestMethod]
+    public void Next_TheVeryNextNoteOfTheSameSenderPastDayLines()
+    {
+        MessageRow?[] rows = [Voice(1, 7), null, Voice(2, 7), Voice(3, 7)];
+        Assert.AreEqual(2, VoiceQueue.Next(rows, 0), "a day line between them doesn't end the run");
+        Assert.AreEqual(3, VoiceQueue.Next(rows, 2));
+        Assert.AreEqual(-1, VoiceQueue.Next(rows, 3), "the last one");
+    }
+
+    [TestMethod]
+    public void Next_AnotherSenderATextOrADeletedNoteEndsTheRun()
+    {
+        MessageRow?[] rows = [Voice(1, 7), Voice(2, 8), Voice(3, 8), FakeEngine.Msg(4, 4000, 8), Voice(5, 8), Voice(6, 0), Voice(7, 0) with { Revoked = true }];
+        Assert.AreEqual(-1, VoiceQueue.Next(rows, 0), "another sender");
+        Assert.AreEqual(2, VoiceQueue.Next(rows, 1));
+        Assert.AreEqual(-1, VoiceQueue.Next(rows, 2), "a text between");
+        Assert.AreEqual(-1, VoiceQueue.Next(rows, 5), "deleted");
+        Assert.AreEqual(-1, VoiceQueue.Next(rows, -1), "not in the list");
+    }
+
     [TestMethod]
     public void Heights_SpreadsTheValuesOverSixtyFourBarsWithTheLoudestAtTheTop()
     {

@@ -6,18 +6,26 @@ using People.Core.Interfaces;
 
 namespace People.Core.Engine;
 
-/// <summary>A link's preview for the message box (D2): the page's words and a small JPEG.</summary>
+/// <summary>A link's preview for the message box (D2): the page's words first, then a small JPEG (D2 test).</summary>
 public interface ILinkPreviews
 {
     /// <summary>The user's "Link previews" setting, on unless they turned it off.</summary>
     bool Enabled { get; }
 
     /// <summary>
-    /// The preview of <paramref name="link"/>, as <see cref="LinkPage.FirstLink"/> found it in the text;
-    /// null when the page can't be had within the limits or says nothing. Never throws.
+    /// The page's words for <paramref name="link"/>, as <see cref="LinkPage.FirstLink"/> found it in the
+    /// text: the bar shows them while the picture still comes. Null when the page can't be had within
+    /// the limits or says nothing. Never throws.
     /// </summary>
-    Task<SentLink?> FetchAsync(string link, CancellationToken ct);
+    Task<LinkWords?> ReadAsync(string link, CancellationToken ct);
+
+    /// <summary>The words with the page's picture; the words alone when it has none or it can't be had. Never throws.</summary>
+    Task<SentLink> AddPictureAsync(LinkWords words, CancellationToken ct);
 }
+
+/// <summary>A page's words as the bar shows them first, and its picture's address, fetched next.</summary>
+/// <param name="StartedMs">When the page was asked for (<see cref="Environment.TickCount64"/>): both steps share one time limit.</param>
+public sealed record LinkWords(SentLink Shown, Uri? Picture, long StartedMs);
 
 /// <summary>Makes the small JPEG of a link's picture (the app, with Windows' decoders).</summary>
 public interface IThumbnailMaker
@@ -72,41 +80,70 @@ public sealed class LinkPreviews : ILinkPreviews, IDisposable
 
     public bool Enabled => _settings?.GetValue(Setting, true) ?? true;
 
-    public async Task<SentLink?> FetchAsync(string link, CancellationToken ct)
+    public async Task<LinkWords?> ReadAsync(string link, CancellationToken ct)
     {
         if (!Enabled || LinkPage.Fetchable(link) is not { } uri) return null;
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        limit.CancelAfter(MaxTime);
+        var started = Environment.TickCount64;
+        using var limit = Limit(started, ct);
         try
         {
             if (await GetAsync(uri, page: true, limit.Token).ConfigureAwait(false) is not { } page) return null;
             var words = LinkPage.Read(page.Body, page.Charset, page.At);
             if (words.Title is null && words.Description is null) return null;
-            byte[]? thumbnail = null;
-            byte[]? large = null;
-            (int Width, int Height)? sides = null;
-            if (words.Picture is { } picture && _thumbnails is { } maker
-                && await GetAsync(picture, page: false, limit.Token).ConfigureAwait(false) is { } image)
-            {
-                thumbnail = await maker.MakeAsync(image.Body, ThumbnailSide, limit.Token).ConfigureAwait(false);
-                if (thumbnail is { Length: > MaxThumbnail }) thumbnail = null;
-                // Only a picture larger than the small one gives a larger one: one rule for every site.
-                if (thumbnail is not null && JpegSize.Read(thumbnail) is { } small && Math.Max(small.Width, small.Height) >= ThumbnailSide)
-                {
-                    large = await maker.MakeAsync(image.Body, PictureSide, limit.Token).ConfigureAwait(false);
-                    sides = JpegSize.Read(large);
-                    if (large is not { Length: <= MaxLargePicture } || sides is null) (large, sides) = (null, null);
-                }
-            }
-            return new SentLink(link, words.Title, words.Description, thumbnail, large, sides?.Width ?? 0, sides?.Height ?? 0);
+            return new LinkWords(new SentLink(link, words.Title, words.Description, null), _thumbnails is null ? null : words.Picture, started);
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or SocketException
-            or InvalidOperationException or System.Text.RegularExpressions.RegexMatchTimeoutException or UriFormatException)
+        catch (Exception ex) when (Expected(ex))
         {
             _logger?.LogInformation("A link's preview couldn't be had: {Kind}", ex.GetType().Name);
             return null;
         }
     }
+
+    public async Task<SentLink> AddPictureAsync(LinkWords words, CancellationToken ct)
+    {
+        if (words.Picture is not { } picture || _thumbnails is not { } maker) return words.Shown;
+        using var limit = Limit(words.StartedMs, ct);
+        try
+        {
+            if (await GetAsync(picture, page: false, limit.Token).ConfigureAwait(false) is not { } image)
+            {
+                _logger?.LogInformation("A link's picture wasn't had: refused or too large");
+                return words.Shown;
+            }
+            var thumbnail = await maker.MakeAsync(image.Body, ThumbnailSide, limit.Token).ConfigureAwait(false);
+            if (thumbnail is not { Length: > 0 and <= MaxThumbnail })
+            {
+                _logger?.LogInformation("A link's picture wasn't had: {Bytes} bytes Windows didn't make small", image.Body.Length);
+                return words.Shown;
+            }
+            byte[]? large = null;
+            (int Width, int Height)? sides = null;
+            // Only a picture larger than the small one gives a larger one: one rule for every site.
+            if (JpegSize.Read(thumbnail) is { } small && Math.Max(small.Width, small.Height) >= ThumbnailSide)
+            {
+                large = await maker.MakeAsync(image.Body, PictureSide, limit.Token).ConfigureAwait(false);
+                sides = JpegSize.Read(large);
+                if (large is not { Length: <= MaxLargePicture } || sides is null) (large, sides) = (null, null);
+            }
+            return words.Shown with { Thumbnail = thumbnail, Picture = large, PictureWidth = sides?.Width ?? 0, PictureHeight = sides?.Height ?? 0 };
+        }
+        catch (Exception ex) when (Expected(ex))
+        {
+            _logger?.LogInformation("A link's picture wasn't had: {Kind}", ex.GetType().Name);
+            return words.Shown;
+        }
+    }
+
+    /// <summary>The rest of <see cref="MaxTime"/> since <paramref name="startedMs"/>: the page and its picture share it.</summary>
+    private static CancellationTokenSource Limit(long startedMs, CancellationToken ct)
+    {
+        var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, MaxTime.TotalMilliseconds - (Environment.TickCount64 - startedMs))));
+        return limit;
+    }
+
+    private static bool Expected(Exception ex) => ex is HttpRequestException or OperationCanceledException or IOException or SocketException
+        or InvalidOperationException or System.Text.RegularExpressions.RegexMatchTimeoutException or UriFormatException;
 
     private sealed record Got(byte[] Body, string? Charset, Uri At);
 

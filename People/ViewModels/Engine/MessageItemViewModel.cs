@@ -217,6 +217,9 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsStarred { get; private set; }
 
+    /// <summary>Kept in the chat ("Keep in chat"): a disappearing message that stays (UX-CHAT-101).</summary>
+    [ObservableProperty] public partial bool IsKept { get; private set; }
+
     [ObservableProperty] public partial MessageStatus Status { get; private set; }
 
     [ObservableProperty] public partial string Reactions { get; private set; } = string.Empty;
@@ -680,6 +683,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         IsEdited = row.IsEdited && !row.Revoked;
         EditedLabel = IsEdited ? Text(MessageText.Edited) : string.Empty;
         IsStarred = row.Starred;
+        IsKept = row.Kept;
         Status = row switch
         {
             { SendError: not null } => MessageStatus.Failed,

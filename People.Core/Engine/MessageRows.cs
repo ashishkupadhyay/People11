@@ -96,6 +96,7 @@ public sealed record MentionRow(PersonRow Person, long? Chat);
 /// <param name="ExpiresMs">When a disappearing message goes; 0 never.</param>
 /// <param name="Mentioned">The mentions in the words the core knows, by their digits ("@491111").</param>
 /// <param name="Numbers">The phone numbers in the words that have a chat here, by their digits as written.</param>
+/// <param name="Kept">Someone kept it in the chat ("Keep in chat"): it stays when its time is up.</param>
 public sealed record MessageRow(
     long Id,
     string WaId,
@@ -121,7 +122,8 @@ public sealed record MessageRow(
     IReadOnlyList<ReactionRow> Reactions,
     IReadOnlyDictionary<string, MentionRow>? Mentioned = null,
     IReadOnlyDictionary<string, long>? Numbers = null,
-    long ShownMs = 0)
+    long ShownMs = 0,
+    bool Kept = false)
 {
     public MessagePlace Place => new(TsMs, Id);
 

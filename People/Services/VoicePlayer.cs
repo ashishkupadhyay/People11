@@ -71,6 +71,8 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
 
     public event EventHandler? Changed;
 
+    public event EventHandler<long>? Ended;
+
     public void Play(long message, string path, TimeSpan from)
     {
         var player = _player ??= Make();
@@ -270,13 +272,17 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
         player.MediaEnded += (_, _) =>
         {
             // Back to the start, as the phone shows a note that played to its end.
+            long? ended;
             lock (_lock)
             {
+                ended = _current;
                 _playing = false;
                 _position = TimeSpan.Zero;
                 _current = null;
             }
             Raise();
+            // After Changed: the chat may start the next note (UX-CHAT-106).
+            if (ended is { } message) dispatcher.Enqueue(() => Ended?.Invoke(this, message));
         };
         player.MediaFailed += (_, args) =>
         {

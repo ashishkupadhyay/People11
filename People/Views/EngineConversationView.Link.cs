@@ -12,7 +12,8 @@ namespace People.Views;
 
 /// <summary>
 /// The link bar's view-only part (plan-09 D2, UX-CHAT-97): its small picture, made from the preview's
-/// JPEG at the size it shows, and its close button, after which the focus stays in the box.
+/// JPEG at the size it shows, and its close button, after which the focus stays in the box. While the
+/// page is read the bar shows a placeholder (UX-CHAT-103); a page without a picture keeps its link icon.
 /// </summary>
 public sealed partial class EngineConversationView
 {
@@ -27,7 +28,7 @@ public sealed partial class EngineConversationView
 
     // x:Bind calls it on the view.
     public string LinkBarName(SentLink? link) =>
-        link is null ? string.Empty : AppStrings.Format("EngineLinkBarName", link.Title ?? link.Description ?? ViewModel.Composer.LinkHost);
+        link is null ? AppStrings.Get("EngineLinkBarLoading") : AppStrings.Format("EngineLinkBarName", link.Title ?? link.Description ?? ViewModel.Composer.LinkHost);
 
     private void OnComposerLinkChanged(object? sender, PropertyChangedEventArgs e)
     {

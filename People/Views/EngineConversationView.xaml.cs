@@ -64,6 +64,7 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.Announced += OnAnnounced;
         ViewModel.DownloadNoticed += OnDownloadNoticed;
         ViewModel.ChatLeaving += OnChatLeaving;
+        ViewModel.ItemsSynced += OnItemsSynced;
         WatchComposer(true);
         EnsureScroller();
         WatchWindow();
@@ -73,6 +74,12 @@ public sealed partial class EngineConversationView : UserControl
     public void CloseViewer() => Viewer?.Dismiss();
 
     private void OnChatLeaving(object? sender, EventArgs e) => CloseViewer();
+
+    /// <summary>A photo or video that left the chat (it disappeared, or was deleted) leaves the viewer (UX-CHAT-101).</summary>
+    private void OnItemsSynced(object? sender, EventArgs e)
+    {
+        if (Viewer is { IsOpen: true } viewer) viewer.KeepOnly(ViewModel.Items);
+    }
 
     /// <summary>Hidden to the tray: nothing plays where nobody can see or stop it.</summary>
     private void OnAppWindowChanged(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
@@ -86,6 +93,7 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.Announced -= OnAnnounced;
         ViewModel.DownloadNoticed -= OnDownloadNoticed;
         ViewModel.ChatLeaving -= OnChatLeaving;
+        ViewModel.ItemsSynced -= OnItemsSynced;
         WatchComposer(false);
         // Another page: what was typed is kept (D1), and the chat list shows it (D2).
         _ = ViewModel.Composer.SaveNowAsync(leaving: true);

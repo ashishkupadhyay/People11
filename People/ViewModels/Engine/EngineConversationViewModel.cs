@@ -73,7 +73,11 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         Composer = new Composer(engine, logger) { Links = links };
         Composer.PropertyChanged += OnComposerChanged;
         _engine.DownloadProgressed += OnDownloadProgressed;
-        if (voice is not null) voice.Changed += OnVoiceChanged;
+        if (voice is not null)
+        {
+            voice.Changed += OnVoiceChanged;
+            voice.Ended += OnVoiceEnded;
+        }
     }
 
     /// <summary>The message box (plan D1): the chat's draft and sending. Its state, not the view's.</summary>
@@ -190,6 +194,14 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _voiceItem?.ShowVoice(Voice);
     }
 
+    /// <summary>A note played to its end: the next one plays when it follows it (UX-CHAT-106). UI thread.</summary>
+    private void OnVoiceEnded(object? sender, long message)
+    {
+        var rows = Items.Select(item => item.Kind == EntryKind.Message ? item.Row : null).ToList();
+        var next = VoiceQueue.Next(rows, rows.FindIndex(row => row?.Id == message));
+        if (next >= 0) Items[next].PlayVoice();
+    }
+
     public EngineMedia Media { get; }
 
     /// <summary>A download the user asked for failed: the error bar says why (UX-CHAT-34). Null text closes it.</summary>
@@ -265,6 +277,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     /// <summary>The chat on screen is about to change or close: what is shown over it closes (the viewer).</summary>
     public event EventHandler? ChatLeaving;
+
+    /// <summary>The list changed in place: bubbles came, changed or went (a disappearing message ended).</summary>
+    public event EventHandler? ItemsSynced;
 
     /// <summary>The view scrolls to this item, or to the newest when null, after a chat opens.</summary>
     public event EventHandler<MessageItemViewModel?>? ScrollRequested;
@@ -695,7 +710,10 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         if (_store is not { IsOpen: true } store || Items.Count == 0 && !store.Rows().Any()) return;
         _context = _context with { Today = DateOnly.FromDateTime(DateTime.Now) };
         var context = _context;
-        KeyedListSync.Apply(Items, Build(store), item => item.Key, entry => entry.Key, NewItem, (item, entry) => item.Update(entry, context));
+        if (KeyedListSync.Apply(Items, Build(store), item => item.Key, entry => entry.Key, NewItem, (item, entry) => item.Update(entry, context)))
+        {
+            ItemsSynced?.Invoke(this, EventArgs.Empty);
+        }
         _ = MarkReadIfSeenAsync();
     }
 

@@ -32,6 +32,7 @@ public sealed class MessageTextTests
         [MessageText.Forwarded] = "Forwarded",
         [MessageText.ForwardedMany] = "Forwarded many times",
         [MessageText.Starred] = "starred",
+        [MessageText.Kept] = "kept in chat",
         [MessageText.ViewOnce] = "{0}, view once",
         [MessageText.Pages] = "{0} pages",
         [MessageText.OnePage] = "1 page",
@@ -306,6 +307,10 @@ public sealed class MessageTextTests
 
         var photo = Msg(3, 1000, kind: MessageKind.Image) with { Text = null, Caption = "sunset", Sender = Ben };
         Assert.AreEqual($"~Ben, Photo, sunset, {time}", MessageText.AccessibleName(photo, zone, Text));
+
+        // A disappearing message someone kept (UX-CHAT-102).
+        var kept = Msg(4, 1000, text: "stays") with { Sender = Ana, Starred = true, Kept = true };
+        Assert.AreEqual($"Ana Silva, stays, {time}, starred, kept in chat", MessageText.AccessibleName(kept, zone, Text));
     }
 
     [TestMethod]

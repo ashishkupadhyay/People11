@@ -39,6 +39,10 @@ public sealed class LinkPreviewsTests
     private static HttpResponseMessage Html(string html, string type = "text/html") =>
         new(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(html)) { Headers = { { "Content-Type", type } } } };
 
+    /// <summary>Both steps, as the message box takes them: the words, then the picture.</summary>
+    private static async Task<SentLink?> FetchAsync(LinkPreviews previews, string link) =>
+        await previews.ReadAsync(link, CancellationToken.None) is { } words ? await previews.AddPictureAsync(words, CancellationToken.None) : null;
+
     private static HttpResponseMessage Moved(string to) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(to, UriKind.RelativeOrAbsolute) } };
 
     private static HttpResponseMessage Picture(int bytes) =>
@@ -103,7 +107,7 @@ public sealed class LinkPreviewsTests
         web.Pages["https://example.com/picture.jpg"] = () => Picture(42);
         using var previews = new LinkPreviews(web, null, new Pictures(), null);
 
-        var link = await previews.FetchAsync("https://example.com/a", CancellationToken.None);
+        var link = await FetchAsync(previews, "https://example.com/a");
 
         Assert.IsNotNull(link);
         Assert.AreEqual("https://example.com/a", link.Link, "the link as written, not where it went");
@@ -126,10 +130,10 @@ public sealed class LinkPreviewsTests
         web.Pages["https://example.com/file"] = () => Html(Page, "application/octet-stream");
         using var previews = new LinkPreviews(web, null, null, null);
 
-        Assert.IsNull(await previews.FetchAsync("https://example.com/down", CancellationToken.None), "to plain http");
-        Assert.IsNull(await previews.FetchAsync("https://example.com/r0", CancellationToken.None), "more than three redirects");
+        Assert.IsNull(await FetchAsync(previews, "https://example.com/down"), "to plain http");
+        Assert.IsNull(await FetchAsync(previews, "https://example.com/r0"), "more than three redirects");
         Assert.DoesNotContain("https://example.com/r5", web.Asked, "it stopped after three");
-        Assert.IsNull(await previews.FetchAsync("https://example.com/file", CancellationToken.None), "not a page");
+        Assert.IsNull(await FetchAsync(previews, "https://example.com/file"), "not a page");
         Assert.DoesNotContain("http://example.com/", web.Asked);
     }
 
@@ -140,7 +144,7 @@ public sealed class LinkPreviewsTests
         web.Pages["https://example.com/a"] = () => Html(Page);
         web.Pages["https://example.com/picture.jpg"] = () => Picture(LinkPreviews.MaxPicture + 1);
         using var previews = new LinkPreviews(web, null, new Pictures(), null);
-        var link = await previews.FetchAsync("https://example.com/a", CancellationToken.None);
+        var link = await FetchAsync(previews, "https://example.com/a");
         Assert.IsNotNull(link);
         Assert.IsNull(link.Thumbnail, "over the limit: the words go alone");
 
@@ -148,7 +152,7 @@ public sealed class LinkPreviewsTests
         settings.SetValue(LinkPreviews.Setting, false);
         using var off = new LinkPreviews(web, settings, null, null);
         web.Asked.Clear();
-        Assert.IsNull(await off.FetchAsync("https://example.com/a", CancellationToken.None));
+        Assert.IsNull(await FetchAsync(off, "https://example.com/a"));
         Assert.IsEmpty(web.Asked, "nothing is fetched while it is off");
     }
 }

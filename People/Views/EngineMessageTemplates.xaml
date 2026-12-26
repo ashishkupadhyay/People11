@@ -247,6 +247,8 @@
                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" Margin="{x:Bind helpers:EngineBubbleShape.TheirVoiceTime(IsVoice), Mode=OneWay}">
                             <FontIcon Glyph="&#xE735;" FontSize="10" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                       x:Name="StarIn" x:Load="{x:Bind IsStarred, Mode=OneWay}" />
+                            <FontIcon Glyph="&#xE8A4;" FontSize="10" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
+                                      x:Name="KeptIn" x:Load="{x:Bind IsKept, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind EditedLabel, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}" x:Name="EditedIn" x:Load="{x:Bind IsEdited, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Time, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
@@ -493,6 +495,8 @@
                         <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right">
                             <FontIcon Glyph="&#xE735;" FontSize="10" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                       x:Name="StarOut" x:Load="{x:Bind IsStarred, Mode=OneWay}" />
+                            <FontIcon Glyph="&#xE8A4;" FontSize="10" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
+                                      x:Name="KeptOut" x:Load="{x:Bind IsKept, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind EditedLabel, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" x:Name="EditedOut" x:Load="{x:Bind IsEdited, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Time, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"

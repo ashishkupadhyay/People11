@@ -94,14 +94,15 @@
                         <TextBlock x:Name="QuoteNumber" x:Load="{x:Bind Shown.HasNumber, Mode=OneWay}" Grid.Column="1"
                                    Text="{x:Bind Shown.Number, Mode=OneWay}" FontSize="12" MaxLines="1" VerticalAlignment="Center" />
                     </Grid>
-                    <Grid ColumnSpacing="4">
+                    <!-- The gap after the icon is its own margin: without an icon the words start under the name (D2 test). -->
+                    <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <FontIcon x:Name="QuoteIcon" x:Load="{x:Bind Shown.HasIcon, Mode=OneWay}" Glyph="{x:Bind Shown.Icon, Mode=OneWay}"
                                   FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="14" IsTextScaleFactorEnabled="False"
-                                  VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AccessibilityView="Raw" />
+                                  VerticalAlignment="Top" Margin="0,2,4,0" AutomationProperties.AccessibilityView="Raw" />
                         <TextBlock Grid.Column="1" Text="{x:Bind Shown.Words, Mode=OneWay}" FontSize="13"
                                    TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
                     </Grid>

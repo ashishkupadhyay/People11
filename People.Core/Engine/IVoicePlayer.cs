@@ -22,6 +22,9 @@ public interface IVoicePlayer
 
     event EventHandler? Changed;
 
+    /// <summary>The message whose note played to its end, on the UI thread, after <see cref="Changed"/>.</summary>
+    event EventHandler<long>? Ended;
+
     /// <summary>Plays <paramref name="path"/> from <paramref name="from"/>; another note stops.</summary>
     void Play(long message, string path, TimeSpan from);
 
@@ -39,6 +42,26 @@ public interface IVoicePlayer
     void Seek(TimeSpan to);
 
     void Stop();
+}
+
+/// <summary>
+/// Which note plays next when one ends (UX-CHAT-106, D2 test), as on Android: the very next message,
+/// past day and unread lines, when it is a voice note from the same sender. Anything else between them,
+/// a text, a notice, another sender's message, ends the run. It plays at the speed the player has.
+/// </summary>
+public static class VoiceQueue
+{
+    /// <summary>The index in <paramref name="rows"/> of the note after the one at <paramref name="ended"/>; -1 for none. A null row is a day or unread line.</summary>
+    public static int Next(IReadOnlyList<MessageRow?> rows, int ended)
+    {
+        if (ended < 0 || ended >= rows.Count || rows[ended] is not { } played) return -1;
+        for (var i = ended + 1; i < rows.Count; i++)
+        {
+            if (rows[i] is not { } row) continue;
+            return row is { Kind: MessageKind.Voice, Revoked: false } && row.Sender.Id == played.Sender.Id ? i : -1;
+        }
+        return -1;
+    }
 }
 
 /// <summary>A voice note's waveform and speeds, as plain numbers for the bubble (C3b).</summary>
