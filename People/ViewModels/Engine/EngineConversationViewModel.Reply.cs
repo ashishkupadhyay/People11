@@ -12,17 +12,10 @@ namespace People.ViewModels.Engine;
 /// </summary>
 public sealed partial class EngineConversationViewModel
 {
-    /// <summary>The answered message's sender, as a bubble's quote names them ("You" for the user).</summary>
-    [ObservableProperty]
-    public partial string ReplySender { get; private set; } = string.Empty;
+    private QuoteViewModel? _replyQuote;
 
-    /// <summary>For the sender's colour, as in a quote (<c>ParticipantAccent.QuoteSenderSeed</c>).</summary>
-    [ObservableProperty]
-    public partial string ReplySeed { get; private set; } = string.Empty;
-
-    /// <summary>Its words, or what it is ("Photo") when it has none.</summary>
-    [ObservableProperty]
-    public partial string ReplyText { get; private set; } = string.Empty;
+    /// <summary>The answered message as a bubble's quote shows it (UX-CHAT-98): the same template.</summary>
+    public QuoteViewModel ReplyQuote => _replyQuote ??= new QuoteViewModel(_engine.ReadThumbnailAsync);
 
     /// <summary>What Narrator reads for the bar: "Replying to Ana: …".</summary>
     [ObservableProperty]
@@ -46,13 +39,11 @@ public sealed partial class EngineConversationViewModel
         if (e.PropertyName != nameof(Composer.Replying)) return;
         if (Composer.Replying is not { } row)
         {
-            ReplySender = ReplySeed = ReplyText = ReplyName = string.Empty;
+            ReplyName = string.Empty;
             return;
         }
-        ReplySender = MessageText.SenderName(row.Sender, Text);
-        ReplySeed = row.Sender.Jid ?? row.Sender.Id.ToString(CultureInfo.InvariantCulture);
-        var words = row.Text ?? row.Caption ?? row.Media?.FileName;
-        ReplyText = string.IsNullOrWhiteSpace(words) ? MessageText.KindWord(row.Kind, Text) : words.ReplaceLineEndings(" ");
-        ReplyName = People.Helpers.AppStrings.Format("EngineReplyBarName", ReplySender, ReplyText);
+        var shown = Quotes.Of(row, IsGroup, Text);
+        ReplyQuote.Show(shown);
+        ReplyName = People.Helpers.AppStrings.Format("EngineReplyBarName", shown.Sender, shown.Words);
     }
 }

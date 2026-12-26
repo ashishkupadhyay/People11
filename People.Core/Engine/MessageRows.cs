@@ -58,7 +58,10 @@ public enum TimeSource
 }
 
 /// <summary>The message a message answers, as it was sent along.</summary>
-public sealed record QuoteRow(string WaId, MessageKind? Kind, string? Preview, PersonRow? Sender);
+/// <param name="MsgId">The message itself, when the store has it (D2 test): its small picture shows in the quote.</param>
+/// <param name="DurationMs">A voice note's or a video's length, from the store.</param>
+public sealed record QuoteRow(string WaId, MessageKind? Kind, string? Preview, PersonRow? Sender,
+    long? MsgId = null, bool? HasThumbnail = null, long? DurationMs = null);
 
 /// <summary>A message's file.</summary>
 /// <param name="Waveform">A voice note's bars, one byte each.</param>

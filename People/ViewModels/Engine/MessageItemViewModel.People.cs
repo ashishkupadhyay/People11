@@ -36,12 +36,6 @@ public sealed partial class MessageItemViewModel
 
     public bool HasSenderNumber => SenderNumber is not null;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasQuoteNumber))]
-    public partial string? QuoteNumber { get; private set; }
-
-    public bool HasQuoteNumber => QuoteNumber is not null;
-
     /// <summary>A message with one shared contact: their photo or initials where the card's glyph is.</summary>
     [ObservableProperty] public partial bool IsSingleContact { get; private set; }
 
@@ -68,7 +62,6 @@ public sealed partial class MessageItemViewModel
         ShowSenderPhoto = HasSenderColumn && startsRun && row.Kind != MessageKind.Voice;
         SenderInitials = People.Core.Models.Chat.ExtractInitials(ChatRowText.PlainName(row.Sender) ?? SenderName);
         SenderNumber = group && !row.IsMine ? ChatRowText.SideNumber(row.Sender) : null;
-        QuoteNumber = group ? ChatRowText.SideNumber(row.Quote?.Sender) : null;
         if (row.Sender.Jid != _senderPhotoOf)
         {
             _senderPhotoOf = null;

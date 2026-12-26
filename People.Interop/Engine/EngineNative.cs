@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 10;
+    public const uint ExpectedAbiVersion = 11;
 
     static EngineNative()
     {
@@ -91,9 +91,22 @@ internal static unsafe partial class EngineNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_picture(EngineHandle engine, long chat, string folder, ulong requestId);
 
-    /// <summary>A text the user sent (ABI 9, D1), answering message <paramref name="quoted"/>, 0 none (ABI 10, D2). Answers <c>{"id": …}</c>; NotFound without the chat, Remote where the user can't write, TooLarge over WhatsApp's limit.</summary>
+    /// <summary>
+    /// A text the user sent (ABI 9, D1), answering message <paramref name="quoted"/>, 0 none (ABI 10, D2), with
+    /// a link's preview: <paramref name="link"/> JSON or null, and its JPEG, null and 0 without one (ABI 11).
+    /// Answers <c>{"id": …}</c>; NotFound without the chat, Remote where the user can't write, TooLarge over WhatsApp's limit.
+    /// </summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
-    public static partial int pe_send_text(EngineHandle engine, long chat, string text, long quoted, ulong requestId);
+    public static partial int pe_send_text(
+        EngineHandle engine, long chat, string text, long quoted, string? link, byte* thumbnail, nuint thumbnailLength, ulong requestId);
+
+    /// <summary>Not a request (ABI 11): the user is at the window (1) or not (0), with chat <paramref name="chat"/> open, 0 none.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_present(EngineHandle engine, int present, long chat);
+
+    /// <summary>Not a request (ABI 11): the user types in the chat's box (1) or stopped (0).</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_typing(EngineHandle engine, long chat, int typing);
 
     /// <summary><paramref name="again"/>: 1 Try again, 0 Delete, on a message that wasn't sent. Answers <c>{"marked": …}</c>.</summary>
     [LibraryImport(DllName)]

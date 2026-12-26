@@ -14,22 +14,6 @@ namespace People.Views;
 /// </summary>
 public sealed partial class EngineConversationView
 {
-    /// <summary>The message whose menu is open: the menu's items aren't in the list's tree.</summary>
-    private MessageItemViewModel? _menuItem;
-
-    private void MessagesList_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
-    {
-        var container = ContainerOf(args.OriginalSource as DependencyObject);
-        if (container?.Content is not MessageItemViewModel item || !ViewModel.CanReplyTo(item)) return;
-        if (Resources["MessageMenu"] is not CommandBarFlyout menu) return;
-        _menuItem = item;
-        var options = new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard };
-        // From the keyboard there is no point: the menu opens at the message.
-        if (args.TryGetPosition(container, out var point)) options.Position = point;
-        menu.ShowAt(container, options);
-        args.Handled = true;
-    }
-
     private void MenuReply_Click(object sender, RoutedEventArgs e)
     {
         var item = _menuItem;

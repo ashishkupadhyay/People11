@@ -54,24 +54,11 @@
                             <TextBlock Text="{x:Bind Forwarded, Mode=OneWay}" FontSize="11" FontStyle="Italic"
                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
                         </StackPanel>
-                        <Border Background="{ThemeResource QuotedIncomingBackgroundBrush}" BorderThickness="3,0,0,0"
-                                CornerRadius="4" Padding="8,4" x:Name="QuoteIn" x:Load="{x:Bind HasQuote, Mode=OneWay}"
-                                helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind QuoteSeed, Mode=OneWay}">
-                            <StackPanel Spacing="2">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind QuoteSender, Mode=OneWay}" FontWeight="SemiBold" FontSize="11"
-                                               TextTrimming="CharacterEllipsis" MaxLines="1"
-                                               helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind QuoteSeed, Mode=OneWay}" />
-                                    <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{x:Bind QuoteNumber, Mode=OneWay}" FontSize="11" MaxLines="1"
-                                               Foreground="{ThemeResource QuotedIncomingTextBrush}" Visibility="{x:Bind HasQuoteNumber, Mode=OneWay}" />
-                                </Grid>
-                                <TextBlock Text="{x:Bind QuoteText, Mode=OneWay}" FontSize="12" MaxLines="2" TextTrimming="CharacterEllipsis"
-                                           Foreground="{ThemeResource QuotedIncomingTextBrush}" />
-                            </StackPanel>
+                        <Border Background="{ThemeResource QuotedIncomingBackgroundBrush}" BorderThickness="4,0,0,0"
+                                CornerRadius="6" Padding="8,4,4,4" x:Name="QuoteIn" x:Load="{x:Bind HasQuote, Mode=OneWay}"
+                                helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind Quote.Shown.Seed, Mode=OneWay}">
+                            <ContentPresenter Content="{x:Bind Quote, Mode=OneWay}" ContentTemplate="{StaticResource EngineQuoteTemplate}"
+                                              Foreground="{ThemeResource QuotedIncomingTextBrush}" />
                         </Border>
                         <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" x:Name="PictureIn" x:Load="{x:Bind HasPicture, Mode=OneWay}"
                                           Margin="{x:Bind helpers:EngineBubbleShape.PictureInset(IsFrameless), Mode=OneWay}" />
@@ -203,6 +190,10 @@
                                     <Image Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
                                            helpers:EnginePicture.DecodeWidth="{x:Bind PreviewDecodeWidth}"
                                            helpers:EnginePicture.Path="{x:Bind PreviewPath, Mode=OneWay}" />
+                                    <Border Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                                            Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind LinkPlays, Mode=OneWay}">
+                                        <FontIcon Glyph="&#xE768;" FontSize="20" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                                    </Border>
                                 </Grid>
                                 <Image Grid.Row="1" Width="72" Height="72" Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw"
                                        Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
@@ -216,14 +207,14 @@
                                                Visibility="{x:Bind LinkDescription, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <FontIcon Glyph="&#xE71B;" FontSize="12" Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
-                                        <TextBlock Text="{x:Bind LinkHost, Mode=OneWay}" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                        <TextBlock Text="{x:Bind LinkSite, Mode=OneWay}" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis"
                                                    Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Grid>
                         </Button>
                         <!-- A business message's bold title above its words (UX-CHAT-65). -->
-                        <TextBlock Text="{x:Bind TemplateTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                        <TextBlock Text="{x:Bind TemplateTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True" ContextFlyout="{x:Null}"
                                    Foreground="{ThemeResource IncomingBubbleTextBrush}" x:Name="TemplateTitleIn" x:Load="{x:Bind HasTemplateTitle, Mode=OneWay}" />
                         <StackPanel Orientation="Horizontal" Spacing="4" x:Name="BodyNoteIn" x:Load="{x:Bind IsBodyNote, Mode=OneWay}">
                             <FontIcon Glyph="&#xF140;" FontSize="14" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
@@ -232,13 +223,13 @@
                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
                         </StackPanel>
                         <TextBlock Text="{x:Bind Body, Mode=OneWay}" FontSize="{x:Bind BodySize, Mode=OneWay}" TextWrapping="Wrap"
-                                   IsTextSelectionEnabled="True" Foreground="{ThemeResource IncomingBubbleTextBrush}"
+                                   IsTextSelectionEnabled="True" ContextFlyout="{x:Null}" Foreground="{ThemeResource IncomingBubbleTextBrush}"
                                    Visibility="{x:Bind ShowPlainBody, Mode=OneWay}" />
                         <!-- Words with formatting or links (UX-CHAT-67); plain words are the TextBlock above. -->
                         <!-- In a Grid of its own: a mention of the user or "@all" gets a rounded highlight in the
                              outgoing bubble's colour behind its words, drawn there only for such bubbles (UX-CHAT-76). -->
                         <Grid x:Name="RichBodyIn" x:Load="{x:Bind ShowRichBody, Mode=OneWay}">
-                            <RichTextBlock helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
+                            <RichTextBlock ContextFlyout="{x:Null}" helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
                                            Foreground="{ThemeResource IncomingBubbleTextBrush}"
                                            helpers:EngineRichText.MentionForeground="{ThemeResource AccentTextFillColorPrimaryBrush}"
                                            helpers:EngineRichText.HighlightBackground="{ThemeResource OutgoingBubbleBrush}"
@@ -317,24 +308,11 @@
                             <TextBlock Text="{x:Bind Forwarded, Mode=OneWay}" FontSize="11" FontStyle="Italic"
                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
                         </StackPanel>
-                        <Border Background="{ThemeResource QuotedOutgoingBackgroundBrush}" BorderThickness="3,0,0,0"
-                                CornerRadius="4" Padding="8,4" x:Name="QuoteOut" x:Load="{x:Bind HasQuote, Mode=OneWay}"
-                                helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind QuoteSeed, Mode=OneWay}">
-                            <StackPanel Spacing="2">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{x:Bind QuoteSender, Mode=OneWay}" FontWeight="SemiBold" FontSize="11"
-                                               TextTrimming="CharacterEllipsis" MaxLines="1"
-                                               helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind QuoteSeed, Mode=OneWay}" />
-                                    <TextBlock Grid.Column="1" Margin="12,0,0,0" Text="{x:Bind QuoteNumber, Mode=OneWay}" FontSize="11" MaxLines="1"
-                                               Foreground="{ThemeResource QuotedOutgoingTextBrush}" Visibility="{x:Bind HasQuoteNumber, Mode=OneWay}" />
-                                </Grid>
-                                <TextBlock Text="{x:Bind QuoteText, Mode=OneWay}" FontSize="12" MaxLines="2" TextTrimming="CharacterEllipsis"
-                                           Foreground="{ThemeResource QuotedOutgoingTextBrush}" />
-                            </StackPanel>
+                        <Border Background="{ThemeResource QuotedOutgoingBackgroundBrush}" BorderThickness="4,0,0,0"
+                                CornerRadius="6" Padding="8,4,4,4" x:Name="QuoteOut" x:Load="{x:Bind HasQuote, Mode=OneWay}"
+                                helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind Quote.Shown.Seed, Mode=OneWay}">
+                            <ContentPresenter Content="{x:Bind Quote, Mode=OneWay}" ContentTemplate="{StaticResource EngineQuoteTemplate}"
+                                              Foreground="{ThemeResource QuotedOutgoingTextBrush}" />
                         </Border>
                         <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" x:Name="PictureOut" x:Load="{x:Bind HasPicture, Mode=OneWay}"
                                           Margin="{x:Bind helpers:EngineBubbleShape.PictureInset(IsFrameless), Mode=OneWay}" />
@@ -471,6 +449,10 @@
                                     <Image Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw"
                                            helpers:EnginePicture.DecodeWidth="{x:Bind PreviewDecodeWidth}"
                                            helpers:EnginePicture.Path="{x:Bind PreviewPath, Mode=OneWay}" />
+                                    <Border Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                                            Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind LinkPlays, Mode=OneWay}">
+                                        <FontIcon Glyph="&#xE768;" FontSize="20" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                                    </Border>
                                 </Grid>
                                 <Image Grid.Row="1" Width="72" Height="72" Stretch="UniformToFill" VerticalAlignment="Top" AutomationProperties.AccessibilityView="Raw"
                                        Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
@@ -484,7 +466,7 @@
                                                Visibility="{x:Bind LinkDescription, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <FontIcon Glyph="&#xE71B;" FontSize="12" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
-                                        <TextBlock Text="{x:Bind LinkHost, Mode=OneWay}" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                        <TextBlock Text="{x:Bind LinkSite, Mode=OneWay}" FontSize="12" MaxLines="1" TextTrimming="CharacterEllipsis"
                                                    Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
                                     </StackPanel>
                                 </StackPanel>
@@ -497,10 +479,10 @@
                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
                         </StackPanel>
                         <TextBlock Text="{x:Bind Body, Mode=OneWay}" FontSize="{x:Bind BodySize, Mode=OneWay}" TextWrapping="Wrap"
-                                   IsTextSelectionEnabled="True" Foreground="{ThemeResource OutgoingBubbleTextBrush}"
+                                   IsTextSelectionEnabled="True" ContextFlyout="{x:Null}" Foreground="{ThemeResource OutgoingBubbleTextBrush}"
                                    Visibility="{x:Bind ShowPlainBody, Mode=OneWay}" />
                         <!-- Links in the bubble's own text colour: the theme's link colour is lost on the accent (C2 test). -->
-                        <RichTextBlock helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
+                        <RichTextBlock ContextFlyout="{x:Null}" helpers:EngineRichText.Spans="{x:Bind BodySpans, Mode=OneWay}" TextWrapping="Wrap"
                                        Foreground="{ThemeResource OutgoingBubbleTextBrush}"
                                        helpers:EngineRichText.LinkForeground="{ThemeResource OutgoingBubbleTextBrush}"
                                        x:Name="RichBodyOut" x:Load="{x:Bind ShowRichBody, Mode=OneWay}" />

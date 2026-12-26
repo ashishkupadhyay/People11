@@ -573,6 +573,19 @@
   </data>
   <data name="EngineReplyClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Cancel reply</value><comment>The close button of the reply bar above the message box (UX-CHAT-23, D2)</comment></data>
   <data name="EngineReplyClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Cancel reply</value></data>
+  <data name="EngineTyping" xml:space="preserve"><value>typing…</value><comment>Header and chat row while the other person types (UX-CHAT-95, D2)</comment></data>
+  <data name="EngineRecording" xml:space="preserve"><value>recording audio…</value><comment>Header and chat row while the other person records a voice note (UX-CHAT-95)</comment></data>
+  <data name="EngineTypingOne" xml:space="preserve"><value>{0} is typing…</value><comment>A group: {0} is the member's name (UX-CHAT-95)</comment></data>
+  <data name="EngineRecordingOne" xml:space="preserve"><value>{0} is recording audio…</value><comment>A group: {0} is the member's name (UX-CHAT-95)</comment></data>
+  <data name="EngineTypingTwo" xml:space="preserve"><value>{0} and {1} are typing…</value><comment>A group: two members' names (UX-CHAT-95)</comment></data>
+  <data name="EngineTypingMany" xml:space="preserve"><value>{0} people are typing…</value><comment>A group: {0} is a number, 3 or more (UX-CHAT-95)</comment></data>
+  <data name="EngineLinkBarName" xml:space="preserve"><value>Link preview: {0}</value><comment>Narrator's name of the link preview above the message box; {0} is the page's title (UX-CHAT-97, D2)</comment></data>
+  <data name="EngineLinkClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove link preview</value><comment>The close button of the link preview above the message box (UX-CHAT-97)</comment></data>
+  <data name="EngineLinkClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Remove link preview</value></data>
+  <data name="SettingsLinkPreviews.Header" xml:space="preserve"><value>Link previews</value><comment>Settings, WhatsApp (UX-CHAT-97)</comment></data>
+  <data name="SettingsLinkPreviews.Description" xml:space="preserve"><value>Show a preview of a link you type or paste, and send it with the message. People fetches the page to make it.</value></data>
+  <data name="SettingsLinkPreviewsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Link previews</value></data>
+  <data name="EngineMenuCopy.Label" xml:space="preserve"><value>Copy</value><comment>A message's menu: copies its words, or the part selected (UX-CHAT-18, D2 test)</comment></data>
   <data name="EngineMenuReply.Label" xml:space="preserve"><value>Reply</value><comment>A message's menu (UX-CHAT-18, D2)</comment></data>
   <data name="EngineMenuReply.KeyboardAcceleratorTextOverride" xml:space="preserve"><value>Ctrl+R</value><comment>The shortcut of Reply (UX-KBD-04); localise where the key differs (UX-KBD-06)</comment></data>
   <data name="EngineReplyBarName" xml:space="preserve"><value>Replying to {0}: {1}</value><comment>Read by Narrator for the reply bar: the sender, then the words</comment></data>

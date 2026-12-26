@@ -39,10 +39,36 @@ internal sealed partial class FakeEngine
     /// <summary>While set, a send waits for it, as the core's store write takes its time.</summary>
     public TaskCompletionSource? HoldSends { get; set; }
 
-    public async Task<long> SendTextAsync(long chat, string text, long quoted = 0, CancellationToken ct = default)
+    /// <summary>The link preview each sent text carried, in the order of <see cref="Sent"/> (D2).</summary>
+    public List<SentLink?> SentLinks { get; } = [];
+
+    /// <summary>What the presence said, in order: present and the open chat (D2).</summary>
+    public List<(bool Present, long Chat)> Presence { get; } = [];
+
+    /// <summary>Typing and paused, in order (D2).</summary>
+    public List<(long Chat, bool Typing)> Typing { get; } = [];
+
+    public event EventHandler<IReadOnlyList<ChatTyping>>? TypingChanged;
+
+    /// <summary>The core heard who types (D2).</summary>
+    public void Typists(params ChatTyping[] chats) => TypingChanged?.Invoke(this, chats);
+
+    public void SetPresent(bool present, long chat)
+    {
+        lock (Presence) Presence.Add((present, chat));
+    }
+
+    public void SetTyping(long chat, bool typing)
+    {
+        lock (Typing) Typing.Add((chat, typing));
+    }
+
+    public async Task<long> SendTextAsync(long chat, string text, long quoted = 0, SentLink? link = null, CancellationToken ct = default)
     {
         if (HoldSends is { } hold) await hold.Task;
-        return Send(chat, text, quoted);
+        var id = Send(chat, text, quoted);
+        lock (_chats) SentLinks.Add(link);
+        return id;
     }
 
     private long Send(long chat, string text, long quoted)

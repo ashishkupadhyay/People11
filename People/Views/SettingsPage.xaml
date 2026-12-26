@@ -113,6 +113,12 @@
                                               AutomationProperties.AutomationId="EnterSendsMessageToggle" />
                             </ui:SettingsCard>
 
+                            <!-- plan-09 D2 (UX-CHAT-97, SEC-FILE-12): People fetches the page of a link the user types. -->
+                            <ui:SettingsCard x:Uid="SettingsLinkPreviews">
+                                <ToggleSwitch x:Uid="SettingsLinkPreviewsToggle" IsOn="{x:Bind ViewModel.LinkPreviews, Mode=TwoWay}"
+                                              AutomationProperties.AutomationId="LinkPreviewsToggle" />
+                            </ui:SettingsCard>
+
                             <ui:SettingsCard Header="Chat wallpaper"
                                              Description="Show the WhatsApp pattern behind messages">
                                 <ToggleSwitch IsOn="{x:Bind ViewModel.WhatsAppDoodleWallpaperEnabled, Mode=TwoWay}"

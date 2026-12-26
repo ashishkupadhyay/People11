@@ -187,6 +187,10 @@ public static class ChatRowText
         _ => Time(row.LastTsMs, now, text),
     };
 
+    /// <summary>A message's words as the list puts them, for a quote too (D2 test, <see cref="Quotes"/>).</summary>
+    public static string Words(MessageKind kind, string? text, string? fileName, long? durationMs, Func<string, string> strings) =>
+        Body(kind, text, fileName, durationMs, strings);
+
     /// <summary>What a message is in the list, after its icon: its words, a voice note's length, a file's name, else its kind.</summary>
     private static string Body(MessageKind kind, string? text, string? fileName, long? durationMs, Func<string, string> strings, bool mine = false)
     {

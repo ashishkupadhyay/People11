@@ -75,6 +75,10 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool EnterSendsMessage { get; set; } = true;
 
+    /// <summary>A link's preview above the message box, fetched by People (plan-09 D2, UX-CHAT-97): on unless turned off.</summary>
+    [ObservableProperty]
+    public partial bool LinkPreviews { get; set; } = true;
+
     [ObservableProperty]
     public partial string WhatsAppBubbleColorOption { get; set; } = "Brand";
 
@@ -469,6 +473,7 @@ public partial class SettingsViewModel : ViewModelBase
         WhatsAppDoodleWallpaperEnabled = _settingsService.GetValue<bool>("WhatsAppDoodleWallpaper", true);
         MapServiceIndex = (int)People.Core.Engine.MapLinks.Parse(_settingsService.GetValue<string>(People.Core.Engine.MapLinks.SettingKey));
         EnterSendsMessage = _settingsService.GetValue<bool>("EnterSendsMessage", true);
+        LinkPreviews = _settingsService.GetValue<bool>(People.Core.Engine.LinkPreviews.Setting, true);
         IsFlyoutEnabled = _settingsService.GetValue<bool>("FlyoutEnabled", true);
         ShowUnreadBadge = _settingsService.GetValue<bool>("ShowUnreadBadge", true);
         UseNewEngine = _settingsService.GetValue<bool>(People.Core.Engine.CoreChoice.SettingKey, false);
@@ -574,6 +579,7 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnWhatsAppDoodleWallpaperEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("WhatsAppDoodleWallpaper", value); }
 
     partial void OnEnterSendsMessageChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("EnterSendsMessage", value); }
+    partial void OnLinkPreviewsChanged(bool value) { if (!_isInitializing) _settingsService.SetValue(People.Core.Engine.LinkPreviews.Setting, value); }
 
     partial void OnIsFlyoutEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("FlyoutEnabled", value); }
 

@@ -44,6 +44,7 @@ public sealed partial class EngineConversationView
     {
         if (on) ViewModel.Composer.Sent += OnSent;
         else ViewModel.Composer.Sent -= OnSent;
+        WatchLink(on);
     }
 
     /// <summary>After the chat opened (<see cref="OnScrollRequested"/>).</summary>

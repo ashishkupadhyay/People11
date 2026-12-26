@@ -63,6 +63,13 @@ public sealed class MessageWords(IReadOnlyDictionary<string, MentionName> mentio
         return Of(mentions, everyone, row.Numbers, !row.Sender.IsMe);
     }
 
+    /// <summary>A row's mentions by their digits, with the names its bubble gives them: for words outside the bubble (a quote, Copy).</summary>
+    public static IReadOnlyDictionary<string, string?>? Names(MessageRow row, Func<string, string> text) =>
+        row.Mentioned?.ToDictionary(pair => pair.Key, pair => (string?)MentionOf(pair.Value, text).Name);
+
+    /// <summary><paramref name="words"/> with the row's mentions as names: "@Ana", not "@" and digits.</summary>
+    public static string? Named(MessageRow row, string? words, Func<string, string> text) => ChatRowText.Named(words, Names(row, text));
+
     private static MentionName MentionOf(MentionRow mentioned, Func<string, string> text) => mentioned.Person.IsMe
         ? new(ChatRowText.PlainName(mentioned.Person) ?? text(ChatRowText.You), null, Me: true)
         : new(MessageText.SenderName(mentioned.Person, text), mentioned.Chat);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
@@ -54,6 +55,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
     private bool _firstPageShown;
     private bool _loadingMore; // UI thread
     private readonly EngineAvatars? _avatars;
+    private readonly EngineTyping? _typing;
     private readonly ChatTrail _trail = new(); // UI thread
 
     public EngineChatListViewModel(
@@ -66,8 +68,10 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         ITrayIconService? tray = null,
         ILogger<EngineChatListViewModel>? logger = null,
         INetworkWatch? network = null,
-        EngineAvatars? avatars = null)
+        EngineAvatars? avatars = null,
+        EngineTyping? typing = null)
     {
+        _typing = typing;
         _network = network;
         _avatars = avatars;
         _engine = engine;
@@ -161,6 +165,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         _store.Changed += (_, folder) => QueueSync(folder);
         _store.UnreadChanged += (_, unread) => _dispatcher.Enqueue(() => ShowUnread(unread));
         _store.HistoryWaitingChanged += (_, _) => _dispatcher.Enqueue(() => ShowSyncLine(_engine.Status));
+        if (_typing is not null) _typing.Changed += (_, chats) => _dispatcher.Enqueue(() => ShowTyping(chats));
         await StartAsync();
     }
 
@@ -426,7 +431,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
     private void Sync(ChatFolder folder)
     {
         var list = folder == ChatFolder.Archived ? Archived : Chats;
-        KeyedListSync.Apply(list, _store.Rows(folder), item => item.Id, row => row.Id, row => new ChatItemViewModel(row, _avatars), (item, row) => item.Update(row));
+        KeyedListSync.Apply(list, _store.Rows(folder), item => item.Id, row => row.Id, NewItem, (item, row) => item.Update(row));
 
         if (folder == ChatFolder.Chats && !_firstPageShown && list.Count > 0)
         {
@@ -466,4 +471,19 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         using var png = new QRCoder.PngByteQRCode(data);
         return png.GetGraphic(5);
     }
-}
+
+    private ChatItemViewModel NewItem(ChatRow row)
+    {
+        var item = new ChatItemViewModel(row, _avatars);
+        if (_typing?.In(row.Id) is { } typing) item.ShowTyping(typing);
+        return item;
+    }
+
+    /// <summary>"typing…" in the rows of <paramref name="chats"/> (D2). UI thread.</summary>
+    private void ShowTyping(IReadOnlyCollection<long> chats)
+    {
+        foreach (var item in Chats.Concat(Archived))
+        {
+            if (chats.Contains(item.Id)) item.ShowTyping(_typing?.In(item.Id));
+        }
+    }}

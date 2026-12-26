@@ -121,8 +121,12 @@ public interface IEngineClient
     /// <see cref="EngineException"/>: <see cref="EngineError.Gone"/> without the chat, and
     /// <see cref="EngineError.CantWrite"/> where the user can't write (<see cref="ChatRow.Writing"/>).
     /// </summary>
-    /// <remarks><paramref name="quoted"/>: the message it answers (D2), 0 none; one that went meanwhile is left out.</remarks>
-    Task<long> SendTextAsync(long chat, string text, long quoted = 0, CancellationToken ct = default);
+    /// <remarks>
+    /// <paramref name="quoted"/>: the message it answers (D2), 0 none; one that went meanwhile is left out.
+    /// <paramref name="link"/>: the preview of a link in the text (D2), stored with it and sent on every
+    /// try; the core leaves it out when its link isn't in the text.
+    /// </remarks>
+    Task<long> SendTextAsync(long chat, string text, long quoted = 0, SentLink? link = null, CancellationToken ct = default);
 
     /// <summary>
     /// "Try again" (<paramref name="again"/>) or "Delete" on message <paramref name="message"/> that
@@ -141,6 +145,23 @@ public interface IEngineClient
 
     /// <summary>How far a download got.</summary>
     event EventHandler<DownloadProgress>? DownloadProgressed;
+
+    /// <summary>Who types where, the whole list each time it changes (D2). Only <see cref="EngineTyping"/> listens.</summary>
+    event EventHandler<IReadOnlyList<ChatTyping>>? TypingChanged;
+
+    /// <summary>
+    /// The user is at People's window (<paramref name="present"/>) with chat <paramref name="chat"/>
+    /// open, 0 none (D2). Only <see cref="EnginePresence"/> calls it. Returns at once and never throws:
+    /// the core keeps it for the next connection.
+    /// </summary>
+    void SetPresent(bool present, long chat);
+
+    /// <summary>
+    /// The user types in chat <paramref name="chat"/>'s box, or stopped (D2): "typing…" goes while
+    /// connected and present, "paused" while connected. Nothing is kept for later. Returns at once
+    /// and never throws.
+    /// </summary>
+    void SetTyping(long chat, bool typing);
 
     /// <summary>Tries to connect now: the network is back, or the PC woke up.</summary>
     void ReconnectNow();
@@ -201,3 +222,6 @@ public sealed class EngineException(EngineError error, string? detail = null)
 {
     public EngineError Error { get; } = error;
 }
+
+/// <summary>A link's preview as the user sends it (D2): the link as it is in the text, its words, and a small JPEG.</summary>
+public sealed record SentLink(string Link, string? Title, string? Description, byte[]? Thumbnail);

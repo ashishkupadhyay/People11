@@ -32,6 +32,7 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
     public event EventHandler<EngineStatus>? StatusChanged;
     public event EventHandler<long>? RevisionChanged;
     public event EventHandler<DownloadProgress>? DownloadProgressed;
+    public event EventHandler<IReadOnlyList<ChatTyping>>? TypingChanged;
 
     public async Task StartAsync(string folder, CancellationToken ct = default)
     {
@@ -178,19 +179,61 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadMarked(Payload(result, "frame kept"));
     }
 
-    public async Task<long> SendTextAsync(long chat, string text, long quoted = 0, CancellationToken ct = default)
+    public async Task<long> SendTextAsync(long chat, string text, long quoted = 0, SentLink? link = null, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chat);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         ArgumentOutOfRangeException.ThrowIfNegative(quoted);
         var handle = Handle();
-        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_send_text(handle, chat, text, quoted, id), ct).ConfigureAwait(false);
+        var linkJson = link is null ? null : EngineJson.WriteSentLink(link);
+        var picture = link?.Thumbnail;
+        var result = await BridgeRequests.StartAsync(id => SendText(handle, chat, text, quoted, linkJson, picture, id), ct).ConfigureAwait(false);
         return result.Status switch
         {
             BridgeStatus.Remote => throw new EngineException(EngineError.CantWrite, "send"),
             BridgeStatus.TooLarge => throw new EngineException(EngineError.TooLong, "send"),
             _ => EngineJson.ReadSent(Payload(result, "send")),
         };
+    }
+
+    /// <summary>The bridge copies the picture before it returns, so it is pinned only for the call.</summary>
+    private static unsafe int SendText(EngineHandle handle, long chat, string text, long quoted, string? link, byte[]? picture, ulong id)
+    {
+        fixed (byte* bytes = picture)
+        {
+            return EngineNative.pe_send_text(handle, chat, text, quoted, link, bytes, (nuint)(picture?.Length ?? 0), id);
+        }
+    }
+
+    public void SetPresent(bool present, long chat)
+    {
+        if (TryHandle() is not { } handle) return;
+        try
+        {
+            EngineNative.pe_present(handle, present ? 1 : 0, Math.Max(chat, 0));
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shut down meanwhile.
+        }
+    }
+
+    public void SetTyping(long chat, bool typing)
+    {
+        if (chat <= 0 || TryHandle() is not { } handle) return;
+        try
+        {
+            EngineNative.pe_typing(handle, chat, typing ? 1 : 0);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Shut down meanwhile.
+        }
+    }
+
+    private EngineHandle? TryHandle()
+    {
+        lock (_lock) return _handle;
     }
 
     public async Task<bool> UnsentAsync(long message, bool again, CancellationToken ct = default)
@@ -324,6 +367,9 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
                         break;
                     case EngineEvent.Download download:
                         DownloadProgressed?.Invoke(this, download.Progress);
+                        break;
+                    case EngineEvent.Typing typing:
+                        TypingChanged?.Invoke(this, typing.Chats);
                         break;
                 }
             }

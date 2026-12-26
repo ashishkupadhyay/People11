@@ -165,6 +165,8 @@ public sealed partial class MainWindow : Window
 
         Activated += (s, args) =>
         {
+            // WhatsApp's "online" only while People is in front (plan-09 D2); null with the old core.
+            App.Current.Services.GetService<People.Core.Engine.EnginePresence>()?.WindowActive(args.WindowActivationState != WindowActivationState.Deactivated);
             if (args.WindowActivationState != WindowActivationState.Deactivated)
             {
                 var trayService = App.Current.Services.GetService<People.Core.Interfaces.ITrayIconService>();

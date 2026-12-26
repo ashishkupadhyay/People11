@@ -138,6 +138,9 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     public void Leave()
     {
         if (Chat == 0) return;
+        StopTyping();
+        DropLink();
+        _linkClosed = null;
         _ = SaveLeavingAsync();
         Chat = 0;
         Set(string.Empty, null);
@@ -154,6 +157,8 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     public Task SaveNowAsync(bool leaving = false)
     {
         if (Chat == 0) return Task.CompletedTask;
+        // The window lost focus or the chat goes off the screen: the user stopped typing here (D2).
+        StopTyping();
         if (leaving) return SaveLeavingAsync();
         CancelSaveLater();
         Unsaved? unsaved;
@@ -171,6 +176,8 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         var chat = Chat;
         var text = Text.Trim();
         var quoted = Replying;
+        var link = TakeLink(text);
+        StopTyping();
         CancelSaveLater();
         lock (_lock) _unsaved.Remove(chat);
         Problem = null;
@@ -179,7 +186,9 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         await _sending.WaitAsync();
         try
         {
-            var id = await engine.SendTextAsync(chat, text, quoted?.Id ?? 0);
+            // In turn with the sends, so that a second text doesn't overtake one waiting for its preview.
+            var preview = await LinkSentAsync(link);
+            var id = await engine.SendTextAsync(chat, text, quoted?.Id ?? 0, preview);
             Sent?.Invoke(this, id);
         }
         catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
@@ -216,6 +225,8 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         if (_setting || Chat == 0) return;
         Problem = null;
         Edited();
+        Typed();
+        LinkEdited();
     }
 
     /// <summary>The user changed the box: the draft is saved after a pause, and listed when they leave.</summary>

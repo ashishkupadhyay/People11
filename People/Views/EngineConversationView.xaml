@@ -43,14 +43,20 @@
         </Storyboard>
         <converters:StringToVisibilityConverter x:Key="StringToVisibility" />
 
-        <!-- A message's menu (UX-CHAT-18, plan-09 D2): defined once, opened by the list's ContextRequested
-             (right-click, Shift+F10, the Menu key) on a message the user can answer. Reply for now; the
-             other commands come with their stages. -->
+        <!-- A message's menu (UX-CHAT-18, plan-09 D2): one for the whole chat, opened by the list's
+             ContextRequested (right-click anywhere on the bubble, its words too, Shift+F10, the Menu key);
+             EngineConversationView.Menu.cs shows the commands that fit the message. Later commands (react,
+             forward, star, pin, delete) go here. -->
         <CommandBarFlyout x:Key="MessageMenu" AlwaysExpanded="True">
             <CommandBarFlyout.SecondaryCommands>
                 <AppBarButton x:Uid="EngineMenuReply" Click="MenuReply_Click" AutomationProperties.AutomationId="EngineMenuReply">
                     <AppBarButton.Icon>
                         <FontIcon Glyph="&#xE97A;" />
+                    </AppBarButton.Icon>
+                </AppBarButton>
+                <AppBarButton x:Uid="EngineMenuCopy" Click="MenuCopy_Click" AutomationProperties.AutomationId="EngineMenuCopy">
+                    <AppBarButton.Icon>
+                        <FontIcon Glyph="&#xE8C8;" />
                     </AppBarButton.Icon>
                 </AppBarButton>
             </CommandBarFlyout.SecondaryCommands>
@@ -116,7 +122,11 @@
                 </StackPanel>
                 <TextBlock Text="{x:Bind ViewModel.Subtitle, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxLines="1"
-                           Visibility="{x:Bind ViewModel.Subtitle, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                           Visibility="{x:Bind ViewModel.ShowsSubtitle, Mode=OneWay}" />
+                <!-- "typing…" in place of the members or the person's line, in the accent colour, as on the phone (UX-CHAT-95). -->
+                <TextBlock x:Name="HeaderTypingLine" x:Load="{x:Bind ViewModel.IsTyping, Mode=OneWay}" Text="{x:Bind ViewModel.TypingLine, Mode=OneWay}"
+                           Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource AppAccentBrush}"
+                           TextTrimming="CharacterEllipsis" MaxLines="1" />
             </StackPanel>
             <!-- The chat's menu (C3b): Free up space (UX-CHAT-52). -->
             <Button x:Uid="EngineChatMore" Grid.Column="3" VerticalAlignment="Center" Padding="8"
@@ -219,8 +229,8 @@
         <!-- The message box (plan-09 D1, UX-CHAT-20 and 22): Enter sends, Shift+Enter starts a line, up to six
              lines before it scrolls, spell check and the emoji panel (Win + .) as in any TextBox. The send button
              shows only with text. Where the user can't write, a line says why instead (admins only, left group,
-             broadcast list). No typing indicator goes out (Ashish's D1 choice 1), and no link preview is made.
-             D2: the reply bar above the box (UX-CHAT-23), part of the draft. -->
+             broadcast list). D2: the reply bar above the box (UX-CHAT-23), part of the draft; "typing…" goes
+             while the user types (UX-CHAT-96); a link's preview above the box (UX-CHAT-97). -->
         <Grid Grid.Row="3" Padding="16,8" Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0"
               Visibility="{x:Bind ViewModel.HasChat, Mode=OneWay}">
@@ -228,12 +238,13 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <!-- The message the text answers: its sender and words as a bubble's quote shows them, and a close
                  button; Esc in the box closes it too. -->
-            <Border Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="3,0,0,0" CornerRadius="{ThemeResource ControlCornerRadius}"
+            <Border Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
                     Background="{ThemeResource QuotedIncomingBackgroundBrush}"
-                    helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind ViewModel.ReplySeed, Mode=OneWay}"
+                    helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind ViewModel.ReplyQuote.Shown.Seed, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.Composer.IsReplying, Mode=OneWay}" AutomationProperties.AutomationId="EngineReplyBar"
                     AutomationProperties.Name="{x:Bind ViewModel.ReplyName, Mode=OneWay}">
                 <Grid ColumnSpacing="8">
@@ -241,21 +252,45 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="{x:Bind ViewModel.ReplySender, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}"
-                                   MaxLines="1" TextTrimming="CharacterEllipsis"
-                                   helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind ViewModel.ReplySeed, Mode=OneWay}" />
-                        <TextBlock Text="{x:Bind ViewModel.ReplyText, Mode=OneWay}" Style="{ThemeResource BodyTextBlockStyle}"
-                                   MaxLines="1" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                   Foreground="{ThemeResource QuotedIncomingTextBrush}" />
-                    </StackPanel>
+                    <ContentPresenter Content="{x:Bind ViewModel.ReplyQuote}" ContentTemplate="{StaticResource EngineQuoteTemplate}"
+                                      Foreground="{ThemeResource QuotedIncomingTextBrush}" VerticalAlignment="Center" />
                     <Button x:Uid="EngineReplyClose" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" Width="32" Height="32" Padding="0"
                             VerticalAlignment="Center" Click="OnReplyCloseClick" AutomationProperties.AutomationId="EngineReplyClose">
                         <FontIcon Glyph="&#xE711;" FontSize="12" />
                     </Button>
                 </Grid>
             </Border>
-            <Grid Grid.Row="1" ColumnSpacing="8" Visibility="{x:Bind ViewModel.Composer.CanWrite, Mode=OneWay}">
+            <!-- A link's preview (plan-09 D2, UX-CHAT-97): the page's picture, title, words and site, and a close
+                 button. It goes with the text; closed, that link's preview doesn't come back while it stays. -->
+            <Border Grid.Row="1" Margin="0,0,0,8" Padding="4" CornerRadius="{ThemeResource ControlCornerRadius}"
+                    Background="{ThemeResource QuotedIncomingBackgroundBrush}"
+                    Visibility="{x:Bind ViewModel.Composer.HasLink, Mode=OneWay}" AutomationProperties.AutomationId="EngineLinkBar"
+                    AutomationProperties.Name="{x:Bind LinkBarName(ViewModel.Composer.Link), Mode=OneWay}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="LinkPictureFrame" Width="64" Height="64" CornerRadius="{ThemeResource ControlCornerRadius}" Visibility="Collapsed">
+                        <Image x:Name="LinkPicture" Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <TextBlock Text="{x:Bind ViewModel.Composer.Link.Title, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                   MaxLines="1" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                        <TextBlock Text="{x:Bind ViewModel.Composer.Link.Description, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                   MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" Foreground="{ThemeResource QuotedIncomingTextBrush}"
+                                   Visibility="{x:Bind ViewModel.Composer.Link.Description, Mode=OneWay, FallbackValue=Collapsed, Converter={StaticResource StringToVisibility}}" />
+                        <TextBlock Text="{x:Bind ViewModel.Composer.LinkHost, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                   MaxLines="1" TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <Button x:Uid="EngineLinkClose" Grid.Column="2" Style="{ThemeResource SubtleButtonStyle}" Width="32" Height="32" Padding="0"
+                            VerticalAlignment="Center" Click="OnLinkCloseClick" AutomationProperties.AutomationId="EngineLinkClose">
+                        <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    </Button>
+                </Grid>
+            </Border>
+            <Grid Grid.Row="2" ColumnSpacing="8" Visibility="{x:Bind ViewModel.Composer.CanWrite, Mode=OneWay}">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -273,13 +308,13 @@
                     <FontIcon Glyph="&#xE724;" FontSize="16" />
                 </Button>
             </Grid>
-            <TextBlock Grid.Row="1" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+            <TextBlock Grid.Row="2" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
                        Text="{x:Bind CantWriteText(ViewModel.Composer.Writing), Mode=OneWay}"
                        Visibility="{x:Bind ViewModel.Composer.CantWrite, Mode=OneWay}"
                        Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        AutomationProperties.AutomationId="EngineCantWrite" />
             <!-- The core didn't keep the text: it is back in the box (UX-CTRL-08). Read out once by Narrator. -->
-            <TextBlock Grid.Row="2" Margin="0,4,0,0" TextWrapping="Wrap"
+            <TextBlock Grid.Row="3" Margin="0,4,0,0" TextWrapping="Wrap"
                        Text="{x:Bind ProblemText(ViewModel.Composer.Problem), Mode=OneWay}"
                        Visibility="{x:Bind ViewModel.Composer.HasProblem, Mode=OneWay}"
                        Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"

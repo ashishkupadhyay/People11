@@ -1,0 +1,91 @@
+using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using People.ViewModels.Engine;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace People.Views;
+
+/// <summary>
+/// A message's menu (UX-CHAT-18, plan-09 D2 test): one menu for the whole chat, made once in the
+/// view's resources, opened from anywhere on the bubble (its words, picture, quote, card, time) with a
+/// right-click, Shift+F10 or the Menu key. The bubble's words have no menu of their own, so "Select
+/// All" doesn't show; selecting part of them with the mouse and Ctrl+C still work. Each command shows
+/// only where it fits the message; later ones (react, forward, star, pin, delete) are added here.
+/// </summary>
+public sealed partial class EngineConversationView
+{
+    /// <summary>The message whose menu is open: the menu's items aren't in the list's tree.</summary>
+    private MessageItemViewModel? _menuItem;
+
+    /// <summary>The part of the words selected when the menu opened; Copy copies it instead of the whole.</summary>
+    private string? _menuSelection;
+
+    private void MessagesList_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        var container = ContainerOf(args.OriginalSource as DependencyObject);
+        if (container?.Content is not MessageItemViewModel item || Resources["MessageMenu"] is not CommandBarFlyout menu) return;
+        var selection = SelectedWords(container);
+        var canReply = ViewModel.CanReplyTo(item);
+        var canCopy = selection is not null || item.CopyText is not null;
+        if (!canReply && !canCopy) return;
+        foreach (var command in menu.SecondaryCommands)
+        {
+            if (command is not AppBarButton button) continue;
+            button.Visibility = AutomationProperties.GetAutomationId(button) switch
+            {
+                "EngineMenuReply" => canReply ? Visibility.Visible : Visibility.Collapsed,
+                "EngineMenuCopy" => canCopy ? Visibility.Visible : Visibility.Collapsed,
+                _ => button.Visibility,
+            };
+        }
+        _menuItem = item;
+        _menuSelection = selection;
+        var options = new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard };
+        // From the keyboard there is no point: the menu opens at the message.
+        if (args.TryGetPosition(container, out var point)) options.Position = point;
+        menu.ShowAt(container, options);
+        args.Handled = true;
+    }
+
+    private void MenuCopy_Click(object sender, RoutedEventArgs e)
+    {
+        var words = _menuSelection ?? _menuItem?.CopyText;
+        _menuItem = null;
+        _menuSelection = null;
+        if (string.IsNullOrEmpty(words)) return;
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(words);
+            Clipboard.SetContent(package);
+        }
+        catch (COMException)
+        {
+            // Another app holds the clipboard for a moment: the menu can be opened again.
+        }
+    }
+
+    /// <summary>The words the user selected in this bubble, if any: only text the bubble shows is looked at.</summary>
+    private static string? SelectedWords(DependencyObject bubble)
+    {
+        var count = VisualTreeHelper.GetChildrenCount(bubble);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(bubble, i);
+            var selected = child switch
+            {
+                TextBlock { IsTextSelectionEnabled: true } block => block.SelectedText,
+                RichTextBlock rich => rich.SelectedText,
+                _ => null,
+            };
+            if (!string.IsNullOrEmpty(selected)) return selected;
+            if (SelectedWords(child) is { } deeper) return deeper;
+        }
+        return null;
+    }
+}

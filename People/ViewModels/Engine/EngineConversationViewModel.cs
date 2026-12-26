@@ -57,8 +57,11 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     public EngineConversationViewModel(IEngineClient engine, IDispatcherService dispatcher, EngineMedia media,
         ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null, IVoicePlayer? voice = null,
-        EngineAvatars? avatars = null, EngineVideoFrames? frames = null)
+        EngineAvatars? avatars = null, EngineVideoFrames? frames = null,
+        EnginePresence? presence = null, EngineTyping? typing = null, ILinkPreviews? links = null)
     {
+        _presence = presence;
+        WatchTyping(typing);
         Frames = frames;
         _avatars = avatars;
         _engine = engine;
@@ -67,7 +70,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _logger = logger;
         _settings = settings;
         Voice = voice;
-        Composer = new Composer(engine, logger);
+        Composer = new Composer(engine, logger) { Links = links };
         Composer.PropertyChanged += OnComposerChanged;
         _engine.DownloadProgressed += OnDownloadProgressed;
         if (voice is not null) voice.Changed += OnVoiceChanged;
@@ -457,6 +460,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         Composer.Show(chat.Id, chat.Writing);
         IsGroup = chat.IsGroup;
         Subtitle = chat.IsGroup ? string.Empty : chat.PersonLine;
+        // Its person's "typing…" comes while it is open (D2).
+        _presence?.ChatOpen(chat.Id);
+        ShowTyping();
         NewCount = 0;
         IsLoadingOlder = false;
         ShowOlderRing = false;
@@ -534,11 +540,13 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         if (ChatId != 0) ChatLeaving?.Invoke(this, EventArgs.Empty);
         Follow(null);
         Composer.Leave();
+        _presence?.ChatOpen(0);
         Voice?.Stop();
         _voiceItem = null;
         _store?.SetActive(false);
         _store = null;
         ChatId = 0;
+        ShowTyping();
         Items = [];
         NewCount = 0;
     }

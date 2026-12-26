@@ -14,7 +14,8 @@ public sealed record MessageCard(string Glyph, string Title, string Detail, stri
 
 /// <summary>The preview a sender attached to a link (UX-CHAT-31): nothing is fetched for it (SEC-FILE-09).</summary>
 /// <param name="Host">The real host, in its ASCII form, so a look-alike name shows as what it is (SEC-FILE-05).</param>
-public sealed record LinkPreview(Uri Link, string? Title, string? Description, string Host);
+/// <param name="Video">The page is a video (a reel, a clip): the card's picture has a play mark (D2 test).</param>
+public sealed record LinkPreview(Uri Link, string? Title, string? Description, string Host, bool Video = false);
 
 /// <summary>
 /// The words of an open chat's messages (plan-09 stage C2): bodies, cards, notices, days, ticks and
@@ -371,7 +372,9 @@ public static class MessageText
         if (row.Kind != MessageKind.Text || row.Revoked || Words(row.Details, "link") is not { } link) return null;
         var address = link.Contains("://", StringComparison.Ordinal) ? link : "https://" + link;
         if (!Uri.TryCreate(address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.IdnHost.Length == 0) return null;
-        return new LinkPreview(uri, Words(row.Details, "title"), Words(row.Details, "description"), uri.IdnHost);
+        var video = row.Details is { ValueKind: System.Text.Json.JsonValueKind.Object } details
+            && details.TryGetProperty("video", out var flag) && flag.ValueKind == System.Text.Json.JsonValueKind.True;
+        return new LinkPreview(uri, Words(row.Details, "title"), Words(row.Details, "description"), uri.IdnHost, video);
     }
 
     /// <summary>

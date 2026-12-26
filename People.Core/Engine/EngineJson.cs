@@ -54,6 +54,10 @@ public static class EngineJson
     public static long ReadSent(string json) =>
         Read(json, EngineJsonContext.Default.SentAnswer).Id is > 0 and var id ? id : throw new EngineException(EngineError.InvalidResponse, "sent");
 
+    /// <summary>A sent link's words for the core (D2): its picture goes beside, as bytes.</summary>
+    public static string WriteSentLink(SentLink link) =>
+        JsonSerializer.Serialize(new SentLinkWords(link.Link, link.Title, link.Description), EngineJsonContext.Default.SentLinkWords);
+
     /// <summary>A chat's downloaded files (Free up space, UX-CHAT-52).</summary>
     public static ChatMedia ReadChatMedia(string json) => Read(json, EngineJsonContext.Default.ChatMedia);
 
@@ -107,6 +111,9 @@ public static class EngineJson
                     break;
                 case "engineStatus" when ReadStatus(element) is { } status:
                     events.Add(new EngineEvent.StatusChanged(status));
+                    break;
+                case "engineTyping" when ReadTyping(element) is { } typing:
+                    events.Add(new EngineEvent.Typing(typing));
                     break;
                 // The old core's event, which the new one sends too, with the store's ID as text.
                 case "downloadProgress" when ReadProgress(element) is { } progress:
@@ -168,6 +175,33 @@ public static class EngineJson
                 : null);
     }
 
+    /// <summary>Who types where (D2): every chat a positive ID, everyone a person; else the event is skipped.</summary>
+    private static IReadOnlyList<ChatTyping>? ReadTyping(JsonElement element)
+    {
+        if (!element.TryGetProperty("chats", out var chats) || chats.ValueKind != JsonValueKind.Array) return null;
+        var typing = new List<ChatTyping>(chats.GetArrayLength());
+        try
+        {
+            foreach (var chat in chats.EnumerateArray())
+            {
+                var id = Number(chat, "id");
+                if (id <= 0 || !chat.TryGetProperty("who", out var who) || who.ValueKind != JsonValueKind.Array) return null;
+                var typists = new List<Typist>(who.GetArrayLength());
+                foreach (var one in who.EnumerateArray())
+                {
+                    if (!one.TryGetProperty("person", out var person) || person.Deserialize(EngineJsonContext.Default.PersonRow) is not { } row) return null;
+                    typists.Add(new Typist(row, Flag(one, "audio")));
+                }
+                typing.Add(new ChatTyping(id, typists));
+            }
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        return typing;
+    }
+
     private static DownloadProgress? ReadProgress(JsonElement element)
     {
         if (!long.TryParse(Text(element, "messageId"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return null;
@@ -209,6 +243,9 @@ public abstract record EngineEvent
     public sealed record StatusChanged(EngineStatus Status) : EngineEvent;
 
     public sealed record Download(DownloadProgress Progress) : EngineEvent;
+
+    /// <summary>Who types where now (D2): the whole list.</summary>
+    public sealed record Typing(IReadOnlyList<ChatTyping> Chats) : EngineEvent;
 }
 
 [JsonSourceGenerationOptions(
@@ -228,4 +265,8 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(ChatMedia))]
 [JsonSerializable(typeof(PictureAnswer))]
 [JsonSerializable(typeof(PersonPhotoAnswer))]
+[JsonSerializable(typeof(PersonRow))]
+[JsonSerializable(typeof(SentLinkWords))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;
+
+internal sealed record SentLinkWords(string Link, string? Title, string? Description);

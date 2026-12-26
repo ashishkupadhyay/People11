@@ -163,6 +163,8 @@ public sealed partial class ChatItemViewModel : ObservableObject
     private void Refresh(DateTimeOffset now)
     {
         var row = Row;
+        // A group's typists are named; whether it is one comes with the row.
+        if (_typing is { } typing) TypingLine = EngineTyping.Line(typing, IsGroup, Text);
         PicturePath = _avatars?.PathOf(row);
         _avatars?.Read(row);
         Title = ChatRowText.Title(row, Text);
@@ -223,7 +225,8 @@ public sealed partial class ChatItemViewModel : ObservableObject
         if (IsPinned) parts.Add(Text("EngineRowPinned"));
         if (IsMuted) parts.Add(Text("EngineRowMuted"));
         if (HasTimer) parts.Add(Text("EngineRowDisappearing"));
-        if (HasDraft) parts.Add(AppStrings.Format("EngineRowDraftName", DraftText));
+        if (IsTyping) parts.Add(TypingLine);
+        else if (HasDraft) parts.Add(AppStrings.Format("EngineRowDraftName", DraftText));
         else if (PreviewLine.Length > 0) parts.Add(PreviewLine);
         if (Time.Length > 0) parts.Add(Time);
         AccessibleName = string.Join(", ", parts);

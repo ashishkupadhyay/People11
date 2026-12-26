@@ -205,7 +205,7 @@ public sealed class EngineMediaTests
     [TestMethod]
     [DataRow(1200L, 630L, 0, 0, true, DisplayName = "A larger wide preview goes across the top")]
     [DataRow(0L, 0L, 0, 0, true, DisplayName = "A larger preview of unknown sides too")]
-    [DataRow(400L, 600L, 0, 0, false, DisplayName = "A tall one sits at the side")]
+    [DataRow(400L, 600L, 0, 0, true, DisplayName = "A tall one too, as on Android (D2 test: a reel)")]
     public void IsWideCard_FollowsTheLargerPreview(long width, long height, int smallWidth, int smallHeight, bool wide)
     {
         var preview = new SharpPreviewRow(MediaState.Remote, width == 0 ? null : width, height == 0 ? null : height, null);
@@ -216,12 +216,23 @@ public sealed class EngineMediaTests
     [TestMethod]
     [DataRow(300, 160, true, DisplayName = "A small picture wide enough fills the card")]
     [DataRow(140, 100, false, DisplayName = "A narrow one sits at the side, as on Android")]
-    [DataRow(240, 300, false, DisplayName = "A tall one sits at the side")]
+    [DataRow(240, 300, true, DisplayName = "A tall one wide enough too (D2 test)")]
     public void IsWideCard_WithoutALargerPreviewFollowsTheSmallPicture(int smallWidth, int smallHeight, bool wide)
     {
         Assert.AreEqual(wide, EngineMedia.IsWideCard(null, smallWidth, smallHeight));
         Assert.AreEqual(wide, EngineMedia.IsWideCard(new SharpPreviewRow(MediaState.Expired, 1200, 630, null), smallWidth, smallHeight),
             "a preview WhatsApp no longer has counts as none");
+    }
+
+    [TestMethod]
+    [DataRow("www.example.com", "example.com")]
+    [DataRow("WWW.example.com", "example.com")]
+    [DataRow("example.com", "example.com")]
+    [DataRow("wwwexample.com", "wwwexample.com")]
+    [DataRow("www.", "www.")]
+    public void Site_LeavesOutWww(string host, string site)
+    {
+        Assert.AreEqual(site, EngineMedia.Site(host));
     }
 
     [TestMethod]

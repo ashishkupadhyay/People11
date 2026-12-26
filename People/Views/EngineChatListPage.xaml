@@ -74,7 +74,7 @@
                                    Foreground="{ThemeResource EngineVerifiedBadgeBrush}"
                                    Visibility="{x:Bind IsVerified, Mode=OneWay}" />
                     </Grid>
-                    <Grid>
+                    <Grid Visibility="{x:Bind ShowsLine, Mode=OneWay}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
@@ -144,6 +144,11 @@
                                    TextTrimming="CharacterEllipsis" MaxLines="1" TextWrapping="NoWrap"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"><Run Text="{x:Bind DraftLabel}" Foreground="{ThemeResource AppAccentBrush}" /><Run Text=" " /><Run Text="{x:Bind DraftText, Mode=OneWay}" /></TextBlock>
                     </Grid>
+                    <!-- Someone types (plan-09 D2, UX-CHAT-95): "typing…" instead of the newest message or the
+                         draft, ticks and all, in the accent colour, as on the phone. -->
+                    <TextBlock x:Name="TypingLineText" x:Load="{x:Bind IsTyping, Mode=OneWay}" Text="{x:Bind TypingLine, Mode=OneWay}"
+                               TextTrimming="CharacterEllipsis" MaxLines="1" TextWrapping="NoWrap"
+                               Foreground="{ThemeResource AppAccentBrush}" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center" Spacing="4">

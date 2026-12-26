@@ -73,6 +73,46 @@
             <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
         </Style>
 
+        <!-- A quote, the same in a bubble and in the reply bar (UX-CHAT-98, plan-09 D2 test), as on the phone: the
+             sender in their colour, the kind's icon and the words, up to three lines, and the small picture at the
+             right. The words take the Foreground of the presenter, which is the bubble's quote colour. -->
+        <DataTemplate x:Key="EngineQuoteTemplate" x:DataType="engine:QuoteViewModel">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{x:Bind Shown.Sender, Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1" TextWrapping="NoWrap"
+                                   helpers:ParticipantAccent.QuoteSenderSeed="{x:Bind Shown.Seed, Mode=OneWay}" />
+                        <TextBlock x:Name="QuoteNumber" x:Load="{x:Bind Shown.HasNumber, Mode=OneWay}" Grid.Column="1"
+                                   Text="{x:Bind Shown.Number, Mode=OneWay}" FontSize="12" MaxLines="1" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid ColumnSpacing="4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon x:Name="QuoteIcon" x:Load="{x:Bind Shown.HasIcon, Mode=OneWay}" Glyph="{x:Bind Shown.Icon, Mode=OneWay}"
+                                  FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="14" IsTextScaleFactorEnabled="False"
+                                  VerticalAlignment="Top" Margin="0,2,0,0" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind Shown.Words, Mode=OneWay}" FontSize="13"
+                                   TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </StackPanel>
+                <Border x:Name="QuotePicture" x:Load="{x:Bind Shown.HasPicture, Mode=OneWay}" Grid.Column="1" Width="48" Height="48"
+                        CornerRadius="4" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw">
+                    <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}" Stretch="UniformToFill" />
+                </Border>
+            </Grid>
+        </DataTemplate>
+
         <!-- A picture or preview that is a button: no frame or fill of its own, the system focus rect. -->
         <Style x:Key="EnginePictureButtonStyle" TargetType="Button">
             <Setter Property="Padding" Value="0" />

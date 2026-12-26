@@ -35,7 +35,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>A link's picture across the top: its shape within these, 136 epx high when unknown (C3a retest).</summary>
     private const double LinkPictureHeightDefault = 136;
     private const double LinkWidestRatio = 1.0 / 2.0;
-    private const double LinkTallestRatio = 1.0;
+    /// <summary>A portrait picture's card is at most as tall as a photo's (D2 test).</summary>
+    private const double LinkTallestRatio = TallestRatio;
     /// <summary>The viewer decodes at most this many physical pixels on a picture's longer side (plan C3 budget: 3 pictures, about 25 MB).</summary>
     private const long ViewerSide = 1920;
 
@@ -118,11 +119,16 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     [ObservableProperty] public partial bool HasQuote { get; private set; }
 
-    [ObservableProperty] public partial string QuoteSender { get; private set; } = string.Empty;
+    /// <summary>
+    /// What the menu's Copy copies (UX-CHAT-18, D2 test): the words or caption, mentions as names as the
+    /// bubble shows them; null when the message has none.
+    /// </summary>
+    public string? CopyText => !IsNotice && Row is { Revoked: false } row && (row.Text ?? row.Caption) is { Length: > 0 } words
+        ? MessageWords.Named(row, words, Text)
+        : null;
 
-    [ObservableProperty] public partial string QuoteSeed { get; private set; } = string.Empty;
-
-    [ObservableProperty] public partial string QuoteText { get; private set; } = string.Empty;
+    /// <summary>The message this one answers, as the reply bar shows one too (UX-CHAT-98); made only for a reply.</summary>
+    [ObservableProperty] public partial QuoteViewModel? Quote { get; private set; }
 
     [ObservableProperty] public partial bool HasPicture { get; private set; }
 
@@ -320,6 +326,12 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     /// <summary>The real host, shown in the preview and its tooltip (SEC-FILE-05).</summary>
     [ObservableProperty] public partial string LinkHost { get; private set; } = string.Empty;
+
+    /// <summary>The site on the card, without "www." (D2 test); the tooltip and the name keep <see cref="LinkHost"/>.</summary>
+    [ObservableProperty] public partial string LinkSite { get; private set; } = string.Empty;
+
+    /// <summary>A video's page: a play mark on the card's picture across the top (D2 test).</summary>
+    [ObservableProperty] public partial bool LinkPlays { get; private set; }
 
     [ObservableProperty] public partial string LinkName { get; private set; } = string.Empty;
 
@@ -668,9 +680,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         HasQuote = row.Quote is not null;
         if (row.Quote is { } quote)
         {
-            QuoteSender = quote.Sender is { } quoted ? MessageText.SenderName(quoted, Text) : string.Empty;
-            QuoteSeed = quote.Sender is { } seed ? Seed(seed) : string.Empty;
-            QuoteText = quote.Preview ?? (quote.Kind is { } kind ? MessageText.KindWord(kind, Text) : string.Empty);
+            Quote ??= new QuoteViewModel(_host.ReadPictureAsync);
+            Quote.Show(Quotes.Of(quote, MessageWords.Names(row, Text), context.IsGroup, IsMine, Text));
         }
 
         ShowMedia(row);
@@ -788,6 +799,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         var wide = HasLinkPicture && EngineMedia.IsWideCard(preview, small?.Width ?? 0, small?.Height ?? 0);
         LinkPictureOnTop = wide;
         LinkPictureAside = HasLinkPicture && Picture is not null && !wide;
+        LinkPlays = wide && Row is { } shown && MessageText.Link(shown) is { Video: true };
         (double w, double h) = preview is { Width: > 0, Height: > 0 } ? (preview.Width.Value, preview.Height.Value)
             : small is { Width: > 0, Height: > 0 } s ? (s.Width, s.Height) : (0, 0);
         LinkPictureHeight = w > 0 ? Math.Round(PictureWidth * Math.Clamp(h / w, LinkWidestRatio, LinkTallestRatio)) : LinkPictureHeightDefault;
@@ -802,6 +814,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         LinkTitle = link?.Title ?? string.Empty;
         LinkDescription = link?.Description ?? string.Empty;
         LinkHost = link?.Host ?? string.Empty;
+        LinkSite = EngineMedia.Site(LinkHost);
         LinkName = link is null ? string.Empty : string.Format(CultureInfo.CurrentCulture, Text("EngineOpenLink"), LinkTitle.Length > 0 ? LinkTitle : LinkHost, LinkHost);
         PlaceLinkPicture();
         BubbleMaxWidth = IsVoice ? VoiceBubbleWidth : HasPicture || HasCard || HasLink ? CardBubbleWidth : BubbleWidth;

@@ -83,22 +83,20 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
             : null;
 
     /// <summary>
-    /// The link card's picture goes across the top, as on Android, when it is wide enough to fill the
-    /// bubble: a larger preview, or a small one at least <see cref="WideCardMinWidth"/> wide and wider
-    /// than tall. Otherwise the small square picture sits at the side (UX-CHAT-31).
+    /// One rule for every link, as on Android (D2 test: a portrait reel's card was small): its picture
+    /// goes across the top whenever there is one big enough to fill the bubble, a larger preview of any
+    /// shape, or a small one at least <see cref="WideCardMinWidth"/> wide, portrait or not; the card's
+    /// height is capped (<c>MessageItemViewModel</c>). Only a smaller picture sits at the side
+    /// (UX-CHAT-31), where it isn't blown up. No site has a rule of its own.
     /// </summary>
     public const long WideCardMinWidth = 200;
 
-    public static bool IsWideCard(SharpPreviewRow? preview, int thumbnailWidth, int thumbnailHeight)
-    {
-        if (preview is { State: not MediaState.Expired })
-        {
-            var (w, h) = (preview.Width ?? 0, preview.Height ?? 0);
-            // Unknown sides: the larger preview is a page's picture, wide on nearly every site.
-            return w == 0 || h == 0 || w >= h;
-        }
-        return thumbnailWidth >= WideCardMinWidth && thumbnailWidth >= thumbnailHeight;
-    }
+    public static bool IsWideCard(SharpPreviewRow? preview, int thumbnailWidth, int thumbnailHeight) =>
+        preview is { State: not MediaState.Expired } || thumbnailWidth >= WideCardMinWidth && thumbnailHeight > 0;
+
+    /// <summary>A site as the card names it, without "www.", as the phone has it; the tooltip keeps the whole host (SEC-FILE-05).</summary>
+    public static string Site(string host) =>
+        host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) && host.Length > 4 ? host[4..] : host;
 
     /// <summary>How a failed download is told (UX-CHAT-34): these three, and no connection, get the error bar.</summary>
     public static MediaDownloadFailure FailureOf(EngineError error) => error switch

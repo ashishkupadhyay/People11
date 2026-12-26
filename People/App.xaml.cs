@@ -199,6 +199,14 @@ public partial class App : Application
             sp.GetService<ILogger<People.Core.Engine.EngineLifetime>>(),
             sp.GetRequiredService<People.Core.Engine.EngineMedia>(),
             sp.GetRequiredService<People.Core.Engine.INetworkWatch>()));
+        // Typing, online and link previews (plan-09 D2): one of each, for the whole app.
+        services.AddSingleton<People.Core.Engine.EngineTyping>();
+        services.AddSingleton<People.Core.Engine.EnginePresence>();
+        services.AddSingleton<People.Core.Engine.IThumbnailMaker, People.Services.ThumbnailMaker>();
+        services.AddSingleton<People.Core.Engine.ILinkPreviews>(sp => new People.Core.Engine.LinkPreviews(
+            sp.GetService<People.Core.Interfaces.ISettingsService>(),
+            sp.GetRequiredService<People.Core.Engine.IThumbnailMaker>(),
+            sp.GetService<ILogger<People.Core.Engine.LinkPreviews>>()));
         services.AddSingleton<People.ViewModels.Engine.EngineConversationViewModel>();
         services.AddSingleton<People.ViewModels.Engine.EngineChatListViewModel>();
     }
