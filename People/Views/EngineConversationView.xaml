@@ -226,7 +226,7 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="engine:PinMark">
-                            <Rectangle Width="3" Height="10" RadiusX="1.5" RadiusY="1.5" Fill="{ThemeResource AppAccentBrush}"
+                            <Rectangle Width="3" Height="{x:Bind Height}" RadiusX="1.5" RadiusY="1.5" Fill="{ThemeResource AppAccentBrush}"
                                        Opacity="{x:Bind views:EngineConversationView.PinMarkOpacity(IsShown)}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -366,6 +366,11 @@
                 <Button x:Name="UndoButton" x:Uid="EngineUndo" Click="OnUndoClick" HorizontalAlignment="Right"
                         AutomationProperties.AutomationId="EngineUndo" />
             </InfoBar.ActionButton>
+            <!-- Undo's time left, running down at the bar's foot (UX-CTRL-06, Ashish's D2b exception to UX-CHAT-34's no countdown bar:
+                 an undo of a delete only). The same clock closes the bar; it stops while the pointer or keyboard
+                 focus is on it, so Narrator doesn't follow it: the stop gives keyboard users the time. -->
+            <ProgressBar x:Name="UndoTimeBar" Visibility="Collapsed" Minimum="0" Maximum="100" Value="100" Margin="0,0,0,12"
+                         AutomationProperties.AccessibilityView="Raw" />
         </InfoBar>
         <InfoBar x:Name="DownloadErrorBar" Margin="16,0,16,8" Severity="Error" IsClosable="True"
                  IsOpen="False" Visibility="Collapsed" AutomationProperties.AutomationId="EngineDownloadErrorBar">

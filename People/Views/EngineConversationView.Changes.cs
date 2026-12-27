@@ -11,14 +11,17 @@ namespace People.Views;
 /// <summary>
 /// Changes to a message, the view's part (plan-09 D2b): the menu's Edit, Star, Pin and Delete, the
 /// scope dialog of a delete (UX-CTRL-04: "Delete for everyone" chosen when it is offered, Delete the
-/// default, no "Are you sure" line), the pin's length (24 hours, 7 days, 30 days, as on the phone, and
-/// the fourth pin's warning in the same dialog), and the conversation bar after a change (UX-CTRL-08):
-/// "Message deleted for you" with Undo, or what WhatsApp refused. Its time is InfoBarAutoDismiss's;
-/// when it closes without Undo the delete goes to the phone at once (UX-CTRL-06).
+/// default, no "Are you sure" line), the pin's length (the phone's 24 hours and 7 days, 7 days
+/// chosen; its Always waits for how WhatsApp sends it), and the fifth pin's warning in the same dialog, and the conversation bar after a change (UX-CTRL-08):
+/// "Message deleted for you" with Undo for exactly 5 seconds, shown by a bar that runs down, or what
+/// WhatsApp refused, for InfoBarAutoDismiss's usual time; when it closes without Undo the delete goes
+/// to the phone at once (UX-CTRL-06).
 /// </summary>
 public sealed partial class EngineConversationView
 {
     private InfoBarAutoDismiss? _changeBar;
+    /// <summary>How long Undo is offered after a delete for me (Ashish, D2b test).</summary>
+    private static readonly TimeSpan UndoTime = TimeSpan.FromSeconds(5);
     /// <summary>The message whose delete for me the bar offers to undo; 0 none.</summary>
     private long _undoMessage;
     /// <summary>One dialog at a time (UX-CTRL-04).</summary>
@@ -72,11 +75,13 @@ public sealed partial class EngineConversationView
         {
             var lengths = new RadioButtons { SelectedIndex = 1 };
             AutomationNamed(lengths, AppStrings.Get("EnginePinDialogTitle"));
-            foreach (var key in new[] { "EnginePinDay", "EnginePinWeek", "EnginePinMonth" }) lengths.Items.Add(AppStrings.Get(key));
+            // The phone's choices are 24 hours, 7 days and Always (D2b test); Always comes once it is known how
+            // WhatsApp sends it, and the library has no 30 days of the phone's any more to offer instead.
+            foreach (var key in new[] { "EnginePinDay", "EnginePinWeek" }) lengths.Items.Add(AppStrings.Get(key));
             var content = new StackPanel { Spacing = 12 };
             content.Children.Add(new TextBlock { Text = AppStrings.Get("EnginePinDialogBody"), TextWrapping = TextWrapping.Wrap });
             content.Children.Add(lengths);
-            // A fourth pin takes the oldest one's place, as on the phone, which says so before.
+            // A fifth pin takes the oldest one's place, as on the phone, which says so before.
             if (ViewModel.Pins.Count >= PinDurations.Most)
             {
                 content.Children.Add(new TextBlock { Text = AppStrings.Get("EnginePinReplaces"), TextWrapping = TextWrapping.Wrap,
@@ -85,7 +90,7 @@ public sealed partial class EngineConversationView
             var dialog = NewDialog(AppStrings.Get("EnginePinDialogTitle"), content, AppStrings.Get("EnginePinDialogPin"));
             dialog.DefaultButton = ContentDialogButton.Primary;
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            var length = lengths.SelectedIndex switch { 0 => PinDurations.Day, 2 => PinDurations.Month, _ => PinDurations.Week };
+            var length = lengths.SelectedIndex == 0 ? PinDurations.Day : PinDurations.Week;
             await ViewModel.PinAsync(item, length);
         }
         catch (COMException)
@@ -161,7 +166,9 @@ public sealed partial class EngineConversationView
         ChangeBar.Severity = notice.IsError ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
         ChangeBar.Message = notice.Text;
         UndoButton.Visibility = notice.Undo != 0 ? Visibility.Visible : Visibility.Collapsed;
-        _changeBar.Open();
+        // Undo has exactly its 5 seconds, shown running down (UX-CTRL-06); other words the usual time.
+        if (notice.Undo != 0) _changeBar.Open(UndoTime, UndoTimeBar);
+        else _changeBar.Open();
     }
 
     private void OnUndoClick(object sender, RoutedEventArgs e)

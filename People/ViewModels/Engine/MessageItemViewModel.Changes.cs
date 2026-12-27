@@ -20,6 +20,9 @@ public sealed partial class MessageItemViewModel
     /// <summary>The React button beside the bubble: set by the view on hover and keyboard focus.</summary>
     [ObservableProperty] public partial bool ShowsReactButton { get; set; }
 
+    /// <summary>A small pin left of the time while the message is pinned, as on the phone (D2b test); set from the chat's pins.</summary>
+    [ObservableProperty] public partial bool IsPinned { get; set; }
+
     private void ShowChanges(MessageRow row, bool deleting)
     {
         IsDeleting = deleting;

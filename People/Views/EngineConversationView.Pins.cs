@@ -24,15 +24,56 @@ public sealed partial class EngineConversationView
         if (ViewModel.ShownPin is var pin and > 0) _ = ViewModel.UnpinAsync(pin);
     }
 
-    /// <summary>The pinned message is in the list: it scrolls into view and takes focus, so Narrator reads it.</summary>
+    /// <summary>A jump is on its way: no older pages load meanwhile, which would move the list under it.</summary>
+    private bool _jumping;
+    private RowFlash? _flash;
+
+    /// <summary>A click on a bubble's quote: the list goes to the message it answers.</summary>
+    internal void Quote_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e)
+    {
+        if (ItemOf(sender) is not { } item) return;
+        e.Handled = true;
+        _ = ViewModel.GoToQuotedAsync(item);
+    }
+
+    /// <summary>
+    /// The pinned or quoted message is in the list, however far back it was (the view model read back to
+    /// it in one go): the list goes there at once, with it in the middle, then again once its neighbours are
+    /// laid out, as an opening chat does. The band shows where it landed (UX-CHAT-113), and the message
+    /// takes focus, so Narrator reads it.
+    /// </summary>
     private void OnMessageShown(object? sender, MessageItemViewModel item)
     {
-        MessagesList.ScrollIntoView(item, ScrollIntoViewAlignment.Default);
+        _jumping = true;
+        MessagesList.ScrollIntoView(item, ScrollIntoViewAlignment.Leading);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (MessagesList.ContainerFromItem(item) is ListViewItem container) container.Focus(FocusState.Programmatic);
+            CentreOn(item);
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                _jumping = false;
+                if (CentreOn(item) is not { } container) return;
+                (_flash ??= new RowFlash(DispatcherQueue)).Show(container, Accent());
+                container.Focus(FocusState.Programmatic);
+                UpdateAtBottom();
+                DownloadInView();
+            });
         });
     }
+
+    /// <summary>Puts the message in the middle of the list, without animation; its container, once made.</summary>
+    private ListViewItem? CentreOn(MessageItemViewModel item)
+    {
+        if (MessagesList.ContainerFromItem(item) is not ListViewItem container) return null;
+        container.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5, AnimationDesired = false });
+        return container;
+    }
+
+    /// <summary>The app's accent as the chat shows it (ThemeService's AppAccentBrush).</summary>
+    private Windows.UI.Color Accent() =>
+        Application.Current.Resources.TryGetValue("AppAccentBrush", out var brush) && brush is Microsoft.UI.Xaml.Media.SolidColorBrush solid
+            ? solid.Color
+            : (Windows.UI.Color)Application.Current.Resources["SystemAccentColor"];
 
     public string EditBarName(MessageRow? editing) =>
         editing is null ? string.Empty : AppStrings.Format("EngineEditBarName", editing.Text ?? string.Empty);

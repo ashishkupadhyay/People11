@@ -617,14 +617,15 @@
   <data name="EngineRefusedPin" xml:space="preserve"><value>Couldn&apos;t pin this message.</value></data>
   <data name="EngineRefusedUnpin" xml:space="preserve"><value>Couldn&apos;t unpin this message.</value></data>
   <data name="EnginePinBarName" xml:space="preserve"><value>Pinned message, {0}: {1}</value><comment>Narrator&apos;s name for the pinned bar under the header: {0} the sender, {1} the words</comment></data>
-  <data name="EnginePinBarNameOf" xml:space="preserve"><value>Pinned message {2} of {3}, {0}: {1}</value><comment>The same with two or three pins: {2} which one, {3} how many</comment></data>
+  <data name="EnginePinBarNameOf" xml:space="preserve"><value>Pinned message {2} of {3}, {0}: {1}</value><comment>The same with two to four pins: {2} which one, {3} how many</comment></data>
+  <data name="EngineJumpNotHere" xml:space="preserve"><value>This message isn't on this PC.</value><comment>The conversation bar after a click on a pinned message or a quote that People doesn't have (D2b)</comment></data>
+  <data name="EngineJumpTooFar" xml:space="preserve"><value>This message is too far back to show here.</value><comment>The same when it is more than 5,000 messages back</comment></data>
   <data name="EnginePinBarUnpin.Text" xml:space="preserve"><value>Unpin</value><comment>The pinned bar&apos;s menu</comment></data>
   <data name="EnginePinDialogTitle" xml:space="preserve"><value>Choose how long your pin lasts</value><comment>The dialog after Pin, as on the phone</comment></data>
   <data name="EnginePinDialogBody" xml:space="preserve"><value>You can unpin at any time.</value></data>
   <data name="EnginePinDay" xml:space="preserve"><value>24 hours</value></data>
   <data name="EnginePinWeek" xml:space="preserve"><value>7 days</value><comment>Chosen when the dialog opens, as on the phone</comment></data>
-  <data name="EnginePinMonth" xml:space="preserve"><value>30 days</value></data>
-  <data name="EnginePinReplaces" xml:space="preserve"><value>Your new pin will replace the oldest one.</value><comment>In the pin dialog when the chat has three pins already</comment></data>
+  <data name="EnginePinReplaces" xml:space="preserve"><value>Your new pin will replace the oldest one.</value><comment>In the pin dialog when the chat has four pins already</comment></data>
   <data name="EnginePinDialogPin" xml:space="preserve"><value>Pin</value><comment>The pin dialog&apos;s button</comment></data>
   <data name="EngineDeleteDialogTitle" xml:space="preserve"><value>Delete message?</value><comment>The scope dialog after Delete (UX-CTRL-04); no &quot;Are you sure&quot; line</comment></data>
   <data name="EngineDeleteForEveryone" xml:space="preserve"><value>Delete for everyone</value><comment>Chosen when the dialog opens, where it is offered</comment></data>

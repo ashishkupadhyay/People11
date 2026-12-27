@@ -51,6 +51,10 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     private int _syncQueued;
     private bool _windowActive = true;
     private bool _marking;
+    /// <summary>The newest message when the window went to the background with the chat read to the end.</summary>
+    private MessagePlace? _awaySince;
+    /// <summary>The unread line moved to what came while the window was away; else it stays where the chat opened.</summary>
+    private (MessagePlace Read, long Unread)? _lineAgain;
     private bool _memoryNoted;
     /// <summary>The item whose note is the player's, playing or paused (C3b).</summary>
     private MessageItemViewModel? _voiceItem;
@@ -492,6 +496,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _context = new ConversationContext(chat.IsGroup, TimeZoneInfo.Local, DateOnly.FromDateTime(DateTime.Now));
 
         _store?.SetActive(false);
+        _awaySince = null;
+        _lineAgain = null;
         var pressed = TakePressed(chat.Id);
         var kept = pressed?.Kept ?? _open.Any(open => open.Chat == chat.Id && open.IsOpen);
         var store = Keep(chat.Id);
@@ -557,6 +563,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     {
         if (ChatId != 0) ChatLeaving?.Invoke(this, EventArgs.Empty);
         Follow(null);
+        _awaySince = null;
+        _lineAgain = null;
         Composer.Leave();
         _presence?.ChatOpen(0);
         Voice?.Stop();
@@ -600,14 +608,42 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _dispatcher.Enqueue(() => ShowOlderRing = ReferenceEquals(store, _store) && IsLoadingOlder);
     }
 
-    /// <summary>The main window's activation, for marking read (UX-CHAT-13).</summary>
+    /// <summary>
+    /// The main window's activation, for marking read (UX-CHAT-13): minimised, behind another window or
+    /// hidden, nothing new is read. Back in front, what came meanwhile gets the unread line above it, as a
+    /// chat that opens with unread messages (UX-CHAT-114), and is read once the newest shows.
+    /// </summary>
     public void SetWindowActive(bool active)
     {
         _windowActive = active;
-        // The window may be closed next: what was typed is kept (D1).
-        if (!active) _ = Composer.SaveNowAsync();
+        if (!active)
+        {
+            // The window may be closed next: what was typed is kept (D1).
+            _ = Composer.SaveNowAsync();
+            _awaySince = IsAtBottom && _store is { IsOpen: true } open && open.Rows() is { Count: > 0 } rows ? rows[^1].Place : null;
+            return;
+        }
+        if (_awaySince is { } since && _store is { IsOpen: true } store)
+        {
+            _awaySince = null;
+            var came = store.Rows().Count(row => row.Place > since && !row.IsMine && !ConversationLayout.IsNotice(row));
+            if (came > 0)
+            {
+                _lineAgain = (since, came);
+                Sync();
+                // The view shows the line, and asks for the read once it has scrolled (MarkReadIfSeen).
+                UnreadLineMoved?.Invoke(this, Items.FirstOrDefault(item => item.Kind == EntryKind.Unread));
+                return;
+            }
+        }
         _ = MarkReadIfSeenAsync();
     }
+
+    /// <summary>The unread line moved to what came while the window was away (UX-CHAT-114); the view shows it.</summary>
+    public event EventHandler<MessageItemViewModel?>? UnreadLineMoved;
+
+    /// <summary>The view settled after showing the moved unread line: read now if the newest shows.</summary>
+    public void MarkReadIfSeen() => _ = MarkReadIfSeenAsync();
 
     partial void OnIsAtBottomChanged(bool value)
     {
@@ -723,7 +759,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     }
 
     private IReadOnlyList<ConversationEntry> Build(ConversationStore store) =>
-        ConversationLayout.Build(store.Rows(), store.ReadAtOpen, store.UnreadAtOpen, !store.HasOlder, _context.Zone);
+        ConversationLayout.Build(store.Rows(), _lineAgain?.Read ?? store.ReadAtOpen, _lineAgain?.Unread ?? store.UnreadAtOpen, !store.HasOlder, _context.Zone);
 
     private MessageItemViewModel NewItem(ConversationEntry entry) => new(entry, _context, this);
 }

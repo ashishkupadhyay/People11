@@ -73,8 +73,9 @@
                             <TextBlock Text="{x:Bind Forwarded, Mode=OneWay}" FontSize="11" FontStyle="Italic"
                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}" />
                         </StackPanel>
+                        <!-- A click on the quote goes to the message it answers (D2b test), as on the phone. -->
                         <Border Background="{ThemeResource QuotedIncomingBackgroundBrush}" BorderThickness="4,0,0,0"
-                                CornerRadius="6" Padding="8,4,4,4" x:Name="QuoteIn" x:Load="{x:Bind HasQuote, Mode=OneWay}"
+                                CornerRadius="6" Padding="8,4,4,4" x:Name="QuoteIn" x:Load="{x:Bind HasQuote, Mode=OneWay}" Tapped="Quote_Tapped"
                                 helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind Quote.Shown.Seed, Mode=OneWay}">
                             <ContentPresenter Content="{x:Bind Quote, Mode=OneWay}" ContentTemplate="{StaticResource EngineQuoteTemplate}"
                                               Foreground="{ThemeResource QuotedIncomingTextBrush}" />
@@ -269,6 +270,9 @@
                             <FontIcon FontFamily="{StaticResource PeopleIconsFontFamily}" Glyph="&#xE017;" FontSize="12" IsTextScaleFactorEnabled="False" VerticalAlignment="Center"
                                       AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                       x:Name="KeptIn" x:Load="{x:Bind IsKept, Mode=OneWay}" />
+                            <!-- Pinned: a small pin left of the time, as on the phone (D2b test). -->
+                            <FontIcon Glyph="&#xE718;" FontSize="10" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"
+                                      Foreground="{ThemeResource IncomingBubbleSubtextBrush}" x:Name="PinnedIn" x:Load="{x:Bind IsPinned, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind EditedLabel, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}" x:Name="EditedIn" x:Load="{x:Bind IsEdited, Mode=OneWay}" />
                             <!-- A change of the user's that waits for WhatsApp (D2b): the clock, as a send's. -->
@@ -340,7 +344,7 @@
                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
                         </StackPanel>
                         <Border Background="{ThemeResource QuotedOutgoingBackgroundBrush}" BorderThickness="4,0,0,0"
-                                CornerRadius="6" Padding="8,4,4,4" x:Name="QuoteOut" x:Load="{x:Bind HasQuote, Mode=OneWay}"
+                                CornerRadius="6" Padding="8,4,4,4" x:Name="QuoteOut" x:Load="{x:Bind HasQuote, Mode=OneWay}" Tapped="Quote_Tapped"
                                 helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind Quote.Shown.Seed, Mode=OneWay}">
                             <ContentPresenter Content="{x:Bind Quote, Mode=OneWay}" ContentTemplate="{StaticResource EngineQuoteTemplate}"
                                               Foreground="{ThemeResource QuotedOutgoingTextBrush}" />
@@ -527,6 +531,8 @@
                             <FontIcon FontFamily="{StaticResource PeopleIconsFontFamily}" Glyph="&#xE017;" FontSize="12" IsTextScaleFactorEnabled="False" VerticalAlignment="Center"
                                       AutomationProperties.AccessibilityView="Raw" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                       x:Name="KeptOut" x:Load="{x:Bind IsKept, Mode=OneWay}" />
+                            <FontIcon Glyph="&#xE718;" FontSize="10" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"
+                                      Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" x:Name="PinnedOut" x:Load="{x:Bind IsPinned, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind EditedLabel, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" x:Name="EditedOut" x:Load="{x:Bind IsEdited, Mode=OneWay}" />
                             <FontIcon Glyph="&#xE121;" FontSize="9" VerticalAlignment="Center" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"

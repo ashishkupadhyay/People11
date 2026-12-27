@@ -111,7 +111,7 @@ public sealed class EngineJsonTests
           {"id":41,"waId":"W41","tsMs":1700000001000,"tsSource":0,"kind":7,"text":null,"caption":null,"details":null,"named":null,
            "forwarded":0,"ack":2,"sendError":null,"editedTsMs":0,"expiresMs":0,"revoked":false,"starred":true,"hasThumbnail":false,
            "sender":{"id":0,"jid":null,"name":null,"saved":false,"firstName":null},
-           "quote":{"waId":"W40","kind":1,"preview":"hi","sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"}},
+           "quote":{"waId":"W40","kind":1,"preview":"hi","sender":{"id":3,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana"},"msgId":40,"tsMs":1700000000000},
            "media":{"state":2,"hd":false,"mime":"audio/ogg","fileName":null,"size":5000,"width":null,"height":null,"durationMs":3000,"waveform":"AQID","localPath":null},
            "preview":{"state":2,"width":1200,"height":630,"localPath":"41.preview.jpg"},
            "reactions":[{"emoji":"👍","tsMs":1700000002000,"sender":{"id":3,"jid":null,"name":"Ana Silva","saved":true,"firstName":null}}],"kept":true},
@@ -146,6 +146,8 @@ public sealed class EngineJsonTests
         Assert.IsFalse(opening.Messages[1].Kept, "a row without it");
         Assert.AreEqual(MessageAck.Delivered, voice.Ack);
         Assert.AreEqual("hi", voice.Quote!.Preview);
+        Assert.AreEqual(40L, voice.Quote.MsgId);
+        Assert.AreEqual(1700000000000L, voice.Quote.TsMs, "the quoted message's place, for a click on the quote");
         Assert.AreEqual(MediaState.Here, voice.Media!.State);
         CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, voice.Media.Waveform);
         Assert.AreEqual(new SharpPreviewRow(MediaState.Here, 1200, 630, "41.preview.jpg"), voice.Preview);

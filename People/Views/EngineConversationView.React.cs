@@ -5,53 +5,94 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using People.Controls;
 using People.ViewModels.Engine;
+using Windows.Foundation;
 
 namespace People.Views;
 
 /// <summary>
-/// Reactions, the view's part (plan-09 D2b, Ashish's choice B): a React button beside the bubble while
-/// the pointer or keyboard focus is on its message (UX-KBD-10), and "React" in the menu. Both open the
-/// same picker, its own control apart from where it opens (<see cref="QuickReactionPicker"/>, six
-/// emoji and "+" for <see cref="EmojiReactionPicker"/>), so that the other placement would be a small
-/// change. The user's own reaction again takes it away (the view model's).
+/// Reactions, the view's part (plan-09 D2b, Ashish's choice B): a React button beside the bubble of the
+/// message under the pointer, or with keyboard focus that came from the keyboard (UX-KBD-10), never on
+/// two messages at once, and "React" in the menu. Both open the same picker, its own control apart from
+/// where it opens (<see cref="QuickReactionPicker"/>, six emoji and "+" for <see cref="EmojiReactionPicker"/>).
+/// Both pickers open next to the message inside the messages' area, placed here, and not at the button
+/// (D2b test: the full picker closed at once when the button went, and showed over the chat list from
+/// the menu). The user's own reaction again takes it away (the view model's).
 /// </summary>
 public sealed partial class EngineConversationView
 {
+    /// <summary>The gap between a picker and the message, and its least room from the area's edges.</summary>
+    private const double PickerGap = 4;
+    private const double PickerInset = 8;
+
     private Flyout? _quickFlyout;
     private Flyout? _allFlyout;
     private QuickReactionPicker? _quickPicker;
     private EmojiReactionPicker? _allPicker;
-    /// <summary>The message the picker reacts to, and what it opened at.</summary>
+    /// <summary>The message the picker reacts to, and its bubble's place in the list when it opened.</summary>
     private MessageItemViewModel? _reactTo;
-    private FrameworkElement? _reactAt;
+    private Rect _reactAt;
+    /// <summary>"+" was clicked: the full picker opens once the quick one has closed.</summary>
+    private bool _expanding;
+    /// <summary>The one message that shows its React button.</summary>
+    private MessageItemViewModel? _reactShown;
+    /// <summary>The row under the pointer.</summary>
+    private ListViewItem? _pointerOn;
     /// <summary>The containers that follow the pointer and focus for the React button.</summary>
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ListViewItem, object> _watched = new();
 
     /// <summary>Called as a container gets its message (ContainerContentChanging).</summary>
     private void WatchForReact(ListViewItem container, MessageItemViewModel? recycled)
     {
-        if (recycled is not null) recycled.ShowsReactButton = false;
+        if (recycled is not null) HideReact(recycled);
         if (_watched.TryGetValue(container, out _)) return;
         _watched.Add(container, new object());
-        container.PointerEntered += (_, _) => ShowReact(container, true);
-        container.PointerExited += (_, _) => ShowReact(container, IsFocusWithin(container));
-        container.PointerCanceled += (_, _) => ShowReact(container, IsFocusWithin(container));
-        container.GotFocus += (_, _) => ShowReact(container, true);
-        container.LostFocus += (_, _) => ShowReact(container, IsFocusWithin(container));
+        container.PointerEntered += (_, _) =>
+        {
+            _pointerOn = container;
+            ShowReact(container, true);
+        };
+        container.PointerExited += (_, _) => PointerLeft(container);
+        container.PointerCanceled += (_, _) => PointerLeft(container);
+        // A click in the row's empty part focuses it too, but by pointer: only keyboard focus keeps the button.
+        container.GotFocus += (_, _) => ShowReact(container, HasKeyboardFocus(container) || ReferenceEquals(_pointerOn, container));
+        container.LostFocus += (_, _) => ShowReact(container, HasKeyboardFocus(container) || ReferenceEquals(_pointerOn, container));
+    }
+
+    private void PointerLeft(ListViewItem container)
+    {
+        if (ReferenceEquals(_pointerOn, container)) _pointerOn = null;
+        ShowReact(container, HasKeyboardFocus(container));
     }
 
     private void ShowReact(ListViewItem container, bool show)
     {
         if (container.Content is not MessageItemViewModel item) return;
-        // Not while its picker is open from it: the button is what the picker points at.
-        if (!show && ReferenceEquals(_reactTo, item) && _quickFlyout?.IsOpen == true) return;
-        item.ShowsReactButton = show && ViewModel.CanReactTo(item);
+        // Not while a picker is open from it: the message keeps its button while the user picks.
+        if (!show && ReferenceEquals(_reactTo, item) && PickerOpen()) return;
+        show = show && ViewModel.CanReactTo(item);
+        if (show && !ReferenceEquals(_reactShown, item) && _reactShown is { } other && !(ReferenceEquals(_reactTo, other) && PickerOpen()))
+        {
+            other.ShowsReactButton = false;
+        }
+        item.ShowsReactButton = show;
+        if (show) _reactShown = item;
+        else if (ReferenceEquals(_reactShown, item)) _reactShown = null;
     }
 
-    private bool IsFocusWithin(DependencyObject container)
+    internal void HideReact(MessageItemViewModel item)
     {
-        if (XamlRoot is null) return false;
-        for (var at = FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+        item.ShowsReactButton = false;
+        if (ReferenceEquals(_reactShown, item)) _reactShown = null;
+    }
+
+    private bool PickerOpen() => _quickFlyout?.IsOpen == true || _allFlyout?.IsOpen == true || _expanding;
+
+    /// <summary>Focus inside the container that came by keyboard (Tab, arrows), not by a click.</summary>
+    private bool HasKeyboardFocus(DependencyObject container)
+    {
+        if (XamlRoot is null || FocusManager.GetFocusedElement(XamlRoot) is not UIElement focused) return false;
+        if (focused.FocusState != FocusState.Keyboard) return false;
+        for (DependencyObject? at = focused; at is not null; at = VisualTreeHelper.GetParent(at))
         {
             if (ReferenceEquals(at, container)) return true;
         }
@@ -61,22 +102,66 @@ public sealed partial class EngineConversationView
     /// <summary>The React button beside a bubble.</summary>
     internal void React_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is MessageItemViewModel item && sender is FrameworkElement button) OpenReactions(item, button);
+        if ((sender as FrameworkElement)?.DataContext is MessageItemViewModel item) OpenReactions(item);
     }
 
-    /// <summary>"React" in the message's menu: the picker opens at the bubble.</summary>
+    /// <summary>"React" in the message's menu: the same picker, at the same place.</summary>
     private void MenuReact_Click(object sender, RoutedEventArgs e)
     {
-        var item = TakeMenuItem();
-        if (item is not null && MessagesList.ContainerFromItem(item) is ListViewItem container) OpenReactions(item, container);
+        if (TakeMenuItem() is { } item) OpenReactions(item);
     }
 
-    private void OpenReactions(MessageItemViewModel item, FrameworkElement at)
+    private void OpenReactions(MessageItemViewModel item)
     {
-        if (!ViewModel.CanReactTo(item)) return;
+        if (!ViewModel.CanReactTo(item) || BubbleRect(item) is not { } at) return;
         _reactTo = item;
         _reactAt = at;
-        QuickFlyout().ShowAt(at, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Top, ShowMode = FlyoutShowMode.Standard });
+        ShowPicker(QuickFlyout(), _quickPicker!, item.IsMine);
+    }
+
+    /// <summary>
+    /// The bubble's place in the list: its template's root, which is the bubble with its sender column
+    /// and its React button's room. Null when its container isn't made.
+    /// </summary>
+    private Rect? BubbleRect(MessageItemViewModel item)
+    {
+        if (MessagesList.ContainerFromItem(item) is not ListViewItem { ContentTemplateRoot: FrameworkElement bubble }) return null;
+        return bubble.TransformToVisual(MessagesList).TransformBounds(new Rect(0, 0, bubble.ActualWidth, bubble.ActualHeight));
+    }
+
+    /// <summary>
+    /// Opens a picker next to the bubble, in the messages' area: above it where there is room, else
+    /// below, else over it; level with its outer edge (the right one for the user's own messages).
+    /// The list is the target, which stays while the bubble's button comes and goes.
+    /// </summary>
+    private void ShowPicker(Flyout flyout, FrameworkElement picker, bool mine)
+    {
+        var size = PickerSize(picker);
+        var area = new Rect(PickerInset, PickerInset,
+            System.Math.Max(0, MessagesList.ActualWidth - 2 * PickerInset), System.Math.Max(0, MessagesList.ActualHeight - 2 * PickerInset));
+        var at = _reactAt;
+        double y;
+        if (at.Top - PickerGap - size.Height >= area.Top) y = at.Top - PickerGap - size.Height;
+        else if (at.Bottom + PickerGap + size.Height <= area.Bottom) y = at.Bottom + PickerGap;
+        else y = System.Math.Max(area.Top, area.Bottom - size.Height);
+        var x = mine ? at.Right - size.Width : at.Left;
+        x = System.Math.Clamp(x, area.Left, System.Math.Max(area.Left, area.Right - size.Width));
+        flyout.ShowAt(MessagesList, new FlyoutShowOptions
+        {
+            Position = new Point(x, y),
+            Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+            ShowMode = FlyoutShowMode.Standard,
+        });
+    }
+
+    /// <summary>The picker's size as it will show; its own measure, as it hasn't been shown yet.</summary>
+    private static Size PickerSize(FrameworkElement picker)
+    {
+        picker.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        var size = picker.DesiredSize;
+        // Not measured yet (its template isn't applied before the first show): its known size.
+        if (size.Width < 1 || size.Height < 1) size = picker is EmojiReactionPicker ? new Size(340, 420) : new Size(300, 44);
+        return size;
     }
 
     private void React(string emoji)
@@ -96,13 +181,12 @@ public sealed partial class EngineConversationView
                 _quickFlyout?.Hide();
                 React(emoji);
             };
+            // "+": the full picker opens at the same place once this one has closed, so the two
+            // light-dismiss layers never meet (D2b test: it showed for a moment and closed).
             _quickPicker.ExpandRequested += (_, _) =>
             {
-                var item = _reactTo;
+                _expanding = true;
                 _quickFlyout?.Hide();
-                _reactTo = item;
-                _allPicker?.Reset();
-                if (_reactAt is { } at) AllFlyout().ShowAt(at, new FlyoutShowOptions { Placement = FlyoutPlacementMode.Top });
             };
             _quickFlyout = new Flyout { Content = _quickPicker, FlyoutPresenterStyle = PickerStyle(22) };
             _quickFlyout.Closed += (_, _) => QuickClosed();
@@ -111,18 +195,27 @@ public sealed partial class EngineConversationView
         return _quickFlyout;
     }
 
-    /// <summary>The picker closed: the button beside the bubble goes unless the pointer or focus is still there.</summary>
     private void QuickClosed()
     {
-        if (_reactAt is not { } at) return;
-        for (DependencyObject? up = at; up is not null; up = VisualTreeHelper.GetParent(up))
+        if (_expanding)
         {
-            if (up is ListViewItem container)
+            _expanding = false;
+            if (_reactTo is { } item)
             {
-                ShowReact(container, IsFocusWithin(container));
+                _allPicker?.Reset();
+                ShowPicker(AllFlyout(), _allPicker!, item.IsMine);
                 return;
             }
         }
+        PickerClosed();
+    }
+
+    /// <summary>A picker closed: the button beside the bubble goes unless the pointer or keyboard focus is still there.</summary>
+    private void PickerClosed()
+    {
+        // After a pick the message is no longer _reactTo, but it may still show its button.
+        if ((_reactTo ?? _reactShown) is not { } item || MessagesList.ContainerFromItem(item) is not ListViewItem container) return;
+        ShowReact(container, HasKeyboardFocus(container) || ReferenceEquals(_pointerOn, container));
     }
 
     private Flyout AllFlyout()
@@ -139,9 +232,14 @@ public sealed partial class EngineConversationView
             {
                 var item = _reactTo;
                 _allFlyout?.Hide();
-                if (item is not null && _reactAt is { } at) OpenReactions(item, at);
+                if (item is not null)
+                {
+                    _reactTo = item;
+                    ShowPicker(QuickFlyout(), _quickPicker!, item.IsMine);
+                }
             };
             _allFlyout = new Flyout { Content = _allPicker, FlyoutPresenterStyle = PickerStyle(8) };
+            _allFlyout.Closed += (_, _) => PickerClosed();
         }
         ThemePicker(_allPicker!);
         return _allFlyout;
@@ -159,6 +257,7 @@ public sealed partial class EngineConversationView
             (taskbar, fill, stroke) = (true, background, border);
         }
         picker.RequestedTheme = taskbar ? (FlyoutAcrylicBackdrop.IsTaskbarLightTheme() ? ElementTheme.Light : ElementTheme.Dark) : ActualTheme;
+        // Null brushes give the picker back its own flyout surface (its PickerSurfaceStyle).
         switch (picker)
         {
             case QuickReactionPicker quick:

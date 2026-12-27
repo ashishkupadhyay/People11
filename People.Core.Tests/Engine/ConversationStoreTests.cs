@@ -35,6 +35,59 @@ public sealed class ConversationStoreTests
     }
 
     [TestMethod]
+    public async Task LoadBackToAsync_FarMessage_ReadsBackToItInOneGoWithAPageAbove()
+    {
+        var engine = WithMessages(2000);
+        using var store = new ConversationStore(engine, ChatId);
+        await store.OpenAsync();
+        var older = new List<ConversationChangeKind>();
+        store.Changed += (_, change) => older.Add(change.Kind);
+
+        var result = await store.LoadBackToAsync(new MessagePlace(300 * 1000, 300));
+
+        Assert.AreEqual(JumpResult.Here, result);
+        var ids = Ids(store);
+        // A page of 40 above the target, then everything to the newest, with no gap.
+        CollectionAssert.AreEqual(Enumerable.Range(260, 2000 - 260 + 1).Select(i => (long)i).ToArray(), ids);
+        Assert.IsTrue(store.HasOlder);
+        Assert.HasCount(1, older.Where(kind => kind == ConversationChangeKind.Older).ToList(), "one change, not one per page");
+    }
+
+    [TestMethod]
+    public async Task LoadBackToAsync_MessageAlreadyShown_ReadsNothing()
+    {
+        var engine = WithMessages(100);
+        using var store = new ConversationStore(engine, ChatId);
+        await store.OpenAsync();
+
+        Assert.AreEqual(JumpResult.Here, await store.LoadBackToAsync(new MessagePlace(90 * 1000, 90)));
+        Assert.HasCount(40, store.Rows());
+    }
+
+    [TestMethod]
+    public async Task LoadBackToAsync_MessageThisPcDoesNotHave_SaysSoAndKeepsTheWindow()
+    {
+        var engine = WithMessages(100);
+        engine.DeleteForMe(10);
+        using var store = new ConversationStore(engine, ChatId);
+        await store.OpenAsync();
+
+        Assert.AreEqual(JumpResult.NotHere, await store.LoadBackToAsync(new MessagePlace(10 * 1000, 10)));
+        Assert.HasCount(40, store.Rows());
+    }
+
+    [TestMethod]
+    public async Task LoadBackToAsync_FurtherBackThanTheMost_SaysTooFar()
+    {
+        var engine = WithMessages(ConversationStore.MostRowsToJump + 100);
+        using var store = new ConversationStore(engine, ChatId);
+        await store.OpenAsync();
+
+        Assert.AreEqual(JumpResult.TooFar, await store.LoadBackToAsync(new MessagePlace(1000, 1)));
+        Assert.HasCount(40, store.Rows());
+    }
+
+    [TestMethod]
     public async Task OpenAsync_NoSuchChat_SaysMissing()
     {
         var engine = new FakeEngine();

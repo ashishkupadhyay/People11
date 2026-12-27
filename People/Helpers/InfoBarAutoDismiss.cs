@@ -18,6 +18,10 @@ namespace People.Helpers;
 /// while neither the pointer nor keyboard focus is on it; after any of these pauses the full time
 /// starts again, so a message that arrives while the app is in the background waits for the user.
 /// It never takes focus. View-only: the page decides what the bar says.
+/// <para>With <see cref="Open(TimeSpan, ProgressBar)"/> the bar has an exact time instead, for the undo
+/// of a delete (UX-CTRL-06, Ashish's D2b exception): a bar at its foot runs down, and the same clock
+/// closes it. A pause holds the time left rather than starting again, and the bar keeps its place.
+/// With Windows' animation effects off the bar steps down once a second.</para>
 /// </summary>
 internal sealed class InfoBarAutoDismiss
 {
@@ -38,6 +42,22 @@ internal sealed class InfoBarAutoDismiss
     private bool _pointerOver;
     private bool _focusWithin;
 
+    // The exact time's clock (Open with a time): how long in all, how much was left when it last
+    // stopped, since when it runs, and since when the bar is open.
+    private TimeSpan _exact;
+    private ProgressBar? _progress;
+    private TimeSpan _left;
+    private long _runningSince;
+    private long _openedAt;
+    private bool _rendering;
+    private readonly DispatcherQueueTimer _stepper;
+
+    /// <summary>
+    /// The longest an exact time waits for the pointer or focus to leave: the core sends a delete
+    /// for me after 60 s whatever the bar does, so the bar's time runs again before that.
+    /// </summary>
+    private static readonly TimeSpan LongestPause = TimeSpan.FromSeconds(50);
+
     /// <param name="bar">The bar, closed and collapsed to begin with.</param>
     /// <param name="entrance">
     /// Its entrance: a fade and a short rise. It doesn't run when Windows' animation effects are
@@ -51,6 +71,9 @@ internal sealed class InfoBarAutoDismiss
         _timer = _dispatcherQueue.CreateTimer();
         _timer.IsRepeating = false;
         _timer.Tick += (_, _) => _bar.IsOpen = false;
+        _stepper = _dispatcherQueue.CreateTimer();
+        _stepper.IsRepeating = false;
+        _stepper.Tick += (_, _) => TickExact();
 
         bar.PointerEntered += (_, _) => SetPointerOver(true);
         bar.PointerExited += (_, _) => SetPointerOver(false);
@@ -67,6 +90,7 @@ internal sealed class InfoBarAutoDismiss
     /// </summary>
     public void Open()
     {
+        UseExact(TimeSpan.Zero, null);
         if (_bar.IsOpen)
         {
             RestartCountdown();
@@ -82,6 +106,39 @@ internal sealed class InfoBarAutoDismiss
         }
         Watch();
         RestartCountdown();
+    }
+
+    /// <summary>
+    /// Opens the bar with an exact time, shown by <paramref name="progress"/>, which runs from full to
+    /// empty; the bar closes when it is empty. Opened again, the time starts again.
+    /// </summary>
+    public void Open(TimeSpan time, ProgressBar progress)
+    {
+        UseExact(time, progress);
+        if (!_bar.IsOpen)
+        {
+            _bar.Visibility = Visibility.Visible;
+            _bar.IsOpen = true;
+            if (_entrance != null && _uiSettings.AnimationsEnabled)
+            {
+                _entrance.Begin();
+            }
+            Watch();
+        }
+        UpdateCountdown();
+    }
+
+    private void UseExact(TimeSpan time, ProgressBar? progress)
+    {
+        StopExact();
+        if (_progress is not null && !ReferenceEquals(_progress, progress)) _progress.Visibility = Visibility.Collapsed;
+        _exact = time;
+        _progress = progress;
+        _left = time;
+        _openedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        if (progress is null) return;
+        progress.Value = progress.Maximum;
+        progress.Visibility = Visibility.Visible;
     }
 
     /// <summary>Counts the full time again, for the same message shown again.</summary>
@@ -116,6 +173,11 @@ internal sealed class InfoBarAutoDismiss
     /// </summary>
     private void UpdateCountdown(bool restart = false)
     {
+        if (_progress is not null)
+        {
+            UpdateExact();
+            return;
+        }
         bool mayClose = _bar.IsOpen && !_pointerOver && !_focusWithin && WindowIsActive();
         if (!mayClose)
         {
@@ -138,6 +200,78 @@ internal sealed class InfoBarAutoDismiss
     {
         var windowsTime = TimeSpan.FromSeconds(_uiSettings.MessageDuration);
         return windowsTime > MinimumDuration ? windowsTime : MinimumDuration;
+    }
+
+    /// <summary>The exact time runs while nobody is on the bar, or once it has waited for that long enough.</summary>
+    private void UpdateExact()
+    {
+        var waited = System.Diagnostics.Stopwatch.GetElapsedTime(_openedAt) > LongestPause;
+        bool run = _bar.IsOpen && (waited || !_pointerOver && !_focusWithin && WindowIsActive());
+        if (run == (_runningSince != 0)) return;
+        if (run)
+        {
+            _runningSince = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (_uiSettings.AnimationsEnabled)
+            {
+                _rendering = true;
+                CompositionTarget.Rendering += OnRendering;
+            }
+            TickExact();
+        }
+        else
+        {
+            _left = Left();
+            StopExact();
+            Show(_left);
+        }
+    }
+
+    /// <summary>What is left of the exact time now.</summary>
+    private TimeSpan Left() =>
+        _runningSince == 0 ? _left : _left - System.Diagnostics.Stopwatch.GetElapsedTime(_runningSince);
+
+    private void OnRendering(object? sender, object e) => TickExact();
+
+    /// <summary>The one clock: the bar shows what is left, and closes when nothing is.</summary>
+    private void TickExact()
+    {
+        if (_progress is null || _runningSince == 0) return;
+        var left = Left();
+        if (left <= TimeSpan.Zero)
+        {
+            _left = TimeSpan.Zero;
+            StopExact();
+            Show(TimeSpan.Zero);
+            _bar.IsOpen = false;
+            return;
+        }
+        Show(left);
+        if (!_rendering)
+        {
+            // Animations off: one step a second, at each whole second left, and the last one at the end.
+            var toStep = TimeSpan.FromTicks(left.Ticks % TimeSpan.TicksPerSecond);
+            _stepper.Interval = toStep > TimeSpan.Zero ? toStep : TimeSpan.FromSeconds(1);
+            _stepper.Start();
+        }
+    }
+
+    /// <summary>The bar's fill: smooth with animations, else the whole seconds left.</summary>
+    private void Show(TimeSpan left)
+    {
+        if (_progress is null || _exact <= TimeSpan.Zero) return;
+        var shown = _uiSettings.AnimationsEnabled ? left.TotalMilliseconds : Math.Ceiling(left.TotalSeconds) * 1000;
+        _progress.Value = Math.Clamp(shown / _exact.TotalMilliseconds, 0, 1) * _progress.Maximum;
+    }
+
+    private void StopExact()
+    {
+        _runningSince = 0;
+        _stepper.Stop();
+        if (_rendering)
+        {
+            _rendering = false;
+            CompositionTarget.Rendering -= OnRendering;
+        }
     }
 
     private bool WindowIsActive() => _window is null || _window.State != InputActivationState.Deactivated;
@@ -218,6 +352,9 @@ internal sealed class InfoBarAutoDismiss
     private void OnClosed(InfoBar sender, InfoBarClosedEventArgs args)
     {
         _timer.Stop();
+        StopExact();
+        if (_progress is not null) _progress.Visibility = Visibility.Collapsed;
+        _progress = null;
         _entrance?.Stop();
         StopWatching();
         _pointerOver = false;

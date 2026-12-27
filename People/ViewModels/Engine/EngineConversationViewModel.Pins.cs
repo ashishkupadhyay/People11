@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.Extensions.Logging;
 using People.Core.Engine;
 
 namespace People.ViewModels.Engine;
@@ -11,14 +12,11 @@ namespace People.ViewModels.Engine;
 /// <summary>
 /// The pinned bar under the chat's header (plan-09 D2b), as on the phone: the newest pin first, its
 /// sender, a line of it and its small picture in the quote's template (UX-CHAT-98), one mark per pin
-/// when there are two or three. A click goes to the message and the bar moves on to the next pin. A
+/// when there are two to four. A click goes to the message and the bar moves on to the next pin. A
 /// pin ends by itself at its time, also while the chat stays open. UI thread.
 /// </summary>
 public sealed partial class EngineConversationViewModel
 {
-    /// <summary>Older pages read at most to find a pinned message: 20 pages of 40.</summary>
-    private const int MostPagesToPin = 20;
-
     private QuoteViewModel? _pinQuote;
     private CancellationTokenSource? _pinEnds;
     private int _pinAt;
@@ -31,7 +29,7 @@ public sealed partial class EngineConversationViewModel
 
     [ObservableProperty] public partial bool HasPins { get; private set; }
 
-    /// <summary>One mark per pin, the shown one filled, when there are two or three.</summary>
+    /// <summary>One mark per pin, the shown one filled, when there are two to four.</summary>
     [ObservableProperty] public partial IReadOnlyList<PinMark> PinMarks { get; private set; } = [];
 
     public bool HasPinMarks => PinMarks.Count > 1;
@@ -42,7 +40,7 @@ public sealed partial class EngineConversationViewModel
     /// <summary>The message the bar shows; 0 none.</summary>
     public long ShownPin => HasPins ? Pins[_pinAt].Id : 0;
 
-    /// <summary>The view scrolls to this message, which is in <see cref="Items"/> (the pinned bar).</summary>
+    /// <summary>The view scrolls to this message, which is in <see cref="Items"/>, and highlights it (a pin or a quote).</summary>
     public event EventHandler<MessageItemViewModel>? MessageShown;
 
     partial void OnPinMarksChanged(IReadOnlyList<PinMark> value) => OnPropertyChanged(nameof(HasPinMarks));
@@ -56,6 +54,11 @@ public sealed partial class EngineConversationViewModel
         var at = Pins.ToList().FindIndex(pin => pin.Id == shown);
         _pinAt = at >= 0 ? at : 0;
         HasPins = Pins.Count > 0;
+        var pinned = Pins.Select(pin => pin.Id).ToHashSet();
+        foreach (var item in Items)
+        {
+            if (item.Kind == EntryKind.Message) item.IsPinned = item.Row is { } row && pinned.Contains(row.Id);
+        }
         ShowPin();
         WaitForPinEnd(now);
     }
@@ -71,7 +74,7 @@ public sealed partial class EngineConversationViewModel
         var row = Pins[_pinAt].AsMessage();
         var quote = Quotes.Of(row, IsGroup, Text);
         PinQuote.Show(quote);
-        PinMarks = Pins.Count > 1 ? Pins.Select((_, at) => new PinMark(at == _pinAt)).ToList() : [];
+        PinMarks = Pins.Count > 1 ? Pins.Select((_, at) => new PinMark(at == _pinAt, Pins.Count > 3 ? 7 : 10)).ToList() : [];
         PinName = People.Helpers.AppStrings.Format(Pins.Count > 1 ? "EnginePinBarNameOf" : "EnginePinBarName",
             quote.Sender, quote.Words, _pinAt + 1, Pins.Count);
     }
@@ -102,42 +105,54 @@ public sealed partial class EngineConversationViewModel
     }
 
     /// <summary>
-    /// A click on the bar: the list goes to the shown pin, reading older pages for it if it isn't
-    /// loaded, and the bar shows the next pin, as on the phone.
+    /// A click on the bar: the list goes to the shown pin, and the bar shows the next, older pin, as on
+    /// the phone (the newest first, then round again).
     /// </summary>
     public async Task GoToPinAsync()
     {
-        if (!HasPins || _store is not { } store) return;
-        var id = ShownPin;
+        if (!HasPins) return;
+        var pin = Pins[_pinAt];
         _pinAt = (_pinAt + 1) % Pins.Count;
         ShowPin();
-        await GoToMessageAsync(store, id);
+        await GoToMessageAsync(new MessagePlace(pin.TsMs, pin.Id));
     }
 
-    private async Task GoToMessageAsync(ConversationStore store, long id)
+    /// <summary>A click on a bubble's quote: the list goes to the message it answers, when the store has it.</summary>
+    public async Task GoToQuotedAsync(MessageItemViewModel item)
     {
-        for (var page = 0; ; page++)
+        if (item.Row?.Quote is { MsgId: { } id, TsMs: { } ts }) await GoToMessageAsync(new MessagePlace(ts, id));
+        else ChangeNoticed?.Invoke(this, new ChangeNotice(Text("EngineJumpNotHere")));
+    }
+
+    /// <summary>
+    /// The list goes to a message in one go, however far back (D2b test: it went page by page and
+    /// stopped on the way): the store reads back to it at once, the list shows it, and the view scrolls
+    /// there and highlights it. What isn't on this PC, or is too far back, is said in the bar.
+    /// </summary>
+    private async Task GoToMessageAsync(MessagePlace place)
+    {
+        if (_store is not { IsOpen: true } store) return;
+        JumpResult result;
+        try
         {
-            if (!ReferenceEquals(store, _store)) return;
-            if (Items.FirstOrDefault(item => item.Kind == EntryKind.Message && item.Row?.Id == id) is { } item)
-            {
-                MessageShown?.Invoke(this, item);
-                return;
-            }
-            if (!store.HasOlder || page >= MostPagesToPin) return;
-            try
-            {
-                await store.LoadOlderAsync();
-            }
-            catch (EngineException)
-            {
-                return;
-            }
-            // The rows came; the list has them once synced.
-            Sync();
+            result = await store.LoadBackToAsync(place);
         }
+        catch (EngineException ex)
+        {
+            _logger?.LogWarning("Jumping to a message failed: {Error}", ex.Error);
+            return;
+        }
+        if (!ReferenceEquals(store, _store)) return;
+        // The rows came; the list has them once synced.
+        Sync();
+        if (result == JumpResult.Here && Items.FirstOrDefault(item => item.Kind == EntryKind.Message && item.Row?.Id == place.Id) is { } shown)
+        {
+            MessageShown?.Invoke(this, shown);
+            return;
+        }
+        ChangeNoticed?.Invoke(this, new ChangeNotice(Text(result == JumpResult.TooFar ? "EngineJumpTooFar" : "EngineJumpNotHere")));
     }
 }
 
-/// <summary>A pin's mark on the bar's side; the shown one is filled.</summary>
-public sealed record PinMark(bool IsShown);
+/// <summary>A pin's mark on the bar's side; the shown one is filled. Four marks are shorter, to fit the bar.</summary>
+public sealed record PinMark(bool IsShown, double Height);

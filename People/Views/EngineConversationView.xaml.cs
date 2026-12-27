@@ -66,6 +66,7 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.ChatLeaving += OnChatLeaving;
         ViewModel.ItemsSynced += OnItemsSynced;
         ViewModel.MessageShown += OnMessageShown;
+        ViewModel.UnreadLineMoved += OnUnreadLineMoved;
         WatchChanges(true);
         WatchComposer(true);
         EnsureScroller();
@@ -102,6 +103,7 @@ public sealed partial class EngineConversationView : UserControl
         ViewModel.ChatLeaving -= OnChatLeaving;
         ViewModel.ItemsSynced -= OnItemsSynced;
         ViewModel.MessageShown -= OnMessageShown;
+        ViewModel.UnreadLineMoved -= OnUnreadLineMoved;
         WatchChanges(false);
         // A delete for me waiting for its Undo goes now.
         CloseUndo();
@@ -144,6 +146,35 @@ public sealed partial class EngineConversationView : UserControl
         }
     }
 
+    /// <summary>
+    /// Back from the background with new messages (UX-CHAT-114): the unread line stands above them. When
+    /// it is above the screen, the list goes to it, as an opening chat does; then the view model reads
+    /// the chat if the newest shows.
+    /// </summary>
+    private void OnUnreadLineMoved(object? sender, MessageItemViewModel? line)
+    {
+        // Once the list has laid the line out where the new messages pushed it.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (line is not null && (MessagesList.ContainerFromItem(line) is not FrameworkElement container || !InView(container)))
+            {
+                MessagesList.ScrollIntoView(line, ScrollIntoViewAlignment.Leading);
+            }
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                UpdateAtBottom();
+                ViewModel.MarkReadIfSeen();
+            });
+        });
+    }
+
+    /// <summary>Whether a container's top is on screen in the list.</summary>
+    private bool InView(FrameworkElement container)
+    {
+        var top = container.TransformToVisual(MessagesList).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+        return top >= 0 && top < MessagesList.ActualHeight;
+    }
+
     private void OnActivationChanged(InputActivationListener sender, InputActivationListenerActivationChangedEventArgs args)
     {
         var active = sender.State != InputActivationState.Deactivated;
@@ -168,7 +199,7 @@ public sealed partial class EngineConversationView : UserControl
 
     private void LoadOlderIfNear()
     {
-        if (!_opening && _scroller is not null && _scroller.VerticalOffset < _scroller.ViewportHeight * ScreensLeftToLoad)
+        if (!_opening && !_jumping && _scroller is not null && _scroller.VerticalOffset < _scroller.ViewportHeight * ScreensLeftToLoad)
         {
             _ = ViewModel.LoadOlderAsync();
         }
@@ -438,7 +469,8 @@ public sealed partial class EngineConversationView : UserControl
         if (args.InRecycleQueue)
         {
             // A recycled container keeps no React button for a message it no longer shows (D2b).
-            if (args.Item is MessageItemViewModel old) old.ShowsReactButton = false;
+            if (args.Item is MessageItemViewModel old) HideReact(old);
+            if (args.ItemContainer is ListViewItem recycled) _flash?.Recycled(recycled);
             return;
         }
         if (args.Item is not MessageItemViewModel item) return;

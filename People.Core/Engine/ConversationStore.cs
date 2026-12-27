@@ -17,6 +17,17 @@ public enum ConversationChangeKind
     Missing,
 }
 
+/// <summary>How a jump to a message went (<see cref="ConversationStore.LoadBackToAsync"/>).</summary>
+public enum JumpResult
+{
+    /// <summary>The message is in the rows.</summary>
+    Here,
+    /// <summary>This PC doesn't have it: deleted, or older than what came here.</summary>
+    NotHere,
+    /// <summary>More than <see cref="ConversationStore.MostRowsToJump"/> messages back.</summary>
+    TooFar,
+}
+
 /// <param name="NewAtEnd">Messages of others that came after the newest one shown before.</param>
 public sealed record ConversationChange(ConversationChangeKind Kind, int NewAtEnd = 0);
 
@@ -200,6 +211,81 @@ public sealed class ConversationStore : IDisposable
             }
             Changed?.Invoke(this, new(ConversationChangeKind.Older));
             await CatchUpAsync(since, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>The most rows a jump reads above the window at once: a few MB of rows and bubbles.</summary>
+    public const int MostRowsToJump = 5000;
+
+    /// <summary>
+    /// Makes the window reach back to <paramref name="target"/> in one go, with a page above it, so that
+    /// a jump to a pinned or quoted message lands there at once instead of page after page (D2b test).
+    /// The window stays whole from there to the newest. Returns whether the message is in the rows now:
+    /// false when the store doesn't have it (deleted, or never on this PC) or it is further back than
+    /// <see cref="MostRowsToJump"/>.
+    /// </summary>
+    public async Task<JumpResult> LoadBackToAsync(MessagePlace target, CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            MessagePlace first;
+            lock (_lock)
+            {
+                if (!IsOpen) return JumpResult.NotHere;
+                if (_rows.Any(row => row.Id == target.Id)) return JumpResult.Here;
+                if (_rows.Count == 0 || target >= _rows[0].Place || !HasOlder) return JumpResult.NotHere;
+                first = _rows[0].Place;
+            }
+
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            // The target and what follows it up to the window's first row, in reads of the most there is.
+            var between = new List<MessageRow>();
+            var place = target;
+            long rev = long.MaxValue;
+            var reached = false;
+            while (!reached)
+            {
+                var page = await _engine.ReadMessagesAsync(Chat, MessagePart.From, place, MaxRead, ct).ConfigureAwait(false);
+                rev = Math.Min(rev, page.Rev);
+                var fresh = between.Count == 0 ? page.Messages : page.Messages.Skip(1);
+                foreach (var row in fresh)
+                {
+                    if (row.Place >= first)
+                    {
+                        reached = true;
+                        break;
+                    }
+                    between.Add(row);
+                }
+                if (between.Count == 0 || between[0].Id != target.Id) return JumpResult.NotHere;
+                if (between.Count > MostRowsToJump) return JumpResult.TooFar;
+                if (!page.More || page.Messages.Count == 0) break;
+                place = page.Messages[^1].Place;
+            }
+            // A page above it, so that it doesn't sit at the very top with older ones loading over it.
+            var above = await _engine.ReadMessagesAsync(Chat, MessagePart.Before, target, PageSize, ct).ConfigureAwait(false);
+            rev = Math.Min(rev, above.Rev);
+            Diagnostics.PerfLog.Stage("engine-message-jump", (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds, between.Count + above.Messages.Count);
+
+            long since;
+            lock (_lock)
+            {
+                // The window may have moved meanwhile: only rows above its first one go in.
+                var top = _rows.Count > 0 ? _rows[0].Place : first;
+                var ids = _rows.Select(row => row.Id).ToHashSet();
+                _rows.InsertRange(0, above.Messages.Concat(between).Where(row => row.Place < top && !ids.Contains(row.Id)));
+                HasOlder = above.More;
+                since = Math.Min(_rev, rev);
+                _rev = Math.Max(_rev, rev);
+            }
+            Changed?.Invoke(this, new(ConversationChangeKind.Older));
+            await CatchUpAsync(since, ct).ConfigureAwait(false);
+            return JumpResult.Here;
         }
         finally
         {

@@ -23,6 +23,8 @@ public sealed partial class EngineMessageTemplates : ResourceDictionary
 
     private void React_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.React_Click(sender, e);
 
+    private void Quote_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) => EngineConversationView.Of(sender)?.Quote_Tapped(sender, e);
+
     /// <summary>The not-sent row whose menu is open: the menu's items aren't in the view's tree.</summary>
     private FrameworkElement? _notSentMenuOf;
 

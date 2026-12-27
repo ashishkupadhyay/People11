@@ -56,14 +56,16 @@ public enum DeleteScope
     Me = 2,
 }
 
-/// <summary>How long a pin lasts: the phone's three choices.</summary>
+/// <summary>
+/// How long a pin lasts: the phone's 24 hours and 7 days. Its third choice, Always, waits for how
+/// WhatsApp sends it (D2b test); the phone no longer offers 30 days.
+/// </summary>
 public static class PinDurations
 {
     public const long Day = 24 * 3600;
     public const long Week = 7 * Day;
-    public const long Month = 30 * Day;
-    /// <summary>The most pins a chat has; a fourth replaces the oldest.</summary>
-    public const int Most = 3;
+    /// <summary>The most pins a chat has, as WhatsApp Web offers (Ashish's check); a fifth replaces the oldest.</summary>
+    public const int Most = 4;
 }
 
 /// <summary>A pinned message of a chat, for the bar under its header (D2b).</summary>

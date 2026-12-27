@@ -18,12 +18,18 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
+        <!-- A flyout's own surface: the in-app acrylic with its solid fallback and the flyout stroke, a solid
+             surface in a contrast theme (FlyoutPresenter's resources). In a style, not on the Border, so that a
+             cleared surface brush comes back to it (D2b test: the picker was see-through in an open chat). -->
+        <Style x:Key="PickerSurfaceStyle" TargetType="Border">
+            <Setter Property="Background" Value="{ThemeResource FlyoutPresenterBackground}" />
+            <Setter Property="BorderBrush" Value="{ThemeResource FlyoutBorderThemeBrush}" />
+            <Setter Property="BorderThickness" Value="{ThemeResource FlyoutBorderThemeThickness}" />
+        </Style>
     </UserControl.Resources>
 
     <Border x:Name="ContainerBorder"
-            Background="{ThemeResource SolidBackgroundFillColorSecondaryBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultSolidBrush}"
-            BorderThickness="1"
+            Style="{StaticResource PickerSurfaceStyle}"
             CornerRadius="22"
             Padding="6,3"
             HorizontalAlignment="Center"
