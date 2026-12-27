@@ -54,7 +54,7 @@ internal sealed class ThumbnailMaker : IThumbnailMaker
     }
 
     /// <summary>Straight BGRA on a white background.</summary>
-    private static void OnWhite(byte[] pixels)
+    internal static void OnWhite(byte[] pixels)
     {
         for (var i = 0; i + 3 < pixels.Length; i += 4)
         {

@@ -54,8 +54,7 @@ public static class ConversationAlbums
     /// <summary>
     /// The grid's layout (Ashish's phone, 27 Dec): by the count and the first item's stored width and
     /// height, never the loaded picture's, so nothing moves as pictures come. Ashish tried two tall, two
-    /// wide, and three with a wide or a tall first one; a pair of one tall and one wide picture wasn't
-    /// tried, so the first one decides (open).
+    /// wide, three with a wide or a tall first one, and both mixed pairs: the first one decides.
     /// </summary>
     public static AlbumLayout LayoutOf(IReadOnlyList<MessageRow> rows) => rows.Count switch
     {

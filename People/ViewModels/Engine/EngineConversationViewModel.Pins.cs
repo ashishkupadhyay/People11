@@ -55,12 +55,14 @@ public sealed partial class EngineConversationViewModel
         _pinAt = at >= 0 ? at : 0;
         HasPins = Pins.Count > 0;
         var pinned = Pins.Select(pin => pin.Id).ToHashSet();
+        var albums = Pins.Where(pin => pin.Album is not null).SelectMany(pin => pin.Album!.Items).ToHashSet();
         foreach (var item in Items)
         {
             if (item.Kind != EntryKind.Message) continue;
-            // An album shows the pin when one of its items is pinned.
+            // A photo of an album pinned alone has the pin on its tile; the whole album pinned, by the
+            // bubble's time, as on the phone (joined-build test).
             foreach (var member in item.Members) member.IsPinned = member.Row is { } row && pinned.Contains(row.Id);
-            if (item.IsAlbum) item.IsPinned = item.Members.Any(member => member.IsPinned);
+            if (item.IsAlbum) item.IsPinned = item.Members.Any(member => member.Row is { } row && albums.Contains(row.Id));
         }
         ShowPin();
         WaitForPinEnd(now);
@@ -74,7 +76,11 @@ public sealed partial class EngineConversationViewModel
             PinName = string.Empty;
             return;
         }
-        var row = Pins[_pinAt].AsMessage();
+        var pin = Pins[_pinAt];
+        // A whole album: the photo's icon and its count, with no picture (joined-build test, as on the phone).
+        var row = pin.Album is { } album
+            ? pin.AsMessage() with { Kind = MessageKind.Image, Text = null, Caption = ChatRowText.AlbumCount(album.Photos, album.Videos, Text), HasThumbnail = false, Media = null }
+            : pin.AsMessage();
         var quote = Quotes.Of(row, IsGroup, Text);
         PinQuote.Show(quote);
         PinMarks = Pins.Count > 1 ? Pins.Select((_, at) => new PinMark(at == _pinAt, Pins.Count > 3 ? 7 : 10)).ToList() : [];
@@ -119,7 +125,8 @@ public sealed partial class EngineConversationViewModel
         var pin = Pins[_pinAt];
         _pinAt = (_pinAt + 1) % Pins.Count;
         ShowPin();
-        await GoToMessageAsync(new MessagePlace(pin.TsMs, pin.Id));
+        // A whole album: its first photo or video, whose bubble is the grid.
+        await GoToMessageAsync(new MessagePlace(pin.TsMs, pin.Album?.Items is [var first, ..] ? first : pin.Id));
     }
 
     /// <summary>A click on a bubble's quote: the list goes to the message it answers, when the store has it.</summary>

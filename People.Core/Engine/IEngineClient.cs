@@ -132,6 +132,36 @@ public interface IEngineClient
     Task<long> SendTextAsync(long chat, string text, long quoted = 0, SentLink? link = null, CancellationToken ct = default);
 
     /// <summary>
+    /// The user sent <paramref name="file"/> in chat <paramref name="chat"/> (plan D4b): copied into the
+    /// media folder <paramref name="folder"/> and encrypted off the app's threads, stored at once, then
+    /// uploaded and sent while connected, again after a restart, until WhatsApp takes it or refuses it.
+    /// Answers the message's ID; the bubble shows its file at once. Throws <see cref="EngineException"/>:
+    /// <see cref="EngineError.TooLarge"/> over WhatsApp's limit for its kind, <see cref="EngineError.Io"/>
+    /// when the file can't be read, and as <see cref="SendTextAsync"/> does.
+    /// </summary>
+    Task<long> SendMediaAsync(long chat, OutgoingFile file, string folder, CancellationToken ct = default);
+
+    /// <summary>
+    /// A new album of <paramref name="images"/> photos and <paramref name="videos"/> videos in chat
+    /// <paramref name="chat"/>, two to 30 (UX-CHAT-44): its ID, which each of its files carries in
+    /// <see cref="OutgoingFile.Album"/>. Its header goes before them.
+    /// </summary>
+    Task<string> NewAlbumAsync(long chat, int images, int videos, CancellationToken ct = default);
+
+    /// <summary>
+    /// Cancel on file <paramref name="message"/>'s upload (UX-CHAT-32): true it stopped, and the message
+    /// is "Not sent" with Try again; false too late, the server has the file and the message goes;
+    /// null it isn't a file on its way.
+    /// </summary>
+    Task<bool?> CancelUploadAsync(long message, CancellationToken ct = default);
+
+    /// <summary>WhatsApp's size limits per kind (UX-CHAT-33).</summary>
+    Task<MediaLimits> MediaLimitsAsync(CancellationToken ct = default);
+
+    /// <summary>How far an upload got (UX-CHAT-32).</summary>
+    event EventHandler<UploadProgress>? UploadProgressed;
+
+    /// <summary>
     /// "Try again" (<paramref name="again"/>) or "Delete" on message <paramref name="message"/> that
     /// wasn't sent (UX-CHAT-29). False when it isn't such a message.
     /// </summary>
@@ -183,6 +213,12 @@ public interface IEngineClient
     Task<bool> PinAsync(long message, long durationS, CancellationToken ct = default);
 
     Task<bool> UnpinAsync(long message, CancellationToken ct = default);
+
+    /// <summary>
+    /// Pins the whole album photo or video <paramref name="item"/> is in, as the phone does (joined-build
+    /// test); as <see cref="PinAsync"/> otherwise. False when it is in no album or the user can't pin.
+    /// </summary>
+    Task<bool> PinAlbumAsync(long item, long durationS, CancellationToken ct = default);
 
     /// <summary>Changes WhatsApp refused, or that the core gave up on: what was there is back (REL-SEND-05).</summary>
     event EventHandler<IReadOnlyList<ChangeRefusal>>? ChangeRefused;
@@ -254,6 +290,8 @@ public enum EngineError
     CantWrite,
     /// <summary>The text is longer than WhatsApp takes.</summary>
     TooLong,
+    /// <summary>The file is over WhatsApp's limit for its kind (UX-CHAT-33).</summary>
+    TooLarge,
     Other,
 }
 

@@ -29,6 +29,12 @@ public interface IVoicePlayer
     void Play(long message, string path, TimeSpan from);
 
     /// <summary>
+    /// Plays a voice note held in memory (a draft being recorded, D4b) from <paramref name="from"/>,
+    /// at 1× whatever <see cref="Speed"/> is; nothing of it is written to disk.
+    /// </summary>
+    void Play(long message, byte[] ogg, TimeSpan from);
+
+    /// <summary>
     /// The pointer or focus is on a note's play button: Windows opens it now, which takes about 370 ms,
     /// so the click starts it at once. Nothing happens while a note is the player's (C3b retest).
     /// </summary>

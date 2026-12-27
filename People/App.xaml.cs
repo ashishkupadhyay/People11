@@ -184,12 +184,16 @@ public partial class App : Application
         var media = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "media");
         // Profile photos: a rebuildable cache too (C3b).
         var avatars = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "avatars");
+        // The full reaction panel's emoji pictures, made on this PC: a rebuildable cache too.
+        People.Controls.EmojiImages.Folder = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "emoji");
         services.AddSingleton(sp => new People.Core.Engine.EngineMedia(sp.GetRequiredService<People.Core.Engine.IEngineClient>(), media, avatars));
         // A video's first frame, made once and kept beside it (plan-09 performance, 2026-12-23).
         services.AddSingleton<People.Core.Engine.IVideoFrameMaker, People.Services.VideoFrameMaker>();
         services.AddSingleton<People.Core.Engine.EngineVideoFrames>();
         services.AddSingleton<People.Core.Engine.INetworkWatch, People.Services.NetworkWatch>();
         services.AddSingleton<People.Core.Engine.IVoicePlayer, People.Services.VoicePlayer>();
+        // Voice notes (plan-09 D4b): the microphone, asked for at the first recording only.
+        services.AddSingleton<People.Core.Engine.IMicrophone, People.Services.Microphone>();
         services.AddSingleton(sp => new People.Core.Engine.EngineAvatars(
             sp.GetRequiredService<People.Core.Engine.IEngineClient>(), avatars, sp.GetService<ILogger<People.Core.Engine.EngineAvatars>>()));
         services.AddSingleton(sp => new People.Core.Engine.EngineLifetime(
@@ -203,6 +207,10 @@ public partial class App : Application
         services.AddSingleton<People.Core.Engine.EngineTyping>();
         services.AddSingleton<People.Core.Engine.EnginePresence>();
         services.AddSingleton<People.Core.Engine.IThumbnailMaker, People.Services.ThumbnailMaker>();
+        // Files the user sends (plan-09 D4b): standard copies and pasted pictures go to the app's temporary folder, which Windows cleans too.
+        var outgoing = Path.Combine(ApplicationData.Current.TemporaryFolder.Path, "outgoing");
+        services.AddSingleton<People.Core.Engine.IMediaPreparer>(sp => new People.Services.MediaPreparer(
+            outgoing, sp.GetRequiredService<People.Core.Engine.IVideoFrameMaker>()));
         services.AddSingleton<People.Core.Engine.ILinkPreviews>(sp => new People.Core.Engine.LinkPreviews(
             sp.GetService<People.Core.Interfaces.ISettingsService>(),
             sp.GetRequiredService<People.Core.Engine.IThumbnailMaker>(),

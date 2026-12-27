@@ -74,5 +74,8 @@
     <rescap:Capability Name="runFullTrust" />
     <!-- Removed in plan-01 §5 (S7, SEC-PRIV-07): contacts (the Windows address book is no
          longer read; names come from WhatsApp's sync) and systemAIModels (unused). -->
+    <!-- microphone (plan-09 D4b, F-MED-04): recording voice notes. Windows asks the user at the first
+         recording, not before; People holds the microphone only while it records (UX-CHAT-116). -->
+    <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>

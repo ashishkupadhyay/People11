@@ -13,6 +13,8 @@ public sealed partial class EngineMessageTemplates : ResourceDictionary
 
     private void CancelDownload_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.CancelDownload_Click(sender, e);
 
+    private void SendAgain_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.SendAgain_Click(sender, e);
+
     private void ContactMessage_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.ContactMessage_Click(sender, e);
 
     private void Document_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.Document_Click(sender, e);

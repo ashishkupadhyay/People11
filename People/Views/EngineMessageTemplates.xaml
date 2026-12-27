@@ -106,7 +106,7 @@
                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{ThemeResource IncomingBubbleTextBrush}" />
-                                <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                                <TextBlock Text="{x:Bind DetailLine, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
                                            Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
@@ -131,7 +131,7 @@
                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontSize="15" TextWrapping="Wrap"
                                            Foreground="{ThemeResource IncomingBubbleTextBrush}" />
-                                <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="13" TextWrapping="Wrap"
+                                <TextBlock Text="{x:Bind DetailLine, Mode=OneWay}" FontSize="13" TextWrapping="Wrap"
                                            Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
@@ -167,7 +167,7 @@
                                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                             <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontSize="13" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                                                        Foreground="{ThemeResource IncomingBubbleTextBrush}" />
-                                            <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                                            <TextBlock Text="{x:Bind DetailLine, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
                                                        Foreground="{ThemeResource IncomingBubbleSubtextBrush}"
                                                        Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                                         </StackPanel>
@@ -377,7 +377,7 @@
                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontWeight="SemiBold" TextWrapping="Wrap"
                                            Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
-                                <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                                <TextBlock Text="{x:Bind DetailLine, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
                                            Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
@@ -401,7 +401,7 @@
                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontSize="15" TextWrapping="Wrap"
                                            Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
-                                <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="13" TextWrapping="Wrap"
+                                <TextBlock Text="{x:Bind DetailLine, Mode=OneWay}" FontSize="13" TextWrapping="Wrap"
                                            Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
@@ -443,7 +443,7 @@
                                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                             <TextBlock Text="{x:Bind CardTitle, Mode=OneWay}" FontSize="13" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                                                        Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
-                                            <TextBlock Text="{x:Bind CardDetail, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
+                                            <TextBlock Text="{x:Bind DetailLine, Mode=OneWay}" FontSize="12" TextWrapping="Wrap"
                                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                                        Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                                         </StackPanel>
@@ -455,17 +455,24 @@
                                     </Grid>
                                 </StackPanel>
                             </Button>
-                            <!-- Downloading: the ring and the cross that cancels, over the glyph's place (UX-CHAT-34). -->
-                            <Grid x:Name="DocumentRing" x:Load="{x:Bind IsDownloading, Mode=OneWay}" Width="32" Height="32" Margin="0,0,8,8"
+                            <!-- Downloading, or uploading (D4b, UX-CHAT-32): the ring and the cross that cancels, over the glyph's
+                                 place (UX-CHAT-34). Not sent: "Send again" there (UX-CHAT-29). -->
+                            <Grid x:Name="DocumentRing" x:Load="{x:Bind ShowsRing, Mode=OneWay}" Width="32" Height="32" Margin="0,0,8,8"
                                   HorizontalAlignment="Right" VerticalAlignment="Bottom">
                                 <ProgressRing Width="32" Height="32" IsActive="True" Foreground="{ThemeResource OutgoingBubbleTextBrush}"
                                               IsIndeterminate="{x:Bind IsProgressUnknown, Mode=OneWay}" Value="{x:Bind DownloadPercent, Mode=OneWay}"
                                               AutomationProperties.AccessibilityView="Raw" />
-                                <Button x:Uid="MediaCancelDownloadButton" Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                                <Button Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                                        AutomationProperties.Name="{x:Bind RingCancelName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind RingCancelName, Mode=OneWay}"
                                         Width="32" Height="32" CornerRadius="16">
                                     <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
                                 </Button>
                             </Grid>
+                            <Button x:Name="DocumentSendAgain" x:Load="{x:Bind ShowsRetry, Mode=OneWay}" x:Uid="EngineSendAgainButton"
+                                    Style="{StaticResource EnginePictureButtonStyle}" Click="SendAgain_Click" Width="32" Height="32" CornerRadius="16"
+                                    Margin="0,0,8,8" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                                <FontIcon Glyph="&#xE72C;" FontSize="14" Foreground="{ThemeResource OutgoingBubbleTextBrush}" />
+                            </Button>
                         </Grid>
                         <!-- A link's preview as the sender attached it, as on the phone (C3a test): a wide picture across the top,
                              a small one beside the words, then the title, description and the real host; it opens only

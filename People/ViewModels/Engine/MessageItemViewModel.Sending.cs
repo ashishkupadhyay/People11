@@ -11,5 +11,10 @@ public sealed partial class MessageItemViewModel
 {
     public bool IsNotSent => IsMine && Status == MessageStatus.Failed;
 
-    partial void OnStatusChanged(MessageStatus value) => OnPropertyChanged(nameof(IsNotSent));
+    partial void OnStatusChanged(MessageStatus value)
+    {
+        OnPropertyChanged(nameof(IsNotSent));
+        // A file's failure shows where its progress was (D4b).
+        OnPropertyChanged(nameof(ShowsRetry));
+    }
 }

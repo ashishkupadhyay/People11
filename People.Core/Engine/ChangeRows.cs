@@ -86,16 +86,28 @@ public sealed record PinnedRow(
     PersonRow Sender,
     MediaRow? Media,
     long PinnedMs,
-    long EndsMs)
+    long EndsMs,
+    PinnedAlbum? Album = null)
 {
     /// <summary>The same pin of the same message: rows from the core are new each time.</summary>
     public bool SameAs(PinnedRow other) =>
         Id == other.Id && PinnedMs == other.PinnedMs && EndsMs == other.EndsMs && Text == other.Text && Caption == other.Caption
-        && HasThumbnail == other.HasThumbnail && Sender == other.Sender && Kind == other.Kind;
+        && HasThumbnail == other.HasThumbnail && Sender == other.Sender && Kind == other.Kind && TsMs == other.TsMs
+        && (Album is null ? other.Album is null : other.Album is { } album && Album.Items.SequenceEqual(album.Items) && Album.Videos == album.Videos);
+
+    /// <summary>A whole album's pin pins <paramref name="message"/> too, as one of its photos or videos.</summary>
+    public bool Covers(long message) => Id == message || Album?.Items.Contains(message) == true;
 
     /// <summary>As a message row, for the words a quote uses.</summary>
     public MessageRow AsMessage() => new(Id, string.Empty, TsMs, TimeSource.WhatsApp, Kind, Text, Caption, Details, null, 0,
         MessageAck.Read, null, 0, 0, false, false, HasThumbnail, Sender, null, Media, null, []);
 }
+
+/// <summary>
+/// A whole album pinned, as the phone pins it (joined-build test): by its header, which the store keeps
+/// only by its ID, with the album's photos and videos there now, oldest first. Its pin's
+/// <see cref="PinnedRow.TsMs"/> is the first one's.
+/// </summary>
+public sealed record PinnedAlbum(int Photos, int Videos, IReadOnlyList<long> Items);
 
 internal sealed record DoneAnswer(bool Done, string? Why = null);

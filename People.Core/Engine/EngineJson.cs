@@ -9,7 +9,7 @@ namespace People.Core.Engine;
 /// <see cref="EngineException"/> with <see cref="EngineError.InvalidResponse"/>, never a half row.
 /// Decoded off the UI thread by the callers (ARCH-THREAD-01).
 /// </summary>
-public static class EngineJson
+public static partial class EngineJson
 {
     public static ChatPage ReadPage(string json) => Read(json, EngineJsonContext.Default.ChatPage);
 
@@ -142,6 +142,10 @@ public static class EngineJson
                 // The old core's event, which the new one sends too, with the store's ID as text.
                 case "downloadProgress" when ReadProgress(element) is { } progress:
                     events.Add(new EngineEvent.Download(progress));
+                    break;
+                // The same for uploads (D4b): an HD copy's ("12.hd") isn't shown, so it is skipped.
+                case "uploadProgress" when ReadUpload(element) is { } upload:
+                    events.Add(new EngineEvent.Upload(upload));
                     break;
             }
         }
@@ -293,6 +297,9 @@ public abstract record EngineEvent
 
     public sealed record Download(DownloadProgress Progress) : EngineEvent;
 
+    /// <summary>How far one of the user's files got (D4b).</summary>
+    public sealed record Upload(UploadProgress Progress) : EngineEvent;
+
     /// <summary>Who types where now (D2): the whole list.</summary>
     public sealed record Typing(IReadOnlyList<ChatTyping> Chats) : EngineEvent;
 
@@ -321,6 +328,10 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(PersonPhotoAnswer))]
 [JsonSerializable(typeof(PersonRow))]
 [JsonSerializable(typeof(SentLinkWords))]
+[JsonSerializable(typeof(SendOptions))]
+[JsonSerializable(typeof(AlbumAnswer))]
+[JsonSerializable(typeof(StoppedAnswer))]
+[JsonSerializable(typeof(MediaLimits))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;
 
 /// <param name="Width">The larger picture's sides (D2 test), left out without one.</param>

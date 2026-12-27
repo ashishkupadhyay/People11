@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 13;
+    public const uint ExpectedAbiVersion = 15;
 
     static EngineNative()
     {
@@ -147,6 +147,32 @@ internal static unsafe partial class EngineNative
 
     [LibraryImport(DllName)]
     public static partial int pe_unpin(EngineHandle engine, long message, ulong requestId);
+
+    /// <summary>Pins the whole album <paramref name="item"/> is in, by its header (joined-build test).</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_pin_album(EngineHandle engine, long item, long durationS, ulong requestId);
+
+    /// <summary>
+    /// A file the user sent (ABI 14, D4b): <paramref name="path"/> is only read; <paramref name="options"/> is
+    /// <c>{"kind", "caption", "quoted", "fileName", "width", "height", "durationMs", "waveform", "album"}</c>;
+    /// the small JPEG beside, null and 0 without one. Answers <c>{"id": …}</c>; TooLarge over WhatsApp's
+    /// limit, Io when the file can't be read, NotFound without the chat, Remote where the user can't write.
+    /// </summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_send_media(
+        EngineHandle engine, long chat, string path, string folder, string options, byte* thumbnail, nuint thumbnailLength, ulong requestId);
+
+    /// <summary>A new album of 2 to 30 photos and videos (ABI 14). Answers <c>{"album": …}</c>.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_new_album(EngineHandle engine, long chat, int images, int videos, ulong requestId);
+
+    /// <summary>Cancel on an upload (ABI 14). Answers <c>{"stopped": …}</c>: true, false (too late) or null.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_cancel_upload(EngineHandle engine, long message, ulong requestId);
+
+    /// <summary>WhatsApp's size limits (ABI 14). Answers <c>{"image", "video", "audio", "document"}</c> in bytes.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_media_limits(EngineHandle engine, ulong requestId);
 
     /// <summary>Not a request: OK, or NotFound when no download of the message was running.</summary>
     [LibraryImport(DllName)]

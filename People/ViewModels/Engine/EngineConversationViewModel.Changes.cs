@@ -45,19 +45,27 @@ public sealed partial class EngineConversationViewModel
         Composer.CanWrite && Changeable(item) && item.Row is { IsMine: true, Kind: MessageKind.Text } row
         && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - row.TsMs < (_store?.EditLimitS ?? 0) * 1000;
 
-    public bool CanStar(MessageItemViewModel item) => Changeable(item);
+    /// <summary>A grid's menu acts on the whole album (joined-build test, as on the phone): each of its photos and videos.</summary>
+    public bool CanStar(MessageItemViewModel item) => item.IsAlbum ? item.Members.All(Changeable) : Changeable(item);
+
+    /// <summary>Starred: the message, or for a grid every photo and video of it, as the phone's Unstar shows.</summary>
+    public static bool IsStarred(MessageItemViewModel item) => item.Members.All(member => member.Row?.Starred == true);
 
     public bool CanPin(MessageItemViewModel item) =>
         InChat && _store is { CanPin: true } && Changeable(item) && item.Row!.Kind != MessageKind.ViewOnce;
 
-    /// <summary>The message is one of the chat's pins now.</summary>
-    public bool IsPinned(MessageItemViewModel item) => item.Row is { } row && Pins.Any(pin => pin.Id == row.Id);
+    /// <summary>The message is one of the chat's pins now; for a grid, its whole album.</summary>
+    public bool IsPinned(MessageItemViewModel item) => item.IsAlbum ? AlbumPinOf(item) is not null : item.Row is { } row && Pins.Any(pin => pin.Id == row.Id);
+
+    /// <summary>The pin of the whole album a grid shows, if it is pinned.</summary>
+    private PinnedRow? AlbumPinOf(MessageItemViewModel grid) =>
+        Pins.FirstOrDefault(pin => pin.Album is not null && grid.Members.Any(member => member.Row is { } row && pin.Covers(row.Id)));
 
     /// <summary>For everyone: the user's own, or anyone's for a group's admin. WhatsApp's refusal is the time limit.</summary>
-    public bool CanDeleteForEveryone(MessageItemViewModel item) =>
-        InChat && Changeable(item) && item.Row is { } row && (row.IsMine || IsGroup && _store is { Admin: true });
+    public bool CanDeleteForEveryone(MessageItemViewModel item) => item.Members.All(member =>
+        InChat && Changeable(member) && member.Row is { } row && (row.IsMine || IsGroup && _store is { Admin: true }));
 
-    public bool CanDeleteForMe(MessageItemViewModel item) => !item.IsNotice && item.Row is { IsDeleting: false, SendError: null };
+    public bool CanDeleteForMe(MessageItemViewModel item) => !item.IsNotice && item.Members.All(member => member.Row is { IsDeleting: false, SendError: null });
 
     /// <summary>The user's own reaction on the message, if any.</summary>
     public static string? OwnReaction(MessageItemViewModel item) => item.Row?.Reactions.FirstOrDefault(reaction => reaction.Sender.IsMe)?.Emoji;
@@ -82,14 +90,28 @@ public sealed partial class EngineConversationViewModel
         return true;
     }
 
-    public Task StarAsync(MessageItemViewModel item) =>
-        CanStar(item) ? ChangeAsync(item, ChangeKind.Star, id => _engine.StarAsync(id, !item.Row!.Starred)) : Task.CompletedTask;
+    /// <summary>Star or Unstar; a grid's photos and videos all take the one state (Unstar when all are starred).</summary>
+    public async Task StarAsync(MessageItemViewModel item)
+    {
+        if (!CanStar(item)) return;
+        var starred = !IsStarred(item);
+        foreach (var member in item.Members.Where(member => member.Row?.Starred != starred).ToList())
+        {
+            if (!await ChangeAsync(member, ChangeKind.Star, id => _engine.StarAsync(id, starred))) return;
+        }
+    }
 
-    /// <summary>"Pin" for <paramref name="durationS"/>; a fourth replaces the oldest, which the dialog said.</summary>
+    /// <summary>"Pin" for <paramref name="durationS"/>; a fourth replaces the oldest, which the dialog said. A grid pins its whole album.</summary>
     public Task PinAsync(MessageItemViewModel item, long durationS) =>
-        CanPin(item) ? ChangeAsync(item, ChangeKind.Pin, id => _engine.PinAsync(id, durationS)) : Task.CompletedTask;
+        !CanPin(item) ? Task.CompletedTask
+        : item.IsAlbum ? ChangeAsync(item, ChangeKind.Pin, id => _engine.PinAlbumAsync(id, durationS))
+        : ChangeAsync(item, ChangeKind.Pin, id => _engine.PinAsync(id, durationS));
 
     public Task UnpinAsync(long message) => Change(message, ChangeKind.Unpin, () => _engine.UnpinAsync(message));
+
+    /// <summary>Unpin from the menu: the message, or a grid's whole album.</summary>
+    public Task UnpinAsync(MessageItemViewModel item) =>
+        (item.IsAlbum ? AlbumPinOf(item)?.Id : item.Row?.Id) is long id and > 0 ? UnpinAsync(id) : Task.CompletedTask;
 
     /// <summary>
     /// Delete for <paramref name="scope"/>, after the scope dialog (UX-CTRL-04). For everyone it shows
@@ -97,21 +119,27 @@ public sealed partial class EngineConversationViewModel
     /// </summary>
     public async Task DeleteAsync(MessageItemViewModel item, DeleteScope scope)
     {
-        if (item.Row is not { } row) return;
         if (scope == DeleteScope.Everyone && !CanDeleteForEveryone(item) || scope == DeleteScope.Me && !CanDeleteForMe(item)) return;
         var kind = scope == DeleteScope.Everyone ? ChangeKind.DeleteForEveryone : ChangeKind.DeleteForMe;
-        if (await Change(row.Id, kind, () => _engine.DeleteAsync(row.Id, scope, scope == DeleteScope.Me ? UndoHoldMs : 0)) && scope == DeleteScope.Me)
+        // A grid: each of its photos and videos, and one Undo for them all.
+        var deleted = new List<long>();
+        foreach (var row in item.Members.Select(member => member.Row).OfType<MessageRow>().ToList())
         {
-            ChangeNoticed?.Invoke(this, new ChangeNotice(Text("EngineDeletedForYou"), Undo: row.Id));
+            if (!await Change(row.Id, kind, () => _engine.DeleteAsync(row.Id, scope, scope == DeleteScope.Me ? UndoHoldMs : 0))) break;
+            deleted.Add(row.Id);
+        }
+        if (scope == DeleteScope.Me && deleted.Count > 0)
+        {
+            ChangeNoticed?.Invoke(this, new ChangeNotice(Text("EngineDeletedForYou"), Undo: deleted));
         }
     }
 
     /// <summary>The bar's Undo (<paramref name="undo"/>), or the bar closed without it: the delete goes now.</summary>
-    public async Task EndUndoAsync(long message, bool undo)
+    public async Task EndUndoAsync(IReadOnlyList<long> messages, bool undo)
     {
         try
         {
-            await _engine.UndoDeleteAsync(message, undo);
+            foreach (var message in messages) await _engine.UndoDeleteAsync(message, undo);
         }
         catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
         {
@@ -120,8 +148,8 @@ public sealed partial class EngineConversationViewModel
         }
     }
 
-    private Task ChangeAsync(MessageItemViewModel item, ChangeKind kind, Func<long, Task<bool>> change) =>
-        item.Row is { } row ? Change(row.Id, kind, () => change(row.Id)) : Task.CompletedTask;
+    private Task<bool> ChangeAsync(MessageItemViewModel item, ChangeKind kind, Func<long, Task<bool>> change) =>
+        item.Row is { } row ? Change(row.Id, kind, () => change(row.Id)) : Task.FromResult(false);
 
     /// <summary>One change asked of the core; false when it wasn't taken, which the bar says.</summary>
     private async Task<bool> Change(long message, ChangeKind kind, Func<Task<bool>> change)
@@ -173,5 +201,8 @@ public sealed partial class EngineConversationViewModel
     });
 }
 
-/// <summary>The conversation bar's words after a change (UX-CTRL-08): with Undo for a delete for me (its message), or an error.</summary>
-public sealed record ChangeNotice(string Text, long Undo = 0, bool IsError = false);
+/// <summary>The conversation bar's words after a change (UX-CTRL-08): with Undo for a delete for me (its messages, a grid's several), or an error.</summary>
+public sealed record ChangeNotice(string Text, IReadOnlyList<long>? Undo = null, bool IsError = false)
+{
+    public bool CanUndo => Undo is { Count: > 0 };
+}

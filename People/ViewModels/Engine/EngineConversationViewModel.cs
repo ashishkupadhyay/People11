@@ -62,7 +62,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     public EngineConversationViewModel(IEngineClient engine, IDispatcherService dispatcher, EngineMedia media,
         ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null, IVoicePlayer? voice = null,
         EngineAvatars? avatars = null, EngineVideoFrames? frames = null,
-        EnginePresence? presence = null, EngineTyping? typing = null, ILinkPreviews? links = null)
+        EnginePresence? presence = null, EngineTyping? typing = null, ILinkPreviews? links = null, IMediaPreparer? files = null,
+        IMicrophone? microphone = null)
     {
         _presence = presence;
         WatchTyping(typing);
@@ -74,9 +75,17 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _logger = logger;
         _settings = settings;
         Voice = voice;
-        Composer = new Composer(engine, logger) { Links = links };
+        Composer = new Composer(engine, logger)
+        {
+            Links = links,
+            Preparer = files,
+            MediaFolder = media.Folder,
+            Microphone = microphone,
+            Player = voice,
+        };
         Composer.PropertyChanged += OnComposerChanged;
         _engine.DownloadProgressed += OnDownloadProgressed;
+        WatchUploads();
         WatchChanges();
         if (voice is not null)
         {

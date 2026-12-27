@@ -18,6 +18,9 @@ namespace People.Views;
 /// All" doesn't show; selecting part of them with the mouse and Ctrl+C still work. Each command shows
 /// only where it fits the message: Reply, React, Copy, Edit, Star or Unstar, Pin or Unpin, and Delete
 /// (D2b, UX-CHAT-18), and Info on the user's own messages (D3, UX-CHAT-115); Forward comes with its stage.
+/// A grid's menu, from any of its tiles, acts on the whole album, as the phone's (joined-build test):
+/// Reply, Star, Pin and Delete take all of it, Copy its caption; React, Edit and Info, which act on one
+/// message, aren't there. One photo is pinned from the viewer.
 /// It is a <see cref="MenuFlyout"/>: WinUI opens it with the menu slide, down or up by where it has
 /// room, and the taskbar flyout themes it as its other menus. A CommandBarFlyout with
 /// AlwaysExpanded only fades in, since its slide belongs to expanding from the icon row (D2 test).
@@ -33,31 +36,29 @@ public sealed partial class EngineConversationView
     private void MessagesList_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
         var container = ContainerOf(args.OriginalSource as DependencyObject);
-        if (container?.Content is not MessageItemViewModel bubble || Resources["MessageMenu"] is not MenuFlyout menu) return;
-        // In an album the menu is the clicked tile's message (plan D4a choice B); from the keyboard on the
-        // bubble itself, the newest item's.
-        var item = bubble.IsAlbum && (args.OriginalSource as FrameworkElement)?.DataContext is MessageItemViewModel tile && bubble.Members.Contains(tile)
-            ? tile
-            : bubble;
+        if (container?.Content is not MessageItemViewModel item || Resources["MessageMenu"] is not MenuFlyout menu) return;
+        // In an album the menu is the whole grid's, from any tile or the keyboard (joined-build test; before,
+        // the clicked tile's, plan D4a choice B).
+        var grid = item.IsAlbum;
         var selection = SelectedWords(container);
         var canReply = ViewModel.CanReplyTo(item);
         var canCopy = selection is not null || item.CopyText is not null;
         var canStar = ViewModel.CanStar(item);
-        var starred = item.Row?.Starred == true;
+        var starred = EngineConversationViewModel.IsStarred(item);
         var canPin = ViewModel.CanPin(item);
         var pinned = ViewModel.IsPinned(item);
         var canDelete = ViewModel.CanDeleteForEveryone(item) || ViewModel.CanDeleteForMe(item);
         var shown = new Dictionary<string, bool>
         {
             ["EngineMenuReply"] = canReply,
-            ["EngineMenuReact"] = ViewModel.CanReactTo(item),
+            ["EngineMenuReact"] = !grid && ViewModel.CanReactTo(item),
             ["EngineMenuCopy"] = canCopy,
-            ["EngineMenuEdit"] = ViewModel.CanEdit(item),
+            ["EngineMenuEdit"] = !grid && ViewModel.CanEdit(item),
             ["EngineMenuStar"] = canStar && !starred,
             ["EngineMenuUnstar"] = canStar && starred,
             ["EngineMenuPin"] = canPin && !pinned,
             ["EngineMenuUnpin"] = canPin && pinned,
-            ["EngineMenuInfo"] = ViewModel.CanShowInfo(item),
+            ["EngineMenuInfo"] = !grid && ViewModel.CanShowInfo(item),
             ["EngineMenuDeleteLine"] = canDelete,
             ["EngineMenuDelete"] = canDelete,
         };

@@ -19,6 +19,9 @@ public sealed partial class MessageItemViewModel
     /// <summary>The tile this item is in an album, when it is one: the grid sets its box.</summary>
     private (double Width, double Height)? _tile;
 
+    /// <summary>A tile's own pin stands this much higher: on the grid's corner tile, above the album's time.</summary>
+    [ObservableProperty] public partial double TilePinLift { get; private set; }
+
     /// <summary>Several photos and videos in one bubble.</summary>
     [ObservableProperty] public partial bool IsAlbum { get; private set; }
 
@@ -60,10 +63,14 @@ public sealed partial class MessageItemViewModel
         File = FileShow.None;
         FilePath = SharpPath = ViewerPath = VideoFramePath = null;
         IsFrameless = Body.Length == 0 && !HasQuote && !HasForwarded && !ShowSender;
+        Album.LiftCornerPin(IsFrameless);
         Reactions = MessageText.ReactionSummary(rows.SelectMany(row => row.Reactions).ToList());
         OnPropertyChanged(nameof(HasReactions));
         AccessibleName = string.Format(CultureInfo.CurrentCulture, Text("EngineAlbumName"), Album.Count(Text), AccessibleName);
     }
+
+    /// <summary>The grid lifts this tile's pin above the album's time on its corner.</summary>
+    internal void LiftPin(double lift) => TilePinLift = lift;
 
     /// <summary>The grid gives this tile its box; the picture is decoded to fill it.</summary>
     internal void SetTile(double width, double height)
@@ -80,8 +87,8 @@ public sealed partial class MessageItemViewModel
 /// layout. Two tall ones side by side, two wide ones one above the other; three with a wide first one
 /// as one wide tile over two squares, with a tall first one as one tall tile at the left and two squares
 /// stacked at the right; four or more two by two, the fourth with "+N" over a scrim for it and the rest
-/// (six show "+3", eight "+5"). A pair of one tall and one wide picture wasn't tried: the first one's
-/// shape decides (open). A first item without its sides takes the old look (two side by side, three
+/// (six show "+3", eight "+5"). In a pair of one tall and one wide picture the first one's shape
+/// decides, as on the phone (27 Dec 11:13). A first item without its sides takes the old look (two side by side, three
 /// with a wide top). Sizes are fixed before any picture loads (UX-CHAT-24).
 /// </summary>
 public sealed partial class AlbumViewModel : ObservableObject
@@ -92,6 +99,12 @@ public sealed partial class AlbumViewModel : ObservableObject
     private const double Half = (Side - Gap) / 2;
 
     private readonly List<MessageItemViewModel> _items = [];
+
+    /// <summary>The tile at the grid's bottom right, under the album's time when the bubble has no frame.</summary>
+    private int _corner;
+
+    /// <summary>A tile pin's lift on the corner tile: the height of the time's line there.</summary>
+    private const double TimeLine = 18;
 
     /// <summary>Every item, oldest first; the viewer goes through them all.</summary>
     public IReadOnlyList<MessageItemViewModel> Items => _items;
@@ -130,13 +143,8 @@ public sealed partial class AlbumViewModel : ObservableObject
     /// <summary>"8 photos", "2 photos, 1 video": as the chat list counts an album (C5 retest).</summary>
     public string Count(Func<string, string> text)
     {
-        var culture = CultureInfo.CurrentCulture;
         var videos = _items.Count(item => item.IsVideo);
-        var photos = _items.Count - videos;
-        string Of(int n, string one, string many) => n == 1 ? text(one) : string.Format(culture, text(many), n);
-        var p = photos > 0 ? Of(photos, ChatRowText.AlbumPhotoOne, ChatRowText.AlbumPhotoMany) : null;
-        var v = videos > 0 ? Of(videos, ChatRowText.AlbumVideoOne, ChatRowText.AlbumVideoMany) : null;
-        return p is null ? v! : v is null ? p : string.Format(culture, text(ChatRowText.AlbumBoth), p, v);
+        return ChatRowText.AlbumCount(_items.Count - videos, videos, text);
     }
 
     internal void Show(IReadOnlyList<MessageRow> rows, ConversationContext context, IMessageItemHost host, Func<string, string> text)
@@ -168,6 +176,12 @@ public sealed partial class AlbumViewModel : ObservableObject
             AlbumLayout.ThreeTallFirst => (1, 2, 0, 1, 1, 1, 1, 1),
             _ => (1, 1, 0, 1, 1, 1, 1, 0),
         };
+        _corner = layout switch
+        {
+            AlbumLayout.TwoTall or AlbumLayout.TwoWide => 1,
+            AlbumLayout.ThreeWideFirst or AlbumLayout.ThreeTallFirst => 2,
+            _ => 3,
+        };
         More = _items.Count > 4 ? string.Format(CultureInfo.CurrentCulture, text("EngineAlbumMore"), _items.Count - 3) : string.Empty;
 
         // Each tile's box, so its picture is decoded to fill it: a span is a whole side, else a half.
@@ -179,6 +193,12 @@ public sealed partial class AlbumViewModel : ObservableObject
         Tile1 = _items.Count > 1 ? _items[1] : null;
         Tile2 = _items.Count > 2 ? _items[2] : null;
         Tile3 = HasFourTiles ? _items[3] : null;
+    }
+
+    /// <summary>Without a frame the album's time is on the grid's corner: the corner tile's own pin stands above it.</summary>
+    internal void LiftCornerPin(bool frameless)
+    {
+        for (var i = 0; i < _items.Count; i++) _items[i].LiftPin(frameless && i == _corner ? TimeLine : 0);
     }
 }
 

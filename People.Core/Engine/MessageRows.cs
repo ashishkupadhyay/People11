@@ -66,6 +66,7 @@ public sealed record QuoteRow(string WaId, MessageKind? Kind, string? Preview, P
 
 /// <summary>A message's file.</summary>
 /// <param name="Waveform">A voice note's bars, one byte each.</param>
+/// <param name="Uploading">The user's file isn't on WhatsApp's server yet, nor stopped (D4b): the ring with Cancel (UX-CHAT-32).</param>
 public sealed record MediaRow(
     MediaState State,
     bool Hd,
@@ -76,7 +77,8 @@ public sealed record MediaRow(
     long? Height,
     long? DurationMs,
     byte[]? Waveform,
-    string? LocalPath);
+    string? LocalPath,
+    bool Uploading = false);
 
 /// <summary>
 /// The larger preview of a link or a document on WhatsApp's own servers (C3a retest), fetched with

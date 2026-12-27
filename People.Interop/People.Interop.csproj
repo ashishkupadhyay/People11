@@ -26,8 +26,12 @@
     after a small change; cargo downloads the crates the first time. -p:BuildWhatsAppBridge=false skips
     it, and WhatsAppBridgeArgs is passed on to cargo (for example its offline switch). A Debug build that uses the fixture
     recorder's bridge leaves it alone.
+    Never in Visual Studio's background (design-time) builds: its up-to-date check asks for the files a project
+    copies (CollectCopyToOutputDirectoryItemDesignTime), which reaches this through AssignTargetPaths. On 27 Dec
+    that compiled the bridge in the background as soon as the solution opened, and every Clean and Build
+    waited for it ("Waiting for background operations to complete...").
   -->
-  <Target Name="BuildNativeWhatsAppBridge" Condition="'$(BuildWhatsAppBridge)' != 'false'">
+  <Target Name="BuildNativeWhatsAppBridge" Condition="'$(BuildWhatsAppBridge)' != 'false' and '$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>
       <BridgeFolder>$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\</BridgeFolder>
       <BridgeDll>$(BridgeFolder)target\release\whatsapp_bridge.dll</BridgeDll>
@@ -56,7 +60,8 @@
            Text="whatsapp_bridge.dll didn't build (build_rust.bat ended with $(BridgeExit)). Run native\whatsapp-bridge\build_rust.bat in a terminal to see why. It needs Rust from rustup (MSVC host) and Visual Studio's C++ x64 tools (README, Requirements)." />
   </Target>
 
-  <Target Name="SyncNativeWhatsAppBridge" BeforeTargets="BeforeBuild;AssignTargetPaths" DependsOnTargets="BuildNativeWhatsAppBridge">
+  <Target Name="SyncNativeWhatsAppBridge" BeforeTargets="BeforeBuild;AssignTargetPaths" DependsOnTargets="BuildNativeWhatsAppBridge"
+          Condition="'$(DesignTimeBuild)' != 'true'">
     <PropertyGroup>
       <NativeBridgeSource Condition="Exists('$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\target\release\whatsapp_bridge.dll')">$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\target\release\whatsapp_bridge.dll</NativeBridgeSource>
     </PropertyGroup>

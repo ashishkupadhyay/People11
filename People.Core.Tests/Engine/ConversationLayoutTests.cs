@@ -117,7 +117,9 @@ public sealed class ConversationLayoutTests
 
         Assert.AreEqual(AlbumLayout.TwoTall, ConversationAlbums.LayoutOf(Of((720, 1280), (720, 1280))));
         Assert.AreEqual(AlbumLayout.TwoWide, ConversationAlbums.LayoutOf(Of((1280, 720), (1280, 720))));
-        Assert.AreEqual(AlbumLayout.TwoWide, ConversationAlbums.LayoutOf(Of((1280, 720), (720, 1280))), "a mixed pair: the first decides (open)");
+        // Mixed pairs (Ashish's phone, 27 Dec 11:13): a tall first one gives side by side, a wide first one stacked.
+        Assert.AreEqual(AlbumLayout.TwoWide, ConversationAlbums.LayoutOf(Of((1280, 720), (720, 1280))), "a mixed pair, wide first: stacked");
+        Assert.AreEqual(AlbumLayout.TwoTall, ConversationAlbums.LayoutOf(Of((720, 1280), (1280, 720))), "a mixed pair, tall first: side by side");
         Assert.AreEqual(AlbumLayout.ThreeWideFirst, ConversationAlbums.LayoutOf(Of((1280, 720), (720, 1280), (720, 1280))));
         Assert.AreEqual(AlbumLayout.ThreeTallFirst, ConversationAlbums.LayoutOf(Of((720, 1280), (1280, 720), (1280, 720))));
         Assert.AreEqual(AlbumLayout.ThreeTallFirst, ConversationAlbums.LayoutOf(Of((800, 800), (1280, 720), (1280, 720))), "a square counts as tall");

@@ -100,6 +100,32 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
         Raise();
     }
 
+    public void Play(long message, byte[] ogg, TimeSpan from)
+    {
+        var player = _player ??= Make();
+        Forget();
+        _prepared = null;
+        lock (_lock)
+        {
+            _current = message;
+            // No path: Speed leaves it at 1×, as there is no file to decode.
+            _path = null;
+            _position = from;
+            _duration = TimeSpan.Zero;
+            _playing = false;
+            _asked = System.Diagnostics.Stopwatch.GetTimestamp();
+        }
+        var old = _source;
+        // The draft is in memory only (SEC-DATA-08); Windows decodes the Ogg from it.
+        _source = MediaSource.CreateFromStream(new MemoryStream(ogg, writable: false).AsRandomAccessStream(), "audio/ogg");
+        _sourceSpeed = 1;
+        player.Source = _source;
+        player.PlaybackSession.Position = from;
+        old?.Dispose();
+        player.Play();
+        Raise();
+    }
+
     public void Prepare(long message, string path)
     {
         // At another speed the decoding is the wait; a note that is the player's stays as it is.

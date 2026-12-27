@@ -72,4 +72,15 @@ public sealed class ConversationPinsTests
         Assert.IsTrue(pin.SameAs(Pinned(7, 9_000_000, text: "made up")));
         Assert.IsFalse(pin.SameAs(Pinned(7, 9_500_000, text: "made up")), "pinned again for longer");
     }
+
+    /// <summary>An album's pin changes when a photo of it comes or goes (joined-build test): the bar counts them.</summary>
+    [TestMethod]
+    public void SameAs_AnAlbumsPinWithOtherPhotosIsAnother()
+    {
+        var pin = Pinned(7, 9_000_000) with { Album = new PinnedAlbum(2, 0, [8, 9]) };
+        Assert.IsTrue(pin.SameAs(Pinned(7, 9_000_000) with { Album = new PinnedAlbum(2, 0, [8, 9]) }));
+        Assert.IsFalse(pin.SameAs(Pinned(7, 9_000_000) with { Album = new PinnedAlbum(3, 0, [8, 9, 10]) }), "a third photo came");
+        Assert.IsFalse(pin.SameAs(Pinned(7, 9_000_000)), "no album now");
+        Assert.IsFalse(Pinned(7, 9_000_000).SameAs(pin));
+    }
 }

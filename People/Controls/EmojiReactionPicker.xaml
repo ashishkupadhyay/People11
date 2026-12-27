@@ -25,6 +25,16 @@
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
+        <!-- A cell's emoji, set in ContainerContentChanging so a cell has no binding. Until the emoji's
+             pictures exist (EmojiImages), Windows draws each colour emoji (PERF-MEM-04: slow the first time in
+             each process, and most of the panel's memory); then each cell shows its part of the one picture. -->
+        <DataTemplate x:Key="TextCellTemplate">
+            <TextBlock FontSize="20" FontFamily="Segoe UI Emoji" IsTextScaleFactorEnabled="False"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </DataTemplate>
+        <DataTemplate x:Key="ImageCellTemplate">
+            <Image Width="32" Height="32" Stretch="Fill" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </DataTemplate>
         <Style x:Key="EmojiHeaderStyle" TargetType="GridViewHeaderItem">
             <Setter Property="Padding" Value="2,8,0,4" />
             <Setter Property="Margin" Value="0" />
@@ -66,13 +76,14 @@
                  view are made, and they are reused as it scrolls. No entrance animation for the cells. -->
             <GridView x:Name="EmojiGrid" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="True" ItemClick="EmojiGrid_ItemClick"
                       ItemContainerStyle="{StaticResource EmojiCellStyle}" Padding="0" IsSwipeEnabled="False"
-                      ShowsScrollingPlaceholders="False" ContainerContentChanging="EmojiGrid_ContainerContentChanging">
+                      ShowsScrollingPlaceholders="False" ContainerContentChanging="EmojiGrid_ContainerContentChanging"
+                      ItemTemplate="{StaticResource TextCellTemplate}">
                 <GridView.ItemContainerTransitions>
                     <TransitionCollection />
                 </GridView.ItemContainerTransitions>
                 <GridView.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="8" />
+                        <ItemsWrapGrid Orientation="Horizontal" MaximumRowsOrColumns="8" CacheLength="1" />
                     </ItemsPanelTemplate>
                 </GridView.ItemsPanel>
                 <GridView.GroupStyle>
@@ -85,14 +96,6 @@
                         </GroupStyle.HeaderTemplate>
                     </GroupStyle>
                 </GridView.GroupStyle>
-                <!-- The cell's emoji: one TextBlock, its text set in ContainerContentChanging, so a cell has no
-                     binding. Windows draws the colour emoji (PERF-MEM-04: they are most of the panel's memory). -->
-                <GridView.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock FontSize="20" FontFamily="Segoe UI Emoji" IsTextScaleFactorEnabled="False"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </DataTemplate>
-                </GridView.ItemTemplate>
             </GridView>
 
             <TextBlock x:Name="EmptySearchText" x:Uid="ReactNoEmoji" Grid.Row="2" Visibility="Collapsed"

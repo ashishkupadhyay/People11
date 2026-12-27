@@ -53,7 +53,7 @@ public sealed partial class EngineConversationView
             {
                 _jumping = false;
                 if (CentreOn(item) is not { } container) return;
-                (_flash ??= new RowFlash(DispatcherQueue)).Show(container, Accent());
+                (_flash ??= new RowFlash(DispatcherQueue)).Show(MessagesList, container, Accent());
                 container.Focus(FocusState.Programmatic);
                 UpdateAtBottom();
                 DownloadInView();

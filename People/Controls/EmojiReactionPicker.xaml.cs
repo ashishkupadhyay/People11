@@ -28,6 +28,11 @@ public sealed partial class EmojiReactionPicker : UserControl
     public event EventHandler? BackRequested;
 
     private EmojiCatalog? _catalog;
+    /// <summary>The emoji's pictures the cells show, when they exist for this scale and theme.</summary>
+    private EmojiImages? _images;
+
+    /// <summary>The cells show pictures, not text drawn by Windows.</summary>
+    public bool ShowsPictures => _images is not null;
     private CollectionViewSource? _groups;
     private ScrollViewer? _scroller;
     private ItemsWrapGrid? _panel;
@@ -40,7 +45,12 @@ public sealed partial class EmojiReactionPicker : UserControl
     {
         InitializeComponent();
         _ = EmojiCatalog.LoadAsync();
-        EmojiGrid.Loaded += (_, _) => FindScroller();
+        EmojiGrid.Loaded += (_, _) =>
+        {
+            FindScroller();
+            // Shown at last: the pictures must match this window's scale (they were picked before it).
+            if (_images is not null && XamlRoot is not null && Math.Abs(_images.Scale - XamlRoot.RasterizationScale) > 0.001) UsePictures(EmojiImages.For(XamlRoot, ActualTheme));
+        };
     }
 
     public void ApplySurfaceBrushes(Brush? background, Brush? border)
@@ -61,12 +71,36 @@ public sealed partial class EmojiReactionPicker : UserControl
         _catalog ??= await EmojiCatalog.LoadAsync();
         if (CategorySelectorBar.Items.Count == 0) BuildCategoryTabs(_catalog.Groups);
         _groups ??= new CollectionViewSource { IsSourceGrouped = true, ItemsPath = new PropertyPath(nameof(EmojiGroup.Items)), Source = _catalog.Groups };
+        UsePictures(EmojiImages.For(XamlRoot, ActualTheme));
         _jumpingTo = null;
         if (SearchBox.Text.Length > 0) SearchBox.Text = string.Empty;
         ShowCategories();
         SelectTab(_catalog.Groups[0]);
         _scroller?.ChangeView(null, 0, null, true);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SearchBox.Focus(FocusState.Programmatic));
+    }
+
+    /// <summary>The cells show the emoji's pictures once they exist (EmojiImages), else Windows draws them.</summary>
+    private void UsePictures(EmojiImages? images)
+    {
+        if (ReferenceEquals(images, _images) && EmojiGrid.ItemTemplate is not null) return;
+        _images = images;
+        var template = (DataTemplate)Resources[images is null ? "TextCellTemplate" : "ImageCellTemplate"];
+        if (!ReferenceEquals(EmojiGrid.ItemTemplate, template)) EmojiGrid.ItemTemplate = template;
+        foreach (var tab in CategorySelectorBar.Items)
+        {
+            if (tab.Tag is EmojiGroup group) tab.Icon = TabIcon(group);
+        }
+    }
+
+    /// <summary>A tab's emoji: its picture when there are pictures, else drawn by Windows.</summary>
+    private IconElement TabIcon(EmojiGroup group)
+    {
+        if (_images?.Icon(group.Icon) is { } picture)
+        {
+            return new ImageIcon { Source = picture, Width = _images.IconSide, Height = _images.IconSide };
+        }
+        return new FontIcon { Glyph = group.Icon, FontFamily = new FontFamily("Segoe UI Emoji"), FontSize = EmojiImages.IconSize };
     }
 
     private void ShowCategories()
@@ -82,12 +116,11 @@ public sealed partial class EmojiReactionPicker : UserControl
         _isUpdatingSelection = true;
         try
         {
-            var emojiFont = new FontFamily("Segoe UI Emoji");
             foreach (var group in groups)
             {
                 var item = new SelectorBarItem
                 {
-                    Icon = new FontIcon { Glyph = group.Icon, FontFamily = emojiFont, FontSize = 15 },
+                    Icon = TabIcon(group),
                     Tag = group,
                     MinWidth = 34,
                     Padding = new Thickness(6, 4, 6, 4),
@@ -168,7 +201,15 @@ public sealed partial class EmojiReactionPicker : UserControl
     private void EmojiGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
         if (args.InRecycleQueue || args.Item is not EmojiItem item) return;
-        if (args.ItemContainer.ContentTemplateRoot is TextBlock text) text.Text = item.Emoji;
+        switch (args.ItemContainer.ContentTemplateRoot)
+        {
+            case TextBlock text:
+                text.Text = item.Emoji;
+                break;
+            case Image picture:
+                picture.Source = _images?.Picture(item.Emoji);
+                break;
+        }
         AutomationProperties.SetName(args.ItemContainer, item.Name);
         args.Handled = true;
     }

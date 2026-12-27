@@ -126,18 +126,14 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid SizeChanged="Root_SizeChanged">
+    <!-- Files dropped on the chat go to the panel (plan-09 D4b, UX-CHAT-21), where the user can write. -->
+    <Grid AllowDrop="True" DragOver="Chat_DragOver" Drop="Chat_Drop">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <!-- The chat, and message info beside it when it is open (UX-CHAT-115). -->
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
 
         <!-- Header: Back in a narrow window (UX-SHELL-10), the picture, the name and a group's members; under it
              the pinned bar (D2b). -->
@@ -396,6 +392,15 @@
                         AutomationProperties.AutomationId="EngineDownloadTryAgain" />
             </InfoBar.ActionButton>
         </InfoBar>
+        <!-- The microphone is off for People, or there is none (D4b, UX-CHAT-116): a Warning bar that stays until
+             closed, with Windows' microphone settings when they can turn it on. -->
+        <InfoBar x:Name="MicrophoneBar" Margin="16,0,16,8" Severity="Warning" IsClosable="True" IsOpen="False"
+                 AutomationProperties.AutomationId="EngineMicrophoneBar">
+            <InfoBar.ActionButton>
+                <Button x:Name="MicrophoneSettingsButton" x:Uid="EngineMicrophoneSettings" Click="OnMicrophoneSettingsClick"
+                        HorizontalAlignment="Right" AutomationProperties.AutomationId="EngineMicrophoneSettings" />
+            </InfoBar.ActionButton>
+        </InfoBar>
         </StackPanel>
 
         <!-- The message box (plan-09 D1, UX-CHAT-20 and 22): Enter sends, Shift+Enter starts a line, up to six
@@ -416,12 +421,13 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <!-- The message the text answers: its sender and words as a bubble's quote shows them, and a close
                  button; Esc in the box closes it too. -->
-            <Border Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
+            <Border Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
                     Background="{ThemeResource QuotedIncomingBackgroundBrush}"
                     helpers:ParticipantAccent.QuoteBorderSeed="{x:Bind ViewModel.ReplyQuote.Shown.Seed, Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.Composer.IsReplying, Mode=OneWay}" AutomationProperties.AutomationId="EngineReplyBar"
@@ -441,7 +447,7 @@
             </Border>
             <!-- Editing a message (UX-CHAT-43, D2b): "Edit message" with its words, and a close button; Esc ends it
                  too, without saving. In the reply bar's place: a message being edited answers nothing new. -->
-            <Border Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
+            <Border Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="12,4,4,4" BorderThickness="4,0,0,0" CornerRadius="6"
                     Background="{ThemeResource QuotedIncomingBackgroundBrush}" BorderBrush="{ThemeResource AppAccentBrush}"
                     Visibility="{x:Bind ViewModel.Composer.IsEditing, Mode=OneWay}" AutomationProperties.AutomationId="EngineEditBar"
                     AutomationProperties.Name="{x:Bind EditBarName(ViewModel.Composer.Editing), Mode=OneWay}">
@@ -467,7 +473,7 @@
                  link icon and grey lines, shimmering; then the words while the square still shimmers; then the
                  picture. A page without a picture keeps the square with its icon. One height throughout, so
                  that the box doesn't move between the steps; no preview: the bar goes. -->
-            <Border Grid.Row="1" Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="4" CornerRadius="{ThemeResource ControlCornerRadius}"
+            <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,8" Padding="4" CornerRadius="{ThemeResource ControlCornerRadius}"
                     Background="{ThemeResource QuotedIncomingBackgroundBrush}"
                     Visibility="{x:Bind ViewModel.Composer.ShowsLinkBar, Mode=OneWay}" AutomationProperties.AutomationId="EngineLinkBar"
                     AutomationProperties.Name="{x:Bind LinkBarName(ViewModel.Composer.Link), Mode=OneWay}">
@@ -523,113 +529,138 @@
                     </Button>
                 </Grid>
             </Border>
-            <TextBox x:Name="MessageBox" x:Uid="EngineMessageBox" Grid.Row="2"
-                     Visibility="{x:Bind ViewModel.Composer.CanWrite, Mode=OneWay}"
+            <!-- Attach (plan-09 D4b, UX-CHAT-21): photos and videos, or any file as a document (UX-CHAT-30). Hidden
+                 while a message is edited, as on the phone; its gap is its own margin, as the send button's. -->
+            <Button x:Name="AttachButton" x:Uid="ComposerAttachButton" Grid.Row="2" Margin="0,0,8,0" VerticalAlignment="Bottom"
+                    MinHeight="32" Style="{ThemeResource SubtleButtonStyle}"
+                    Visibility="{x:Bind ShowsAttach(ViewModel.Composer.ShowsBox, ViewModel.Composer.IsEditing), Mode=OneWay}"
+                    AutomationProperties.AutomationId="EngineAttach">
+                <FontIcon Glyph="&#xE723;" FontSize="16" />
+                <Button.Flyout>
+                    <MenuFlyout Placement="TopEdgeAlignedLeft">
+                        <MenuFlyoutItem x:Uid="EngineAttachMedia" Click="AttachMedia_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE91B;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                        <MenuFlyoutItem x:Uid="EngineAttachDocument" Click="AttachDocument_Click">
+                            <MenuFlyoutItem.Icon>
+                                <FontIcon Glyph="&#xE8A5;" />
+                            </MenuFlyoutItem.Icon>
+                        </MenuFlyoutItem>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
+            <TextBox x:Name="MessageBox" x:Uid="EngineMessageBox" Grid.Row="2" Grid.Column="1"
+                     Visibility="{x:Bind ViewModel.Composer.ShowsBox, Mode=OneWay}"
                      Text="{x:Bind ViewModel.Composer.Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                      AcceptsReturn="True" TextWrapping="Wrap" IsSpellCheckEnabled="True" MaxLength="65536" MaxHeight="152"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" VerticalAlignment="Bottom"
-                     PreviewKeyDown="OnMessageBoxKeyDown"
+                     PreviewKeyDown="OnMessageBoxKeyDown" Paste="OnMessageBoxPaste"
                      TextCompositionStarted="OnMessageBoxCompositionStarted" TextCompositionEnded="OnMessageBoxCompositionEnded"
                      AutomationProperties.AutomationId="EngineMessageBox" />
             <!-- Send, or Save with a check mark while a message is edited (UX-CHAT-43). -->
-            <Button x:Name="SendButton" Grid.Row="2" Grid.Column="1" Margin="8,0,0,0" Style="{ThemeResource AccentButtonStyle}"
+            <Button x:Name="SendButton" Grid.Row="2" Grid.Column="2" Margin="8,0,0,0" Style="{ThemeResource AccentButtonStyle}"
                     VerticalAlignment="Bottom" MinHeight="32" Click="OnSendClick"
                     ToolTipService.ToolTip="{x:Bind SendLabel(ViewModel.Composer.IsEditing), Mode=OneWay}"
                     AutomationProperties.Name="{x:Bind SendLabel(ViewModel.Composer.IsEditing), Mode=OneWay}"
                     Visibility="{x:Bind ViewModel.Composer.CanSend, Mode=OneWay}" AutomationProperties.AutomationId="EngineSend">
                 <FontIcon Glyph="{x:Bind SendGlyph(ViewModel.Composer.IsEditing), Mode=OneWay}" FontSize="16" />
             </Button>
-            <TextBlock Grid.Row="2" Grid.ColumnSpan="2" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
+            <!-- Record a voice note (plan-09 D4b, UX-CHAT-116): in Send's place while nothing is typed, as on the
+                 phone. Windows asks for the microphone the first time; the record bar then stands in the box's place. -->
+            <Button x:Name="RecordButton" x:Uid="EngineRecord" Grid.Row="2" Grid.Column="2" Margin="8,0,0,0"
+                    Style="{ThemeResource SubtleButtonStyle}" VerticalAlignment="Bottom" MinHeight="32" Click="OnRecordClick"
+                    Visibility="{x:Bind ViewModel.Composer.CanRecord, Mode=OneWay}" AutomationProperties.AutomationId="EngineRecord">
+                <FontIcon Glyph="&#xE720;" FontSize="16" />
+            </Button>
+            <!-- The record bar (UX-CHAT-116), as Android's with the recording locked: Delete; the red dot and
+                 the time while recording, or play and the time while paused; the bars (the newest at the right
+                 while recording, the whole note's when paused, with the heard part in the accent); Pause, or the
+                 microphone to record on; Send. Delete asks nothing, as on the phone. -->
+            <Grid x:Name="RecordBar" x:Load="{x:Bind ViewModel.Composer.HasVoice, Mode=OneWay}" Grid.Row="2" Grid.ColumnSpan="3"
+                  MinHeight="32" ColumnSpacing="8" AutomationProperties.AutomationId="EngineRecordBar">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Uid="EngineVoiceDelete" Style="{ThemeResource SubtleButtonStyle}" MinHeight="32" VerticalAlignment="Center"
+                        Click="OnVoiceDeleteClick" AutomationProperties.AutomationId="EngineVoiceDelete">
+                    <FontIcon Glyph="&#xE74D;" FontSize="16" />
+                </Button>
+                <!-- Recording: the red dot, as Windows' own recording marks. -->
+                <Ellipse Grid.Column="1" Width="10" Height="10" Margin="11,0" VerticalAlignment="Center"
+                         Fill="{ThemeResource SystemFillColorCriticalBrush}" AutomationProperties.AccessibilityView="Raw"
+                         Visibility="{x:Bind ViewModel.Composer.Voice.IsRecording, Mode=OneWay, FallbackValue=Collapsed}" />
+                <Button x:Uid="EngineVoiceListen" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}" MinHeight="32" VerticalAlignment="Center"
+                        Click="OnVoiceListenClick" AutomationProperties.AutomationId="EngineVoiceListen"
+                        Visibility="{x:Bind ViewModel.Composer.Voice.IsPaused, Mode=OneWay, FallbackValue=Collapsed}"
+                        IsEnabled="{x:Bind ViewModel.Composer.Voice.CanListen, Mode=OneWay, FallbackValue=False}">
+                    <FontIcon Glyph="{x:Bind views:EngineConversationView.ListenGlyph(ViewModel.Composer.Voice.IsListening), Mode=OneWay}" FontSize="16"
+                              FontFamily="{StaticResource PeopleIconsFontFamily}" IsTextScaleFactorEnabled="False" />
+                </Button>
+                <TextBlock Grid.Column="2" VerticalAlignment="Center" MinWidth="36" Style="{ThemeResource BodyTextBlockStyle}"
+                           Text="{x:Bind ViewModel.Composer.Voice.LengthText, Mode=OneWay, FallbackValue=''}"
+                           AutomationProperties.AutomationId="EngineVoiceLength" />
+                <Grid Grid.Column="3" Width="192" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Path Width="192" Height="24" HorizontalAlignment="Left" Stroke="{ThemeResource TextFillColorSecondaryBrush}"
+                          helpers:VoiceWaveShape.Bars="{x:Bind ViewModel.Composer.Voice.Heights, Mode=OneWay, FallbackValue={x:Null}}"
+                          AutomationProperties.AccessibilityView="Raw" />
+                    <Grid HorizontalAlignment="Left" Width="{x:Bind ViewModel.Composer.Voice.HeardWidth, Mode=OneWay, FallbackValue=0}">
+                        <Path Width="192" Height="24" HorizontalAlignment="Left" Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                              helpers:VoiceWaveShape.Bars="{x:Bind ViewModel.Composer.Voice.Heights, Mode=OneWay, FallbackValue={x:Null}}"
+                              AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </Grid>
+                <Button x:Uid="EngineVoiceRecordPause" Grid.Column="4" Style="{ThemeResource SubtleButtonStyle}" MinHeight="32" VerticalAlignment="Center"
+                        Click="OnVoicePauseClick" AutomationProperties.AutomationId="EngineVoicePause"
+                        Visibility="{x:Bind ViewModel.Composer.Voice.IsRecording, Mode=OneWay, FallbackValue=Collapsed}">
+                    <FontIcon Glyph="&#xE769;" FontSize="16" />
+                </Button>
+                <Button x:Uid="EngineVoiceResume" Grid.Column="4" Style="{ThemeResource SubtleButtonStyle}" MinHeight="32" VerticalAlignment="Center"
+                        Click="OnVoiceResumeClick" AutomationProperties.AutomationId="EngineVoiceResume"
+                        Visibility="{x:Bind ViewModel.Composer.Voice.CanResume, Mode=OneWay, FallbackValue=Collapsed}">
+                    <FontIcon Glyph="&#xE720;" FontSize="16" />
+                </Button>
+                <Button x:Uid="EngineVoiceSend" Grid.Column="5" Style="{ThemeResource AccentButtonStyle}" MinHeight="32" VerticalAlignment="Center"
+                        Click="OnVoiceSendClick" AutomationProperties.AutomationId="EngineVoiceSend">
+                    <FontIcon Glyph="&#xE724;" FontSize="16" />
+                </Button>
+            </Grid>
+            <TextBlock Grid.Row="2" Grid.ColumnSpan="3" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"
                        Text="{x:Bind CantWriteText(ViewModel.Composer.Writing), Mode=OneWay}"
                        Visibility="{x:Bind ViewModel.Composer.CantWrite, Mode=OneWay}"
                        Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                        AutomationProperties.AutomationId="EngineCantWrite" />
             <!-- The core didn't keep the text: it is back in the box (UX-CTRL-08). Read out once by Narrator. -->
-            <TextBlock Grid.Row="3" Grid.ColumnSpan="2" Margin="0,4,0,0" TextWrapping="Wrap"
-                       Text="{x:Bind ProblemText(ViewModel.Composer.Problem), Mode=OneWay}"
-                       Visibility="{x:Bind ViewModel.Composer.HasProblem, Mode=OneWay}"
-                       Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                       AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="EngineSendProblem" />
+            <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2">
+                <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="{x:Bind FilesProblemText(ViewModel.Composer.Problem, ViewModel.Composer.FilesNotSent), Mode=OneWay}"
+                           Visibility="{x:Bind ViewModel.Composer.HasProblem, Mode=OneWay}"
+                           Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                           AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="EngineSendProblem" />
+                <!-- A video copied at 720p for HD (D4b, choice B) can take a while: say so until its bubble shows. -->
+                <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
+                           Text="{x:Bind PreparingText(ViewModel.Composer.VideosPreparing), Mode=OneWay}"
+                           Visibility="{x:Bind ViewModel.Composer.IsPreparing, Mode=OneWay}"
+                           Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="EngineSendPreparing" />
+            </StackPanel>
         </Grid>
 
         <!-- Narrator hears new messages here (UX-A11Y-06). -->
         <TextBlock x:Name="Announcer" Grid.Row="3" Opacity="0" IsHitTestVisible="False" Width="1" Height="1"
                    AutomationProperties.LiveSetting="Polite" />
 
-        <!-- Message info (UX-CHAT-115, plan-09 D3): beside the chat, as WhatsApp Web's, or over it when the chat
-             is narrow. The user's message as words and its time, then who played, read and got it. One
-             virtualising list (PERF-LIST-01): a group can have a thousand members. Esc or Close closes it. -->
-        <Grid x:Name="InfoPane" x:Uid="EngineInfoPane" x:Load="{x:Bind ViewModel.IsInfoOpen, Mode=OneWay}"
-              Grid.Column="1" Grid.RowSpan="4" Width="360" Loaded="InfoPane_Loaded" KeyDown="InfoPane_KeyDown"
-              AutomationProperties.AutomationId="EngineInfoPane">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
-            <!-- Over a narrow chat the pane hides it fully; beside it, it is a layer of the window. -->
-            <Border x:Name="InfoUnder" Grid.RowSpan="2" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Visibility="Collapsed" />
-            <Border Grid.RowSpan="2" Background="{ThemeResource LayerFillColorDefaultBrush}"
-                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" />
-            <Grid Padding="16,8,8,8" MinHeight="56">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <TextBlock x:Uid="EngineInfoTitle" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
-                           AutomationProperties.HeadingLevel="Level1" />
-                <Button x:Name="InfoClose" x:Uid="EngineInfoClose" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}"
-                        Width="32" Height="32" Padding="0" VerticalAlignment="Center" Click="InfoClose_Click"
-                        AutomationProperties.AutomationId="EngineInfoClose">
-                    <FontIcon Glyph="&#xE711;" FontSize="12" />
-                </Button>
-            </Grid>
-            <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
-                <StackPanel Padding="16,0,16,16" Spacing="16">
-                    <Border Padding="12" CornerRadius="{ThemeResource OverlayCornerRadius}"
-                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="{x:Bind ViewModel.Info.Words, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource BodyTextBlockStyle}"
-                                       TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-                            <TextBlock Text="{x:Bind ViewModel.Info.Sent, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                        </StackPanel>
-                    </Border>
-                    <ProgressRing x:Uid="EngineInfoRing" Width="24" Height="24" HorizontalAlignment="Left"
-                                  IsActive="{x:Bind ViewModel.Info.IsLoading, Mode=OneWay, FallbackValue=False}" />
-                    <TextBlock x:Uid="EngineInfoNobody" TextWrapping="Wrap"
-                               Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                               Visibility="{x:Bind ViewModel.Info.IsNobodyKnown, Mode=OneWay, FallbackValue=Collapsed}" />
-                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.Info.Rows, Mode=OneWay, FallbackValue={x:Null}}">
-                        <ItemsRepeater.Layout>
-                            <StackLayout Spacing="2" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="engine:InfoRow">
-                                <Grid MinHeight="36">
-                                    <TextBlock x:Name="InfoHeader" x:Load="{x:Bind IsHeader}" Text="{x:Bind Header}" Margin="0,12,0,4"
-                                               Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Bottom"
-                                               AutomationProperties.HeadingLevel="Level2" />
-                                    <Grid x:Name="InfoLine" x:Load="{x:Bind IsLine}" ColumnSpacing="12"
-                                          AutomationProperties.Name="{x:Bind Spoken}" AutomationProperties.AccessibilityView="Content">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{x:Bind Name}" Style="{ThemeResource BodyTextBlockStyle}" VerticalAlignment="Center"
-                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"
-                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-                                    </Grid>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                </StackPanel>
-            </ScrollViewer>
-        </Grid>
-
         <!-- Photos and videos, over the whole chat (UX-CHAT-26); made the first time one opens. -->
-        <views:EngineMediaViewer x:Name="Viewer" x:Load="False" Grid.RowSpan="4" Grid.ColumnSpan="2" />
+        <views:EngineMediaViewer x:Name="Viewer" x:Load="False" Grid.RowSpan="4" />
+
+        <!-- The files about to be sent (plan-09 D4b, choice C), over the chat as the viewer is; made the first
+             time files are attached. -->
+        <views:EngineSendPanel x:Name="SendPanel" x:Load="False" Grid.RowSpan="4" Visibility="Collapsed" />
     </Grid>
 </UserControl>

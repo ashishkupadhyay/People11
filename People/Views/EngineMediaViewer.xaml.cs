@@ -116,6 +116,12 @@ public sealed partial class EngineMediaViewer : UserControl
     /// <summary>The shown item's place in its album, from 1, when it is in one; the view sets it.</summary>
     public Func<MessageItemViewModel, (int At, int Of)?>? AlbumPlace { get; set; }
 
+    /// <summary>Whether the shown item can be pinned or unpinned here; the view sets it. Null: no Pin button.</summary>
+    public Func<MessageItemViewModel, bool>? CanPin { get; set; }
+
+    /// <summary>Pin or Unpin, by the item's <see cref="MessageItemViewModel.IsPinned"/>: the view asks the length and pins.</summary>
+    public event EventHandler<MessageItemViewModel>? PinClicked;
+
     /// <summary>Whether a photo or video is shown.</summary>
     public bool IsOpen => Visibility == Visibility.Visible;
 
@@ -137,6 +143,8 @@ public sealed partial class EngineMediaViewer : UserControl
         StopVideo();
         foreach (var item in _near) item.SetNear(false);
         _near = [];
+        if (_pinWatched is not null) _pinWatched.PropertyChanged -= Shown_PropertyChanged;
+        _pinWatched = null;
         Pictures.ItemsSource = null;
         _items = [];
         Visibility = Visibility.Collapsed;
@@ -175,6 +183,33 @@ public sealed partial class EngineMediaViewer : UserControl
         CaptionText.Text = item?.Body ?? string.Empty;
         CaptionBar.Visibility = CaptionText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         SaveButton.IsEnabled = item?.FilePath is not null;
+        if (_pinWatched is not null) _pinWatched.PropertyChanged -= Shown_PropertyChanged;
+        _pinWatched = item;
+        if (item is not null) item.PropertyChanged += Shown_PropertyChanged;
+        ShowPin();
+    }
+
+    private MessageItemViewModel? _pinWatched;
+
+    private void Shown_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MessageItemViewModel.IsPinned) && ReferenceEquals(sender, _pinWatched)) ShowPin();
+    }
+
+    private void ShowPin()
+    {
+        var item = _pinWatched;
+        PinButton.Visibility = item is not null && CanPin?.Invoke(item) == true ? Visibility.Visible : Visibility.Collapsed;
+        var pinned = item?.IsPinned == true;
+        PinGlyph.Glyph = pinned ? "\uE77A" : "\uE718";
+        var words = Helpers.AppStrings.Get(pinned ? "EngineViewerUnpin" : "EngineViewerPin");
+        ToolTipService.SetToolTip(PinButton, words);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(PinButton, words);
+    }
+
+    private void Pin_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pinWatched is { } item) PinClicked?.Invoke(this, item);
     }
 
     /// <summary>

@@ -17,7 +17,7 @@ public sealed partial class Composer
 
     /// <summary>The message being edited: the strip above the box shows it, and Send is Save.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsEditing))]
+    [NotifyPropertyChangedFor(nameof(IsEditing), nameof(CanRecord))]
     public partial MessageRow? Editing { get; private set; }
 
     public bool IsEditing => Editing is not null;

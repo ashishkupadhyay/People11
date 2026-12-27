@@ -17,6 +17,9 @@ public interface IMessageItemHost
     /// <summary>A download started; <paramref name="asked"/> when the user asked for it.</summary>
     void DownloadStarted(MessageItemViewModel item, bool asked);
 
+    /// <summary>Cancel on the user's own file's upload (UX-CHAT-32, D4b).</summary>
+    void CancelUpload(MessageItemViewModel item);
+
     /// <summary>A download failed: the chat tells the user why when they asked for it (UX-CHAT-34).</summary>
     void DownloadFailed(MessageItemViewModel item, EngineError error, bool asked);
 

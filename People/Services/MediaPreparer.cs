@@ -1,0 +1,268 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
+using System.Threading;
+using System.Threading.Tasks;
+using People.Core.Engine;
+using Windows.Graphics.Imaging;
+using Windows.Storage;
+using Windows.Storage.FileProperties;
+using Windows.Storage.Streams;
+
+namespace People.Services;
+
+/// <summary>
+/// Reads a file the user sends with Windows' own decoders (plan-09 D4b), off the UI thread, in pieces
+/// where it can: a photo is decoded straight at its standard size, so a 48 MP photo costs about as much
+/// memory as its copy of about 1600 pixels (choice A), never the whole picture. The copy carries no
+/// EXIF, so no place or camera goes with it. A video's length and sides come from its properties, its
+/// small picture from its first frame (<see cref="IVideoFrameMaker"/>); neither touches Explorer's
+/// thumbnail cache (SEC-DATA-08). A picture Windows can't read, or larger than <see cref="MaxPixels"/>,
+/// gives none (SEC-FILE-08): it goes as a document.
+/// </summary>
+internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IMediaPreparer
+{
+    /// <summary>The standard copy's longer side, as the phone sends a photo (choice A).</summary>
+    public const int StandardSide = 1600;
+    private const double StandardQuality = 0.82;
+    /// <summary>An HD copy's longer side, as the phone sends one (UX-CHAT-35), and its quality.</summary>
+    public const int HdSide = 4096;
+    private const double HdQuality = 0.9;
+    /// <summary>The small picture in the message: WhatsApp's is about 100 pixels, at most 16 KB (the core checks).</summary>
+    private const int ThumbnailSide = 100;
+    private const int MaxThumbnailBytes = 16 * 1024;
+    private const int PreviewFrameWidth = 960;
+    private const long MaxPixels = 200_000_000;
+
+    public Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd = false, CancellationToken ct = default) => file.Kind switch
+    {
+        OutgoingKind.Image => Task.Run(() => PhotoAsync(file.Path, hd, ct), ct),
+        OutgoingKind.Video => Task.Run(() => VideoAsync(file, hd, ct), ct),
+        OutgoingKind.Audio or OutgoingKind.Voice => Task.Run(() => SoundAsync(file.Path), ct),
+        _ => Task.FromResult<PreparedMedia?>(new PreparedMedia(file.Path, 0, 0, 0, null, Temporary: false)),
+    };
+
+    public Task<(string Frame, long DurationMs)?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
+        Task.Run(async () =>
+        {
+            var frame = NewPath(".jpg");
+            var made = await frames.MakeAsync(video.Path, frame, PreviewFrameWidth, ct).ConfigureAwait(false);
+            if (made.Way == VideoFrameWay.None) return ((string, long)?)null;
+            var properties = await VideoPropertiesAsync(video.Path).ConfigureAwait(false);
+            return (frame, (long)(properties?.Duration.TotalMilliseconds ?? 0));
+        }, ct);
+
+    private async Task<PreparedMedia?> PhotoAsync(string path, bool hd, CancellationToken ct)
+    {
+        var copy = NewPath(".jpg");
+        HdCopy? hdCopy = null;
+        try
+        {
+            using var input = File.OpenRead(path).AsRandomAccessStream();
+            var decoder = await BitmapDecoder.CreateAsync(input).AsTask(ct).ConfigureAwait(false);
+            var (width, height) = (decoder.PixelWidth, decoder.PixelHeight);
+            if (width == 0 || height == 0 || (long)width * height > MaxPixels) return null;
+            var (pixels, outWidth, outHeight) = await PixelsAsync(decoder, StandardSide, ct).ConfigureAwait(false);
+            await using (var output = File.Create(copy))
+            {
+                await EncodeAsync(output.AsRandomAccessStream(), pixels, outWidth, outHeight, StandardQuality, ct).ConfigureAwait(false);
+            }
+            var thumbnail = await SmallJpegAsync(pixels, outWidth, outHeight, ct).ConfigureAwait(false);
+            if (hd && Math.Max(width, height) > StandardSide) hdCopy = await HdAsync(decoder, ct).ConfigureAwait(false);
+            return new PreparedMedia(copy, (int)outWidth, (int)outHeight, 0, thumbnail, Temporary: true) { Hd = hdCopy };
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException or InvalidOperationException)
+        {
+            Attachments.Drop(copy, temporary: true);
+            if (hdCopy is not null) Attachments.Drop(hdCopy.Path, temporary: true);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The HD copy: a JPEG of up to <see cref="HdSide"/> pixels, written new, so that none of the
+    /// file's EXIF (its place, its camera) goes with it. Its pixels are Windows' own buffer, freed at
+    /// once, never the managed heap's.
+    /// </summary>
+    private async Task<HdCopy> HdAsync(BitmapDecoder decoder, CancellationToken ct)
+    {
+        var (width, height) = Fit(decoder.PixelWidth, decoder.PixelHeight, HdSide);
+        var turned = decoder.OrientedPixelWidth != decoder.PixelWidth;
+        var transform = new BitmapTransform { ScaledWidth = width, ScaledHeight = height, InterpolationMode = BitmapInterpolationMode.Fant };
+        using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, transform,
+            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb).AsTask(ct).ConfigureAwait(false);
+        var path = NewPath(".jpg");
+        try
+        {
+            await using var output = File.Create(path);
+            var options = new BitmapPropertySet { ["ImageQuality"] = new BitmapTypedValue(HdQuality, Windows.Foundation.PropertyType.Single) };
+            var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, output.AsRandomAccessStream(), options).AsTask(ct).ConfigureAwait(false);
+            encoder.SetSoftwareBitmap(bitmap);
+            await encoder.FlushAsync().AsTask(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            Attachments.Drop(path, temporary: true);
+            throw;
+        }
+        return turned ? new HdCopy(path, (int)height, (int)width, Temporary: true) : new HdCopy(path, (int)width, (int)height, Temporary: true);
+    }
+
+    /// <summary>
+    /// A video goes as it is (choice B). With HD, one over 720p goes as its 720p copy, with the file
+    /// itself as its HD copy, as the phone sends both.
+    /// </summary>
+    private async Task<PreparedMedia?> VideoAsync(AttachedFile video, bool hd, CancellationToken ct)
+    {
+        var properties = await VideoPropertiesAsync(video.Path).ConfigureAwait(false);
+        var (width, height) = properties is null ? (0, 0) : VideoCopy.Shown((int)properties.Width, (int)properties.Height, properties.Orientation);
+        byte[]? thumbnail = null;
+        // The preview's frame when it made one; else one now, deleted after.
+        var frame = video.PicturePath is { } shown && File.Exists(shown) ? shown : null;
+        var made = frame is null ? NewPath(".jpg") : null;
+        try
+        {
+            if (made is not null && (await frames.MakeAsync(video.Path, made, ThumbnailSide * 4, ct).ConfigureAwait(false)).Way != VideoFrameWay.None) frame = made;
+            if (frame is not null) thumbnail = await ThumbnailOfFileAsync(frame, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (made is not null) Attachments.Drop(made, temporary: true);
+        }
+        var length = (long)(properties?.Duration.TotalMilliseconds ?? 0);
+        if (hd && properties is not null)
+        {
+            var copy = NewPath(".mp4");
+            (int Width, int Height)? standard = null;
+            try
+            {
+                standard = await VideoCopy.MakeAsync(video.Path, copy, properties, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (standard is null) Attachments.Drop(copy, temporary: true);
+            }
+            if (standard is { } sides)
+            {
+                return new PreparedMedia(copy, sides.Width, sides.Height, length, thumbnail, Temporary: true)
+                {
+                    Hd = new HdCopy(video.Path, width, height, Temporary: false),
+                };
+            }
+        }
+        return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
+    }
+
+    private static async Task<PreparedMedia?> SoundAsync(string path)
+    {
+        long length = 0;
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            length = (long)(await file.Properties.GetMusicPropertiesAsync()).Duration.TotalMilliseconds;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
+        {
+            // It goes without its length; the phone reads it from the file.
+        }
+        return new PreparedMedia(path, 0, 0, length, null, Temporary: false);
+    }
+
+    private static async Task<VideoProperties?> VideoPropertiesAsync(string path)
+    {
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            return await file.Properties.GetVideoPropertiesAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<byte[]?> ThumbnailOfFileAsync(string jpeg, CancellationToken ct)
+    {
+        try
+        {
+            using var input = File.OpenRead(jpeg).AsRandomAccessStream();
+            var decoder = await BitmapDecoder.CreateAsync(input).AsTask(ct).ConfigureAwait(false);
+            var (pixels, width, height) = await PixelsAsync(decoder, ThumbnailSide, ct).ConfigureAwait(false);
+            return await SmallJpegAsync(pixels, width, height, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The small picture, about 100 pixels, from pixels already decoded (the standard copy's): the
+    /// encoder scales them, so the file isn't decoded again. Under 16 KB, lowering the quality until
+    /// it fits; none when it doesn't.
+    /// </summary>
+    private static async Task<byte[]?> SmallJpegAsync(byte[] pixels, uint width, uint height, CancellationToken ct)
+    {
+        var (outWidth, outHeight) = Fit(width, height, ThumbnailSide);
+        foreach (var quality in new[] { 0.7, 0.5, 0.3 })
+        {
+            using var output = new InMemoryRandomAccessStream();
+            await EncodeAsync(output, pixels, width, height, quality, ct, outWidth, outHeight).ConfigureAwait(false);
+            if (output.Size > MaxThumbnailBytes) continue;
+            var bytes = new byte[output.Size];
+            output.Seek(0);
+            await output.ReadAsync(bytes.AsBuffer(), (uint)bytes.Length, InputStreamOptions.None).AsTask(ct).ConfigureAwait(false);
+            return bytes;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The picture decoded straight at <paramref name="side"/> pixels on its longer side, turned as its EXIF
+    /// says. Windows scales before it turns, so the scale is in the file's own sides (BitmapTransform,
+    /// Microsoft Learn); the sides returned are the turned ones.
+    /// </summary>
+    private static async Task<(byte[] Pixels, uint Width, uint Height)> PixelsAsync(BitmapDecoder decoder, int side, CancellationToken ct)
+    {
+        var (width, height) = Fit(decoder.PixelWidth, decoder.PixelHeight, side);
+        var turned = decoder.OrientedPixelWidth != decoder.PixelWidth;
+        var transform = new BitmapTransform { ScaledWidth = width, ScaledHeight = height, InterpolationMode = BitmapInterpolationMode.Fant };
+        var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, transform,
+            ExifOrientationMode.RespectExifOrientation, ColorManagementMode.ColorManageToSRgb).AsTask(ct).ConfigureAwait(false);
+        var pixels = data.DetachPixelData();
+        // A transparent picture goes on white, as the phone shows it.
+        ThumbnailMaker.OnWhite(pixels);
+        return turned ? (pixels, height, width) : (pixels, width, height);
+    }
+
+    /// <summary>A JPEG of <paramref name="pixels"/>, scaled to <paramref name="toWidth"/> by <paramref name="toHeight"/> when given.</summary>
+    private static async Task EncodeAsync(IRandomAccessStream output, byte[] pixels, uint width, uint height, double quality, CancellationToken ct,
+        uint toWidth = 0, uint toHeight = 0)
+    {
+        var options = new BitmapPropertySet { ["ImageQuality"] = new BitmapTypedValue(quality, Windows.Foundation.PropertyType.Single) };
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.JpegEncoderId, output, options).AsTask(ct).ConfigureAwait(false);
+        if (toWidth > 0 && toHeight > 0 && (toWidth, toHeight) != (width, height))
+        {
+            encoder.BitmapTransform.ScaledWidth = toWidth;
+            encoder.BitmapTransform.ScaledHeight = toHeight;
+            encoder.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Fant;
+        }
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, width, height, 96, 96, pixels);
+        await encoder.FlushAsync().AsTask(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>The sides within <paramref name="side"/> on the longer one, never larger than they are.</summary>
+    private static (uint Width, uint Height) Fit(uint width, uint height, int side)
+    {
+        var scale = Math.Min(1.0, (double)side / Math.Max(width, height));
+        return ((uint)Math.Max(1, Math.Round(width * scale)), (uint)Math.Max(1, Math.Round(height * scale)));
+    }
+
+    /// <summary>A new file in the app's temporary folder, which Windows cleans too.</summary>
+    public string NewPath(string extension)
+    {
+        Directory.CreateDirectory(folder);
+        return Path.Combine(folder, Guid.NewGuid().ToString("N") + extension);
+    }
+}

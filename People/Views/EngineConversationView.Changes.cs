@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -22,8 +23,8 @@ public sealed partial class EngineConversationView
     private InfoBarAutoDismiss? _changeBar;
     /// <summary>How long Undo is offered after a delete for me (Ashish, D2b test).</summary>
     private static readonly TimeSpan UndoTime = TimeSpan.FromSeconds(5);
-    /// <summary>The message whose delete for me the bar offers to undo; 0 none.</summary>
-    private long _undoMessage;
+    /// <summary>The messages whose delete for me the bar offers to undo (a grid's several); empty none.</summary>
+    private IReadOnlyList<long> _undoMessages = [];
     /// <summary>One dialog at a time (UX-CTRL-04).</summary>
     private bool _changeDialogOpen;
 
@@ -64,12 +65,25 @@ public sealed partial class EngineConversationView
 
     private void MenuUnpin_Click(object sender, RoutedEventArgs e)
     {
-        if (TakeMenuItem()?.Row is { } row) _ = ViewModel.UnpinAsync(row.Id);
+        if (TakeMenuItem() is { } item) _ = ViewModel.UnpinAsync(item);
     }
 
-    private async void MenuPin_Click(object sender, RoutedEventArgs e)
+    private void MenuPin_Click(object sender, RoutedEventArgs e)
     {
-        if (TakeMenuItem() is not { } item || _changeDialogOpen || XamlRoot is null) return;
+        if (TakeMenuItem() is { } item) _ = PinAsync(item);
+    }
+
+    /// <summary>The viewer's Pin or Unpin: one photo or video, also one of an album (joined-build test).</summary>
+    private void Viewer_PinClicked(object? sender, MessageItemViewModel item)
+    {
+        if (item.IsPinned) _ = ViewModel.UnpinAsync(item);
+        else _ = PinAsync(item);
+    }
+
+    /// <summary>Pin, after the dialog for its length: from the menu (a grid's whole album) or the viewer (one photo).</summary>
+    private async System.Threading.Tasks.Task PinAsync(MessageItemViewModel item)
+    {
+        if (_changeDialogOpen || XamlRoot is null) return;
         _changeDialogOpen = true;
         try
         {
@@ -164,21 +178,21 @@ public sealed partial class EngineConversationView
         _changeBar ??= new InfoBarAutoDismiss(ChangeBar, ChangeBarEntrance);
         // A bar that still offered Undo: that delete goes now, before the bar says something else.
         if (ChangeBar.IsOpen) CloseUndo();
-        _undoMessage = notice.Undo;
+        _undoMessages = notice.Undo ?? [];
         ChangeBar.Severity = notice.IsError ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
         ChangeBar.Message = notice.Text;
-        UndoButton.Visibility = notice.Undo != 0 ? Visibility.Visible : Visibility.Collapsed;
+        UndoButton.Visibility = notice.CanUndo ? Visibility.Visible : Visibility.Collapsed;
         // Undo has exactly its 5 seconds, shown running down (UX-CTRL-06); other words the usual time.
-        if (notice.Undo != 0) _changeBar.Open(UndoTime, UndoTimeBar);
+        if (notice.CanUndo) _changeBar.Open(UndoTime, UndoTimeBar);
         else _changeBar.Open();
     }
 
     private void OnUndoClick(object sender, RoutedEventArgs e)
     {
-        var message = _undoMessage;
-        _undoMessage = 0;
+        var messages = _undoMessages;
+        _undoMessages = [];
         ChangeBar.IsOpen = false;
-        if (message != 0) _ = ViewModel.EndUndoAsync(message, undo: true);
+        if (messages.Count > 0) _ = ViewModel.EndUndoAsync(messages, undo: true);
         // The bar goes: the focus goes to the list, where the message is back.
         MessagesList.Focus(FocusState.Programmatic);
     }
@@ -188,9 +202,9 @@ public sealed partial class EngineConversationView
 
     private void CloseUndo()
     {
-        var message = _undoMessage;
-        _undoMessage = 0;
+        var messages = _undoMessages;
+        _undoMessages = [];
         if (ChangeBar.IsOpen) ChangeBar.IsOpen = false;
-        if (message != 0) _ = ViewModel.EndUndoAsync(message, undo: false);
+        if (messages.Count > 0) _ = ViewModel.EndUndoAsync(messages, undo: false);
     }
 }

@@ -28,6 +28,8 @@ public sealed partial class EngineConversationView
     private Flyout? _allFlyout;
     private QuickReactionPicker? _quickPicker;
     private EmojiReactionPicker? _allPicker;
+    /// <summary>Where the full panel's emoji pictures are drawn, off screen (EmojiImages).</summary>
+    private Canvas? _emojiHost;
     /// <summary>The message the picker reacts to, and its bubble's place in the list when it opened.</summary>
     private MessageItemViewModel? _reactTo;
     private Rect _reactAt;
@@ -117,6 +119,25 @@ public sealed partial class EngineConversationView
         _reactTo = item;
         _reactAt = at;
         ShowPicker(QuickFlyout(), _quickPicker!, item.IsMine);
+        // The full panel's pictures load meanwhile (about 0.1 s, off the UI thread), if they were made.
+        PrepareEmojiPictures(make: false);
+    }
+
+    /// <summary>
+    /// Loads the full panel's emoji pictures, or makes them (after the panel was used without them: a
+    /// one-time cost of about 30 s in the background, the emoji drawn two at a time between frames).
+    /// </summary>
+    private void PrepareEmojiPictures(bool make)
+    {
+        if (_emojiHost is null)
+        {
+            if (Content is not Panel root) return;
+            _emojiHost = new Canvas { IsHitTestVisible = false };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_emojiHost, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            root.Children.Add(_emojiHost);
+        }
+        var theme = _allPicker?.ActualTheme ?? ActualTheme;
+        _ = EmojiImages.PrepareAsync(_emojiHost, theme, make);
     }
 
     /// <summary>
@@ -208,7 +229,6 @@ public sealed partial class EngineConversationView
             _expanding = false;
             if (_reactTo is { } item)
             {
-                _allPicker?.Reset();
                 ShowPicker(AllFlyout(), _allPicker!, item.IsMine);
                 return;
             }
@@ -228,7 +248,8 @@ public sealed partial class EngineConversationView
     {
         if (_allFlyout is null)
         {
-            _allPicker = new EmojiReactionPicker();
+            var picker = new EmojiReactionPicker();
+            _allPicker = picker;
             _allPicker.EmojiSelected += (_, emoji) =>
             {
                 _allFlyout?.Hide();
@@ -245,7 +266,15 @@ public sealed partial class EngineConversationView
                 }
             };
             _allFlyout = new Flyout { Content = _allPicker, FlyoutPresenterStyle = PickerStyle(8) };
-            _allFlyout.Closed += (_, _) => PickerClosed();
+            // Every open, the first one too: the panel fills itself as it opens (joined-build test: the
+            // first open after a start showed an empty panel, as it was reset only when it already existed).
+            _allFlyout.Opening += (_, _) => picker.Reset();
+            _allFlyout.Closed += (_, _) =>
+            {
+                PickerClosed();
+                // Shown without pictures: they are made now, for the next opens and starts.
+                if (!picker.ShowsPictures) PrepareEmojiPictures(make: true);
+            };
         }
         ThemePicker(_allPicker!);
         return _allFlyout;

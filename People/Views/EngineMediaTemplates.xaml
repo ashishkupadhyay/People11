@@ -130,18 +130,34 @@
                         Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind ShowPlay, Mode=OneWay}">
                     <FontIcon Glyph="&#xE768;" FontSize="20" Foreground="{ThemeResource EnginePictureTextBrush}" />
                 </Border>
-                <!-- Downloading: the ring fills once, and the cross in it cancels (UX-CHAT-34). Made only while it runs. -->
-                <Grid x:Name="DownloadRing" x:Load="{x:Bind IsDownloading, Mode=OneWay}" Width="48" Height="48"
+                <!-- Downloading, or the user's own file uploading (D4b, UX-CHAT-32): the ring fills once, and the cross
+                     in it cancels (UX-CHAT-34). Made only while it runs. -->
+                <Grid x:Name="DownloadRing" x:Load="{x:Bind ShowsRing, Mode=OneWay}" Width="48" Height="48"
                       HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Border CornerRadius="24" Background="{ThemeResource EnginePictureShadeSolidBrush}" />
                     <ProgressRing Width="44" Height="44" IsActive="True" Foreground="{ThemeResource EnginePictureTextBrush}"
                                   IsIndeterminate="{x:Bind IsProgressUnknown, Mode=OneWay}" Value="{x:Bind DownloadPercent, Mode=OneWay}"
                                   AutomationProperties.AccessibilityView="Raw" />
-                    <Button x:Uid="MediaCancelDownloadButton" Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                    <Button Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                            AutomationProperties.Name="{x:Bind RingCancelName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind RingCancelName, Mode=OneWay}"
                             Width="48" Height="48" CornerRadius="24">
                         <FontIcon Glyph="&#xE711;" FontSize="14" Foreground="{ThemeResource EnginePictureTextBrush}" />
                     </Button>
                 </Grid>
+                <!-- How far it got, "4.1 MB of 12 MB", under the ring and never on it (UX-CHAT-32); the ring stays centred. -->
+                <Border x:Name="TransferPill" x:Load="{x:Bind ShowsRing, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Margin="0,88,0,0" CornerRadius="10" Padding="8,2" IsHitTestVisible="False"
+                        Background="{ThemeResource EnginePictureShadeSolidBrush}"
+                        Visibility="{x:Bind TransferText, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
+                    <TextBlock Text="{x:Bind TransferText, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                </Border>
+                <!-- The user's file that wasn't sent: "Send again" in the ring's place (D4b, UX-CHAT-29). -->
+                <Button x:Name="SendAgainButton" x:Load="{x:Bind ShowsRetry, Mode=OneWay}" x:Uid="EngineSendAgainButton"
+                        Style="{StaticResource EnginePictureButtonStyle}" Click="SendAgain_Click"
+                        Width="48" Height="48" CornerRadius="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="{ThemeResource EnginePictureShadeSolidBrush}">
+                    <FontIcon Glyph="&#xE72C;" FontSize="16" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                </Button>
                 <!-- On the picture: a video's length and "HD" at the left (UX-CHAT-35); without words, also the
                      time and ticks at the right (UX-CHAT-39), on a shade that a contrast theme makes solid. -->
                 <Grid VerticalAlignment="Bottom" Padding="4,10,4,4" IsHitTestVisible="False"
@@ -159,6 +175,9 @@
                     <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{x:Bind IsFrameless, Mode=OneWay}">
                     <Border CornerRadius="8" Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind IsSticker, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="4" Padding="6,1">
+                        <!-- Pinned: the pin left of the time, as in a bubble (joined-build test: it showed on none here). -->
+                        <FontIcon Glyph="&#xE718;" FontSize="10" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"
+                                  Foreground="{ThemeResource EnginePictureTextBrush}" x:Name="PinnedCorner" x:Load="{x:Bind IsPinned, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind Time, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" />
                         <Grid VerticalAlignment="Center" Visibility="{x:Bind IsMine}">
                             <FontIcon Glyph="&#xE121;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
@@ -214,17 +233,27 @@
                         Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind ShowPlay, Mode=OneWay}">
                     <FontIcon Glyph="&#xE768;" FontSize="16" Foreground="{ThemeResource EnginePictureTextBrush}" />
                 </Border>
-                <Grid x:Name="TileDownloadRing" x:Load="{x:Bind IsDownloading, Mode=OneWay}" Width="40" Height="40"
+                <Grid x:Name="TileDownloadRing" x:Load="{x:Bind ShowsRing, Mode=OneWay}" Width="40" Height="40"
                       HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Border CornerRadius="20" Background="{ThemeResource EnginePictureShadeSolidBrush}" />
                     <ProgressRing Width="36" Height="36" IsActive="True" Foreground="{ThemeResource EnginePictureTextBrush}"
                                   IsIndeterminate="{x:Bind IsProgressUnknown, Mode=OneWay}" Value="{x:Bind DownloadPercent, Mode=OneWay}"
                                   AutomationProperties.AccessibilityView="Raw" />
-                    <Button x:Uid="MediaCancelDownloadButton" Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                    <Button Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                            AutomationProperties.Name="{x:Bind RingCancelName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind RingCancelName, Mode=OneWay}"
                             Width="40" Height="40" CornerRadius="20">
                         <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource EnginePictureTextBrush}" />
                     </Button>
                 </Grid>
+                <!-- One photo of the album pinned: a white pin at its bottom right, as on the phone (joined-build test), on a
+                     small shade so that it shows on a light picture; above the album's time on the corner tile. -->
+                <StackPanel x:Name="TilePinned" x:Load="{x:Bind IsPinned, Mode=OneWay}" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                            Padding="0,0,4,4" IsHitTestVisible="False">
+                    <Border Width="20" Height="20" CornerRadius="10" Background="{ThemeResource EnginePictureShadeSolidBrush}">
+                        <FontIcon Glyph="&#xE718;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" AutomationProperties.AccessibilityView="Raw" />
+                    </Border>
+                    <Border Height="{x:Bind TilePinLift, Mode=OneWay}" />
+                </StackPanel>
                 <!-- At the bottom left, as on the phone: a video's length, and "HD" on an item that has its HD copy. -->
                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="6,0,6,4"
                             IsHitTestVisible="False">
@@ -273,6 +302,9 @@
                       Visibility="{x:Bind IsFrameless, Mode=OneWay}">
                     <Border Margin="-4,-10,-4,-4" Background="{ThemeResource EnginePictureShadeBrush}" />
                     <StackPanel Orientation="Horizontal" Spacing="4" Padding="6,1" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                        <!-- The whole album pinned: the pin left of the time, as on the phone (joined-build test). -->
+                        <FontIcon Glyph="&#xE718;" FontSize="10" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"
+                                  Foreground="{ThemeResource EnginePictureTextBrush}" x:Name="AlbumPinnedCorner" x:Load="{x:Bind IsPinned, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind Time, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" />
                         <Grid VerticalAlignment="Center" Visibility="{x:Bind IsMine}">
                             <FontIcon Glyph="&#xE121;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"

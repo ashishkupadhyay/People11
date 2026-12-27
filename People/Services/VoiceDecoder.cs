@@ -18,8 +18,6 @@ internal static class VoiceDecoder
     /// <summary>WhatsApp records voice notes at 16 kHz; the stretch needs no more.</summary>
     public const int Rate = 16000;
 
-    private static readonly Guid ByteAccess = new("5b0d3235-4dba-4d44-865e-8f1d0e4fd04d");
-
     /// <summary>The file's samples, or <see langword="null"/> when Windows can't read it.</summary>
     public static async Task<float[]?> DecodeAsync(string path, CancellationToken cancel)
     {
@@ -58,44 +56,11 @@ internal static class VoiceDecoder
         return written >= samples.Length ? samples : samples[..written];
     }
 
-    /// <summary>IMemoryBufferByteAccess.GetBuffer: CsWinRT has no projection of it.</summary>
-    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int GetBuffer(nint self, out nint data, out uint capacity);
-
-    private static GetBuffer? _getBuffer;
-    private static nint _getBufferAt;
-
     /// <summary>The frame's samples into <paramref name="into"/> from <paramref name="at"/>, as many as fit.</summary>
-    private static int Copy(AudioFrame frame, float[] into, int at)
+    private static int Copy(AudioFrame frame, float[] into, int at) => AudioFrameBytes.Read(frame, (data, length) =>
     {
-        using var buffer = frame.LockBuffer(AudioBufferAccessMode.Read);
-        using var reference = buffer.CreateReference();
-        var unknown = WinRT.MarshalInspectable<object>.FromManaged(reference);
-        try
-        {
-            Marshal.ThrowExceptionForHR(Marshal.QueryInterface(unknown, in ByteAccess, out var access));
-            try
-            {
-                // Its third method after IUnknown's three.
-                var method = Marshal.ReadIntPtr(Marshal.ReadIntPtr(access), 3 * IntPtr.Size);
-                if (_getBuffer is null || _getBufferAt != method)
-                {
-                    _getBuffer = Marshal.GetDelegateForFunctionPointer<GetBuffer>(method);
-                    _getBufferAt = method;
-                }
-                Marshal.ThrowExceptionForHR(_getBuffer(access, out var data, out _));
-                var count = Math.Min((int)(buffer.Length / sizeof(float)), into.Length - at);
-                if (count > 0) Marshal.Copy(data, into, at, count);
-                return Math.Max(0, count);
-            }
-            finally
-            {
-                Marshal.Release(access);
-            }
-        }
-        finally
-        {
-            Marshal.Release(unknown);
-        }
-    }
+        var count = Math.Min(length / sizeof(float), into.Length - at);
+        if (count > 0) Marshal.Copy(data, into, at, count);
+        return Math.Max(0, count);
+    });
 }

@@ -84,22 +84,12 @@ public static partial class LinkifyHelper
             {
                 if (Uri.TryCreate(urlStr, UriKind.Absolute, out var uri))
                 {
+                    // The launcher alone, never Process.Start (SEC-FILE-05); a link it can't open does nothing.
                     try
                     {
                         await Launcher.LaunchUriAsync(uri);
                     }
-                    catch
-                    {
-                        try
-                        {
-                            Process.Start(new ProcessStartInfo
-                            {
-                                FileName = urlStr,
-                                UseShellExecute = true
-                            });
-                        }
-                        catch { }
-                    }
+                    catch (Exception) { }
                 }
             };
             paragraph.Inlines.Add(hyperlink);

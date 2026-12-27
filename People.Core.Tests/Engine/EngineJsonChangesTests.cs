@@ -60,6 +60,26 @@ public sealed class EngineJsonChangesTests
         Assert.IsNull(EngineJson.ReadMessageChanges("""{"rev":13,"messages":[],"gone":[],"count":2,"people":[],"movedTo":null}""").Pins, "no pins: unchanged");
     }
 
+    /// <summary>A whole album pinned by its header (joined-build test): its photos and videos come with the pin.</summary>
+    [TestMethod]
+    public void ReadMessageChanges_ReadsAnAlbumsPin()
+    {
+        var album = $$"""
+            {"id":50,"tsMs":1700000002000,"album":{"photos":2,"videos":1,"items":[51,52,53]},"kind":0,"text":null,"caption":null,"details":null,
+             "hasThumbnail":false,"sender":{{Sender}},"media":null,"pinnedMs":1700000005000,"endsMs":1700604805000}
+            """;
+        var changes = EngineJson.ReadMessageChanges($$"""{"rev":13,"messages":[],"gone":[],"count":2,"people":[],"movedTo":null,"pins":[{{album}},{{Pin(42, 0)}}]}""");
+
+        var (grid, one) = (changes.Pins![0], changes.Pins[1]);
+        Assert.AreEqual(2, grid.Album!.Photos);
+        Assert.AreEqual(1, grid.Album.Videos);
+        CollectionAssert.AreEqual(new long[] { 51, 52, 53 }, grid.Album.Items.ToArray());
+        Assert.IsTrue(grid.Covers(52), "its photos are pinned with it");
+        Assert.IsFalse(grid.Covers(42));
+        Assert.IsNull(one.Album, "one message's pin has no album");
+        Assert.IsTrue(one.Covers(42));
+    }
+
     [TestMethod]
     public void ReadDoneAndReadEdited_ReadTheAnswers()
     {

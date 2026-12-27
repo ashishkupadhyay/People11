@@ -11,7 +11,7 @@ namespace People.Interop.Engine;
 /// core's events come on the bridge's event stream, so this class is the stream's sink while the
 /// preview is on (the old provider isn't made then).
 /// </summary>
-public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
+public sealed partial class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
 {
     private static ILogger? s_nativeLogger;
 
@@ -316,6 +316,14 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadDone(Payload(result, "pin"));
     }
 
+    public async Task<bool> PinAlbumAsync(long item, long durationS, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(item);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_pin_album(handle, item, durationS, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "pin"));
+    }
+
     public async Task<bool> UnpinAsync(long message, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
@@ -436,6 +444,9 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
                         break;
                     case EngineEvent.Download download:
                         DownloadProgressed?.Invoke(this, download.Progress);
+                        break;
+                    case EngineEvent.Upload upload:
+                        UploadProgressed?.Invoke(this, upload.Progress);
                         break;
                     case EngineEvent.Typing typing:
                         TypingChanged?.Invoke(this, typing.Chats);

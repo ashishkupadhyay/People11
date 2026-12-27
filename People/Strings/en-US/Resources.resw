@@ -454,6 +454,22 @@
   <data name="EngineNotice_default_timer_you" xml:space="preserve"><value>You use a default timer for disappearing messages in new chats. New messages will disappear from this chat {0} after they're sent, except when kept.</value><comment>The same notice when the user set the default. {0} how long, such as "90 days"</comment></data>
   <data name="EngineNotice_ephemeral" xml:space="preserve"><value>{0} updated the message timer. New messages will disappear from this chat {1} after they're sent, except when kept.</value><comment>The timer turned on or changed, as Android words it (UX-CHAT-108). {0} who ("You" for the user), {1} how long, such as "24 hours" or "7 days"</comment></data>
   <data name="EngineDownloadTryAgain.Content" xml:space="preserve"><value>Try again</value><comment>UX-CHAT-34: the download error bar's button, only after "Your phone didn't respond". Asks the phone for the file once more (C3b retest 3).</comment></data>
+  <data name="EngineRecord.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Record a voice note</value><comment>D4b, UX-CHAT-116: the microphone button in Send's place while the box is empty</comment></data>
+  <data name="EngineRecord.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Record a voice note</value></data>
+  <data name="EngineVoiceDelete.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Delete voice note</value><comment>D4b, UX-CHAT-116: the record bar; it asks nothing, as on the phone</comment></data>
+  <data name="EngineVoiceDelete.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Delete voice note</value></data>
+  <data name="EngineVoiceListen.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Listen</value><comment>D4b: the record bar while paused; plays what is recorded</comment></data>
+  <data name="EngineVoiceListen.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Listen</value></data>
+  <data name="EngineVoiceRecordPause.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Pause</value><comment>D4b: the record bar while recording</comment></data>
+  <data name="EngineVoiceRecordPause.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Pause</value></data>
+  <data name="EngineVoiceResume.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Record more</value><comment>D4b: the record bar while paused; records on after what is there</comment></data>
+  <data name="EngineVoiceResume.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Record more</value></data>
+  <data name="EngineVoiceSend.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send voice note</value><comment>D4b: the record bar</comment></data>
+  <data name="EngineVoiceSend.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send voice note</value></data>
+  <data name="EngineMicrophoneSettings.Content" xml:space="preserve"><value>Microphone settings</value><comment>D4b, UX-CHAT-116: opens Windows' microphone privacy page; only when People's access is off</comment></data>
+  <data name="EngineMicrophoneDenied" xml:space="preserve"><value>People can't use your microphone. Turn it on for People in Windows' microphone settings.</value><comment>D4b, UX-CHAT-116: the Warning bar when the user or Windows turned the microphone off</comment></data>
+  <data name="EngineMicrophoneNone" xml:space="preserve"><value>No microphone found. Connect one and try again.</value><comment>D4b, UX-CHAT-116</comment></data>
+  <data name="EngineMicrophoneFailed" xml:space="preserve"><value>The microphone didn't start. Try again, or check it in Windows' sound settings.</value><comment>D4b, UX-CHAT-116: any other failure</comment></data>
   <data name="EngineMessageBox.PlaceholderText" xml:space="preserve"><value>Type a message</value><comment>The new core's message box (plan-09 D1)</comment></data>
   <data name="EngineMessageBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Message</value></data>
   <data name="EngineSend.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send</value></data>
@@ -478,6 +494,44 @@
   <data name="EngineDownload" xml:space="preserve"><value>Download {0}</value></data>
   <data name="EngineDownloadSized" xml:space="preserve"><value>Download {0}, {1}</value></data>
   <data name="EngineDownloading" xml:space="preserve"><value>Downloading {0}</value></data>
+  <data name="EngineUploading" xml:space="preserve"><value>Sending {0}</value></data>
+  <data name="EngineCancelDownload" xml:space="preserve"><value>Cancel download</value></data>
+  <data name="EngineCancelUpload" xml:space="preserve"><value>Cancel sending</value></data>
+  <data name="EngineSendAgainButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send again</value></data>
+  <data name="EngineSendAgainButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send again</value></data>
+  <data name="EngineAttachMedia.Text" xml:space="preserve"><value>Photos and videos</value><comment>D4b: the attach menu</comment></data>
+  <data name="EngineAttachDocument.Text" xml:space="preserve"><value>Document</value><comment>D4b: the attach menu; any file, sent as it is</comment></data>
+  <data name="EngineSendPanelClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close</value></data>
+  <data name="EngineSendPanelClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Close (Esc)</value></data>
+  <data name="EngineSendPanelNoPreview.Text" xml:space="preserve"><value>No preview available</value></data>
+  <data name="EngineCaptionBox.PlaceholderText" xml:space="preserve"><value>Add a caption</value></data>
+  <data name="EngineCaptionBox.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Caption</value></data>
+  <data name="EngineSendFilesButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send</value></data>
+  <data name="EngineSendFilesButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send</value></data>
+  <data name="EngineSendPanelStrip.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Files to send</value></data>
+  <data name="EngineSendPanelRemove.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove</value></data>
+  <data name="EngineSendPanelRemove.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Remove</value></data>
+  <data name="EngineSendPanelAdd.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Add files</value></data>
+  <data name="EngineSendPanelAdd.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Add files</value></data>
+  <data name="EngineFileNotSent" xml:space="preserve"><value>A file wasn&apos;t sent. Attach it again to try once more.</value><comment>Under the message box</comment></data>
+  <data name="EngineFilesNotSent" xml:space="preserve"><value>{0} files weren&apos;t sent. Attach them again to try once more.</value><comment>Under the message box. {0} is a number of files, 2 or more.</comment></data>
+  <data name="EngineVideoPreparing" xml:space="preserve"><value>Preparing the video to send in HD…</value><comment>Under the message box while a video is copied at 720p for HD (D4b)</comment></data>
+  <data name="EngineVideosPreparing" xml:space="preserve"><value>Preparing {0} videos to send in HD…</value><comment>Under the message box; {0} is 2 or more</comment></data>
+  <data name="EngineDropCaption" xml:space="preserve"><value>Send in this chat</value><comment>Beside the pointer while files are dragged over the chat</comment></data>
+  <data name="EnginePastedPicture" xml:space="preserve"><value>Pasted picture</value><comment>The name of a picture pasted from the clipboard</comment></data>
+  <data name="EngineAsDocumentsTitle" xml:space="preserve"><value>These files are too large to send as videos or audio</value><comment>UX-CHAT-33</comment></data>
+  <data name="EngineAsDocumentBody" xml:space="preserve"><value>You can send it as a document instead. It won&apos;t play in the chat until it&apos;s downloaded.</value><comment>UX-CHAT-33</comment></data>
+  <data name="EngineAsDocumentsBody" xml:space="preserve"><value>You can send them as documents instead. They won&apos;t play in the chat until they&apos;re downloaded.
+{0}</value><comment>UX-CHAT-33. {0} is a list of file names, one per line</comment></data>
+  <data name="EngineAsDocumentsPrimary" xml:space="preserve"><value>Send as documents</value></data>
+  <data name="EngineTooLargeManyTitle" xml:space="preserve"><value>Some files can&apos;t be sent</value><comment>UX-CHAT-33</comment></data>
+  <data name="EngineTooLargeBody" xml:space="preserve"><value>WhatsApp can send files up to {0}. {1} wasn&apos;t added.</value><comment>{0} is a size, such as "2 GB"; {1} a file name</comment></data>
+  <data name="EngineTooLargeManyBody" xml:space="preserve"><value>WhatsApp can send files up to {0}. These weren&apos;t added:
+{1}</value><comment>{0} is a size; {1} a list of file names, one per line</comment></data>
+  <data name="EngineFilesOverMost" xml:space="preserve"><value>Up to {0} files can go at once. The rest weren&apos;t added.</value><comment>{0} is 30</comment></data>
+  <data name="EngineSendHdLabel.Text" xml:space="preserve"><value>HD</value><comment>UX-CHAT-35: the panel's HD button, as WhatsApp labels it</comment></data>
+  <data name="EngineSendHdButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send in HD</value></data>
+  <data name="EngineSendHdButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send photos and videos in HD: a sharper copy goes after each</value></data>
   <data name="EngineOpenPhoto" xml:space="preserve"><value>Open photo</value></data>
   <data name="EnginePlayVideo" xml:space="preserve"><value>Play video</value></data>
   <data name="EngineOpenPlace" xml:space="preserve"><value>{0}. Open in maps</value></data>
@@ -488,6 +542,8 @@
   <data name="MapServiceGoogle.Content" xml:space="preserve"><value>Google Maps</value></data>
   <data name="MapServiceBing.Content" xml:space="preserve"><value>Bing Maps</value></data>
   <data name="MapServiceOsm.Content" xml:space="preserve"><value>OpenStreetMap</value></data>
+  <data name="EngineViewerPin" xml:space="preserve"><value>Pin</value><comment>The viewer's button: pins the photo or video shown, one of an album too (joined-build test)</comment></data>
+  <data name="EngineViewerUnpin" xml:space="preserve"><value>Unpin</value></data>
   <data name="EngineViewerSave.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Save as</value></data>
   <data name="EngineViewerSave.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Save as (Ctrl+S)</value></data>
   <data name="EngineViewerClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close</value></data>
@@ -604,10 +660,8 @@
   <data name="EngineMenuPin.Text" xml:space="preserve"><value>Pin</value></data>
   <data name="EngineMenuUnpin.Text" xml:space="preserve"><value>Unpin</value></data>
   <data name="EngineMenuInfo.Text" xml:space="preserve"><value>Info</value><comment>The user's own message's menu: opens message info (plan-09 D3, UX-CHAT-115)</comment></data>
-  <data name="EngineInfoTitle.Text" xml:space="preserve"><value>Message info</value><comment>The message info pane's title (UX-CHAT-115)</comment></data>
-  <data name="EngineInfoPane.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Message info</value></data>
-  <data name="EngineInfoClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close message info</value></data>
-  <data name="EngineInfoClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Close</value></data>
+  <data name="EngineInfoDialog.Title" xml:space="preserve"><value>Message info</value><comment>The message info dialog's title (UX-CHAT-115)</comment></data>
+  <data name="EngineInfoDialog.CloseButtonText" xml:space="preserve"><value>Close</value></data>
   <data name="EngineInfoRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Reading message info</value></data>
   <data name="EngineInfoPlayedBy" xml:space="preserve"><value>Played by</value><comment>Message info, a group's voice note (UX-CHAT-115)</comment></data>
   <data name="EngineInfoReadBy" xml:space="preserve"><value>Read by</value></data>

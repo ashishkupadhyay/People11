@@ -286,6 +286,16 @@ public sealed class ChatRowTextTests
         Assert.AreEqual(PeopleIcons.Photo, ChatRowText.PreviewIcon(mixed, Text), "an album with photos has the photo's icon");
     }
 
+    /// <summary>The same count in the list, the album's bubble and the pinned bar (joined-build test: "2 photos").</summary>
+    [TestMethod]
+    public void AlbumCount_CountsPhotosAndVideos()
+    {
+        Assert.AreEqual("2 photos", ChatRowText.AlbumCount(2, 0, Text));
+        Assert.AreEqual("1 photo, 1 video", ChatRowText.AlbumCount(1, 1, Text));
+        Assert.AreEqual("3 videos", ChatRowText.AlbumCount(0, 3, Text));
+        Assert.AreEqual(string.Empty, ChatRowText.AlbumCount(0, 0, Text), "an album whose items all went");
+    }
+
     /// <summary>C4 item 4: a reaction newer than the last message is the row's whole line.</summary>
     [TestMethod]
     public void Preview_ANewerReactionIsTheLine()

@@ -146,11 +146,17 @@ public static class ChatRowText
     private static string? AlbumLine(PreviewRow preview, Func<string, string> text)
     {
         if (preview.Album is not { } album || album.Photos + album.Videos < 2 || !string.IsNullOrWhiteSpace(preview.Text)) return null;
+        return AlbumCount(album.Photos, album.Videos, text);
+    }
+
+    /// <summary>"3 photos", "1 photo, 1 video": an album counted, in the list, its bubble and the pinned bar.</summary>
+    public static string AlbumCount(int photos, int videos, Func<string, string> text)
+    {
         var culture = CultureInfo.CurrentCulture;
         string Count(int n, string one, string many) => n == 1 ? text(one) : string.Format(culture, text(many), n);
-        var photos = album.Photos > 0 ? Count(album.Photos, AlbumPhotoOne, AlbumPhotoMany) : null;
-        var videos = album.Videos > 0 ? Count(album.Videos, AlbumVideoOne, AlbumVideoMany) : null;
-        return photos is null ? videos : videos is null ? photos : string.Format(culture, text(AlbumBoth), photos, videos);
+        var p = photos > 0 ? Count(photos, AlbumPhotoOne, AlbumPhotoMany) : null;
+        var v = videos > 0 ? Count(videos, AlbumVideoOne, AlbumVideoMany) : null;
+        return p is null ? v ?? string.Empty : v is null ? p : string.Format(culture, text(AlbumBoth), p, v);
     }
 
     /// <summary>

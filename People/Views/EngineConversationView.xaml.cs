@@ -89,10 +89,15 @@ public sealed partial class EngineConversationView : UserControl
         if (Viewer is { IsOpen: true } viewer) viewer.KeepOnly(ViewModel.Items);
     }
 
-    /// <summary>Hidden to the tray: nothing plays where nobody can see or stop it.</summary>
+    /// <summary>
+    /// Hidden to the tray: nothing plays where nobody can see or stop it, and a voice note being recorded
+    /// pauses and waits (D4b, UX-CHAT-116); the microphone isn't held for a window nobody sees.
+    /// </summary>
     private void OnAppWindowChanged(Microsoft.UI.Windowing.AppWindow sender, Microsoft.UI.Windowing.AppWindowChangedEventArgs args)
     {
-        if (args.DidVisibilityChange && !sender.IsVisible) CloseViewer();
+        if (!args.DidVisibilityChange || sender.IsVisible) return;
+        CloseViewer();
+        ViewModel.Composer.PauseVoice();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
@@ -108,6 +113,8 @@ public sealed partial class EngineConversationView : UserControl
         // A delete for me waiting for its Undo goes now.
         CloseUndo();
         WatchComposer(false);
+        // The panel's first caption goes back in the box, to be kept with the draft (D4b).
+        ViewModel.Composer.CloseAttachments();
         // Another page: what was typed is kept (D1), and the chat list shows it (D2).
         _ = ViewModel.Composer.SaveNowAsync(leaving: true);
         // Another page: the viewer closes with the chat it was opened from.
@@ -512,11 +519,21 @@ public sealed partial class EngineConversationView : UserControl
             ConnectedAnimationService.GetForCurrentView().PrepareToAnimate(EngineMediaViewer.OpenAnimation, picture);
         }
         if (Viewer is null) FindName(nameof(Viewer));
-        if (Viewer is not null) Viewer.AlbumPlace ??= ViewModel.AlbumPlaceOf;
+        if (Viewer is not null && Viewer.AlbumPlace is null)
+        {
+            Viewer.AlbumPlace = ViewModel.AlbumPlaceOf;
+            Viewer.CanPin = ViewModel.CanPin;
+            Viewer.PinClicked += Viewer_PinClicked;
+        }
         Viewer?.Open(ViewModel.ViewerItems(), item, sender as Control);
     }
 
     internal void CancelDownload_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.CancelDownload();
+
+    internal void SendAgain_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is { } item) _ = ViewModel.SendAgainAsync(item);
+    }
 
     internal void Voice_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.PlayVoice();
 

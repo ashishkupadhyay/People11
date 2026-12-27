@@ -41,7 +41,7 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     public long Chat { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanSend))]
+    [NotifyPropertyChangedFor(nameof(CanSend), nameof(CanRecord))]
     public partial string Text { get; set; } = string.Empty;
 
     /// <summary>The message the text answers: the bar above the box shows it, with its close button (D2).</summary>
@@ -52,7 +52,7 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     public bool IsReplying => Replying is not null;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanWrite), nameof(CantWrite), nameof(CanSend))]
+    [NotifyPropertyChangedFor(nameof(CanWrite), nameof(CantWrite), nameof(CanSend), nameof(CanRecord), nameof(ShowsBox))]
     public partial ChatWriting Writing { get; private set; }
 
     /// <summary>The last send failed before the core stored it: the text is back in the box, and this says why.</summary>
@@ -60,7 +60,7 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
     [NotifyPropertyChangedFor(nameof(HasProblem))]
     public partial EngineError? Problem { get; private set; }
 
-    public bool HasProblem => Problem is not null;
+    public bool HasProblem => Problem is not null || FilesNotSent > 0;
 
     /// <summary>The box shows: a chat is open and the user can write there.</summary>
     public bool CanWrite => Chat != 0 && Writing == ChatWriting.Yes;
@@ -92,9 +92,12 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         Unsaved? draft;
         lock (_lock) draft = _unsaved.GetValueOrDefault(chat);
         Set(draft?.Text ?? string.Empty, draft?.Quoted);
+        ShowVoice(chat);
         OnPropertyChanged(nameof(CanWrite));
         OnPropertyChanged(nameof(CantWrite));
         OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(CanRecord));
+        OnPropertyChanged(nameof(ShowsBox));
     }
 
     /// <summary>
@@ -141,15 +144,22 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         if (Chat == 0) return;
         // An edit ends unsaved; the draft under it is what is kept.
         CancelEdit();
+        // The preview's files go; its first caption is back in the box, and kept as the draft (D4b).
+        CloseAttachments();
+        // A voice note being recorded pauses and waits as this chat's (D4b).
+        ParkVoice();
         StopTyping();
         DropLink();
         _linkClosed = null;
         _ = SaveLeavingAsync();
         Chat = 0;
+        Voice = null;
         Set(string.Empty, null);
         OnPropertyChanged(nameof(CanWrite));
         OnPropertyChanged(nameof(CantWrite));
         OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(CanRecord));
+        OnPropertyChanged(nameof(ShowsBox));
     }
 
     /// <summary>
@@ -162,7 +172,12 @@ public sealed partial class Composer(IEngineClient engine, ILogger? logger = nul
         if (Chat == 0) return Task.CompletedTask;
         // The window lost focus or the chat goes off the screen: the user stopped typing here (D2).
         StopTyping();
-        if (leaving) return SaveLeavingAsync();
+        if (leaving)
+        {
+            // Another page: a recording pauses, as it does when the chat changes (D4b).
+            ParkVoice();
+            return SaveLeavingAsync();
+        }
         CancelSaveLater();
         Unsaved? unsaved;
         lock (_lock) unsaved = _unsaved.GetValueOrDefault(Chat);

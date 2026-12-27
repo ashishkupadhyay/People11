@@ -32,17 +32,24 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel VerticalAlignment="Center" Spacing="2">
                 <TextBlock x:Name="SenderText" Style="{ThemeResource BodyStrongTextBlockStyle}" TextTrimming="CharacterEllipsis" MaxLines="1" />
                 <TextBlock x:Name="TimeText" Style="{ThemeResource CaptionTextBlockStyle}"
                            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
-            <Button x:Name="SaveButton" x:Uid="EngineViewerSave" Grid.Column="1" Click="Save_Click"
+            <!-- Pin or Unpin the photo or video shown: one photo of an album is pinned here, the whole album from
+                 its menu (joined-build test). Its words follow the shown item's pin. -->
+            <Button x:Name="PinButton" Grid.Column="1" Click="Pin_Click" Visibility="Collapsed"
+                    AutomationProperties.AutomationId="EngineViewerPinBtn">
+                <FontIcon x:Name="PinGlyph" Glyph="&#xE718;" FontSize="16" />
+            </Button>
+            <Button x:Name="SaveButton" x:Uid="EngineViewerSave" Grid.Column="2" Click="Save_Click"
                     AutomationProperties.AutomationId="EngineViewerSaveBtn">
                 <FontIcon Glyph="&#xE74E;" FontSize="16" />
             </Button>
-            <Button x:Uid="EngineViewerClose" Grid.Column="2" Click="Close_Click"
+            <Button x:Uid="EngineViewerClose" Grid.Column="3" Click="Close_Click"
                     AutomationProperties.AutomationId="EngineViewerCloseBtn">
                 <FontIcon Glyph="&#xE711;" FontSize="16" />
             </Button>

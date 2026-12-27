@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using People.Core.Engine;
@@ -124,11 +125,15 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     [ObservableProperty] public partial bool HasQuote { get; private set; }
 
+    private MessageRow? CopiedRow => Album is { } album
+        ? ConversationAlbums.CaptionOf(album.Items.Select(tile => tile.Row).OfType<MessageRow>().ToList())
+        : Row;
+
     /// <summary>
     /// What the menu's Copy copies (UX-CHAT-18, D2 test): the words or caption, mentions as names as the
-    /// bubble shows them; null when the message has none.
+    /// bubble shows them; null when the message has none. A grid: the album's caption, whichever item has it.
     /// </summary>
-    public string? CopyText => !IsNotice && Row is { Revoked: false } row && (row.Text ?? row.Caption) is { Length: > 0 } words
+    public string? CopyText => !IsNotice && CopiedRow is { Revoked: false } row && (row.Text ?? row.Caption) is { Length: > 0 } words
         ? MessageWords.Named(row, words, Text)
         : null;
 
@@ -183,7 +188,9 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     [ObservableProperty] public partial string CardTitle { get; private set; } = string.Empty;
 
-    [ObservableProperty] public partial string CardDetail { get; private set; } = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DetailLine))]
+    public partial string CardDetail { get; private set; } = string.Empty;
 
     /// <summary>A People Icons glyph in place of the Segoe one (<see cref="PeopleIcons"/>), or empty (UX-CHAT-70).</summary>
     [ObservableProperty] public partial string CardIcon { get; private set; } = string.Empty;
@@ -268,7 +275,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     /// <summary>Where the message's photo, video, sticker or document is.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPill), nameof(IsDownloading), nameof(ShowPlay), nameof(IsHere), nameof(ShowPicturePlaceholder))]
+    [NotifyPropertyChangedFor(nameof(ShowPill), nameof(IsDownloading), nameof(ShowPlay), nameof(IsHere), nameof(ShowPicturePlaceholder),
+        nameof(IsUploading), nameof(ShowsRing), nameof(ShowsRetry), nameof(RingCancelName), nameof(DetailLine))]
     public partial FileShow File { get; private set; }
 
     /// <summary>Not here: the pill with the download glyph and the size (UX-CHAT-40).</summary>
@@ -276,10 +284,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     public bool IsDownloading => File == FileShow.Downloading;
 
-    public bool IsHere => File == FileShow.Here;
+    /// <summary>The file is in the folder: also the user's own while it uploads, so it opens in the viewer meanwhile (D4b).</summary>
+    public bool IsHere => File is FileShow.Here or FileShow.Uploading;
 
     /// <summary>A video that is here: the play glyph on its picture.</summary>
-    public bool ShowPlay => IsHere && IsVideo;
+    public bool ShowPlay => File == FileShow.Here && IsVideo;
 
     public bool IsVideo { get; private set; }
 
@@ -447,8 +456,14 @@ public sealed partial class MessageItemViewModel : ObservableObject
         }
     }
 
+    /// <summary>The ring's cross: it stops the download, or the user's own file's upload (UX-CHAT-32).</summary>
     public void CancelDownload()
     {
+        if (IsUploading)
+        {
+            _host.CancelUpload(this);
+            return;
+        }
         if (IsDownloading && Row is { } row) _host.Media.Cancel(row.Id);
     }
 
@@ -467,6 +482,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         }
         DownloadPercent = Math.Max(DownloadPercent, Math.Clamp(100.0 * written / total, 0, 100));
         IsProgressKnown = true;
+        SetTransferText(written, total);
     }
 
     /// <summary>The viewer shows this item or one next to it: only then is its full picture decoded.</summary>
@@ -483,6 +499,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         _asked = asked;
         DownloadPercent = 0;
         IsProgressKnown = false;
+        TransferText = string.Empty;
         ShowFile(row);
         _host.DownloadStarted(this, asked);
         try
@@ -513,7 +530,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
         var path = _host.Media.PathOf(media) ?? (media.State == MediaState.Here ? null : _downloadedPath);
         if (path is not null && !System.IO.File.Exists(path)) path = null;
         FilePath = path;
-        File = _downloading ? FileShow.Downloading : path is not null ? FileShow.Here : FileShow.Pill;
+        File = _downloading ? FileShow.Downloading
+            : path is not null && IsMine && media.Uploading ? FileShow.Uploading
+            : path is not null ? FileShow.Here
+            : FileShow.Pill;
+        if (File != FileShow.Uploading) _uploadPhase = null;
         SharpPath = path is not null && HasPicture && !IsVideo && EngineMedia.MayDecode(media) ? path : null;
         IsTooLarge = path is not null && HasPicture && !IsVideo && SharpPath is null;
         VideoFramePath = KeptFrame(path);
@@ -536,6 +557,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
             FileShow.Here when row.Kind == MessageKind.Sticker => MessageText.KindWord(row.Kind, Text),
             FileShow.Here => Text("EngineOpenPhoto"),
             FileShow.Downloading => string.Format(CultureInfo.CurrentCulture, Text("EngineDownloading"), kind),
+            FileShow.Uploading => string.Format(CultureInfo.CurrentCulture, Text("EngineUploading"), kind),
             _ => FileSize.Length > 0 ? string.Format(CultureInfo.CurrentCulture, Text("EngineDownloadSized"), kind, FileSize) : string.Format(CultureInfo.CurrentCulture, Text("EngineDownload"), kind),
         };
         if (IsVoice)
@@ -804,6 +826,8 @@ public enum FileShow
     Pill,
     Downloading,
     Here,
+    /// <summary>The user's own file, here, on its way to WhatsApp's server (D4b): the ring with Cancel (UX-CHAT-32).</summary>
+    Uploading,
 }
 
 /// <summary>What every item of one open chat needs to know.</summary>

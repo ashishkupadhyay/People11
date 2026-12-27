@@ -6,12 +6,12 @@ namespace People.ViewModels.Engine;
 
 /// <summary>
 /// Message info (plan-09 D3, F-MSG-08, UX-CHAT-115): "Info" in the menu of the user's own messages
-/// opens a pane beside the chat (plan D3/D4 choice C), as WhatsApp Web's "Message info" does. Others'
+/// opens it in a dialog (joined-build test; first a pane beside the chat, plan D3/D4 choice C). Others'
 /// messages have none, as on the phone (choice D); nor has the chat with oneself.
 /// </summary>
 public sealed partial class EngineConversationViewModel
 {
-    /// <summary>The open pane, or null.</summary>
+    /// <summary>The open info, or null.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsInfoOpen))]
     public partial MessageInfoViewModel? Info { get; private set; }
@@ -33,7 +33,7 @@ public sealed partial class EngineConversationViewModel
 
     public void CloseInfo() => Info = null;
 
-    /// <summary>After a sync: the pane reads again when its message's row changed, and closes when the message went.</summary>
+    /// <summary>After a sync: the info reads again when its message's row changed, and closes when the message went.</summary>
     private void RefreshInfo()
     {
         if (Info is not { MessageId: > 0 } info) return;
