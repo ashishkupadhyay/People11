@@ -46,7 +46,7 @@ public sealed class ComposerTypingTests
     }
 
     [TestMethod]
-    public async Task Typing_GoesOnceWhileTypingAndPausedAfterAPause()
+    public Task Typing_GoesOnceWhileTypingAndPausedAfterAPause() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var composer = new Composer(engine);
@@ -58,10 +58,10 @@ public sealed class ComposerTypingTests
         await WaitForAsync(() => engine.Typing.Count == 2);
         Assert.AreEqual((Ana, false), engine.Typing[1], "a pause: \"paused\"");
         Assert.AreEqual(0, composer.TypingIn);
-    }
+    });
 
     [TestMethod]
-    public async Task Typing_EndsOnSendLeaveAndLostFocus_AndAnEmptyBox()
+    public Task Typing_EndsOnSendLeaveAndLostFocus_AndAnEmptyBox() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var composer = new Composer(engine);
@@ -82,7 +82,7 @@ public sealed class ComposerTypingTests
         composer.Show(Group, ChatWriting.Yes);
         Assert.AreEqual((Ana, false), engine.Typing[^1], "another chat opened");
         Assert.AreEqual(0, composer.TypingIn);
-    }
+    });
 
     [TestMethod]
     public void Typing_NeverForADraftTheBoxGetsByItself()
@@ -97,7 +97,7 @@ public sealed class ComposerTypingTests
     }
 
     [TestMethod]
-    public async Task Link_TypedShowsItsPreviewAndGoesWithTheText()
+    public Task Link_TypedShowsItsPreviewAndGoesWithTheText() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var links = new Links(new SentLink("", "Made up title", "Made up words", [0xFF, 0xD8, 0xFF]));
@@ -113,10 +113,10 @@ public sealed class ComposerTypingTests
         await composer.SendAsync();
         Assert.AreEqual("Made up title", engine.SentLinks.Single()?.Title);
         Assert.IsFalse(composer.HasLink, "the bar goes with the text");
-    }
+    });
 
     [TestMethod]
-    public async Task Link_ThePlaceholderThenTheWordsThenThePicture()
+    public Task Link_ThePlaceholderThenTheWordsThenThePicture() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var links = new Links(new SentLink("", "Made up title", null, [0xFF, 0xD8, 0xFF]), pictureTakes: TimeSpan.FromMilliseconds(400));
@@ -137,10 +137,10 @@ public sealed class ComposerTypingTests
         Assert.IsNotNull(composer.Link!.Thumbnail);
         Assert.IsFalse(composer.LinkShimmers);
         Assert.IsTrue(composer.ShowsLinkBar);
-    }
+    });
 
     [TestMethod]
-    public async Task Link_NoPreviewThePlaceholderGoesQuietly()
+    public Task Link_NoPreviewThePlaceholderGoesQuietly() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var links = new Links(null);
@@ -151,10 +151,10 @@ public sealed class ComposerTypingTests
         await WaitForAsync(() => !composer.ShowsLinkBar);
         Assert.IsFalse(composer.LinkShimmers);
         Assert.IsFalse(composer.HasLink);
-    }
+    });
 
     [TestMethod]
-    public async Task Link_ASendWhileThePictureComesTakesTheWords()
+    public Task Link_ASendWhileThePictureComesTakesTheWords() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var links = new Links(new SentLink("", "Words only", null, [0xFF, 0xD8, 0xFF]), pictureTakes: TimeSpan.FromSeconds(5));
@@ -168,10 +168,10 @@ public sealed class ComposerTypingTests
         Assert.AreEqual("Words only", engine.SentLinks.Single()?.Title);
         Assert.IsNull(engine.SentLinks.Single()?.Thumbnail);
         Assert.IsFalse(composer.ShowsLinkBar, "the bar goes with the text");
-    }
+    });
 
     [TestMethod]
-    public async Task Link_ClosedDoesntComeBackOrGo()
+    public Task Link_ClosedDoesntComeBackOrGo() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var links = new Links(new SentLink("", "Made up", null, null));
@@ -186,10 +186,10 @@ public sealed class ComposerTypingTests
         Assert.HasCount(1, links.Asked);
         await composer.SendAsync();
         Assert.IsNull(engine.SentLinks.Single(), "the user closed it");
-    }
+    });
 
     [TestMethod]
-    public async Task Link_ASendWaitsAMomentForAFetchStillRunning()
+    public Task Link_ASendWaitsAMomentForAFetchStillRunning() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var slow = new Links(new SentLink("", "Late", null, null), TimeSpan.FromSeconds(5));
@@ -202,10 +202,10 @@ public sealed class ComposerTypingTests
         Assert.IsLessThan(2_000, Environment.TickCount64 - started, "sending doesn't wait for a slow page");
         Assert.IsNull(engine.SentLinks.Single(), "it goes without");
         Assert.AreEqual("https://example.com/slow", engine.Sent.Single().Text);
-    }
+    });
 
     [TestMethod]
-    public async Task Link_NotForADraftPlainHttpOrWhenTurnedOff()
+    public Task Link_NotForADraftPlainHttpOrWhenTurnedOff() => UiThread.RunAsync(async () =>
     {
         var engine = new FakeEngine();
         var links = new Links(new SentLink("", "Made up", null, null));
@@ -218,5 +218,5 @@ public sealed class ComposerTypingTests
         await Task.Delay(80);
         Assert.IsEmpty(links.Asked, "a draft, plain http, and the setting off");
         Assert.IsFalse(composer.HasLink);
-    }
+    });
 }

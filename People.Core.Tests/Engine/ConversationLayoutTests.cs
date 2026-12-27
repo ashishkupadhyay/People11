@@ -28,6 +28,120 @@ public sealed class ConversationLayoutTests
         Assert.AreEqual("| 1< 3>", Shape(ConversationLayout.Build(rows, MessagePlace.Start, 0, true, Zone)));
     }
 
+    private static MessageRow Photo(long id, long tsMs, string? album, long sender = 7, MessageKind kind = MessageKind.Image) =>
+        Msg(id, tsMs, sender, text: null, kind: kind) with
+        {
+            Text = null,
+            Details = album is null ? null : System.Text.Json.JsonDocument.Parse($$"""{"album":"{{album}}"}""").RootElement.Clone(),
+        };
+
+    private static string Albums(IReadOnlyList<ConversationEntry> entries) => string.Join(" ", entries.Where(e => e.Kind == EntryKind.Message)
+        .Select(e => e.Album is { } album ? $"[{string.Join(",", album.Select(r => r.Id))}]" : e.Key.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+    /// <summary>D4a: two or more of one album, one after the other, are one entry; the newest's time shows.</summary>
+    [TestMethod]
+    public void Build_AlbumOfTwoOrMoreIsOneEntry()
+    {
+        var rows = new[]
+        {
+            Photo(1, Day + Minute, "A"), Photo(2, Day + Minute + 1, "A"), Photo(3, Day + Minute + 2, "A", kind: MessageKind.Video),
+            Msg(4, Day + 2 * Minute), Photo(5, Day + 3 * Minute, "B"), Photo(6, Day + 3 * Minute + 1, "B"), Photo(7, Day + 3 * Minute + 2, "C"),
+        };
+
+        var entries = ConversationLayout.Build(rows, MessagePlace.Start, 0, true, Zone);
+
+        Assert.AreEqual("[1,2,3] 4 [5,6] 7", Albums(entries));
+        var album = entries.First(e => e.Album is not null);
+        Assert.AreEqual(1L, album.Key, "the first item's ID, which stays as more come");
+        Assert.AreEqual(3L, album.Row!.Id, "the newest, whose time shows");
+        Assert.IsTrue(album.StartsRun);
+        Assert.IsFalse(album.EndsRun, "the text of the same sender after it joins the run");
+    }
+
+    /// <summary>D4a: another sender, a day line, a deleted item or the unread line ends an album.</summary>
+    [TestMethod]
+    public void Build_AlbumBreaksWhereItShould()
+    {
+        var rows = new[]
+        {
+            Photo(1, Day + Minute, "A"), Photo(2, Day + Minute + 1, "A", sender: 8), Photo(3, Day + Minute + 2, "A"),
+            Photo(4, 2 * Day - 1, "C"), Photo(5, 2 * Day + 1, "C"),
+            Photo(6, 3 * Day, "D"), Photo(7, 3 * Day + 1, "D") with { Revoked = true }, Photo(8, 3 * Day + 2, "D"),
+        };
+
+        Assert.AreEqual("1 2 3 4 5 6 7 8", Albums(ConversationLayout.Build(rows, MessagePlace.Start, 0, true, Zone)));
+
+        var many = new[] { Photo(1, Day, "A"), Photo(2, Day + 1, "A"), Photo(3, Day + 2, "A"), Photo(4, Day + 3, "A") };
+        var read = many[1].Place;
+        Assert.AreEqual("[1,2] [3,4]", Albums(ConversationLayout.Build(many, read, 2, true, Zone)), "the unread line splits it");
+    }
+
+    /// <summary>
+    /// The phone's caption rule (Ashish's tests, 27 Dec): no caption or one caption, wherever it is, keeps
+    /// one grid; captions on two or more items leave every item alone, also those without one, and an
+    /// edit that takes one away makes the grid again.
+    /// </summary>
+    [TestMethod]
+    public void Build_AlbumIsOneGridWithAtMostOneCaption()
+    {
+        static MessageRow[] Three(params string?[] captions) =>
+            captions.Select((caption, at) => Photo(at + 1, Day + at, "A") with { Caption = caption }).ToArray();
+
+        Assert.AreEqual("[1,2,3]", Albums(ConversationLayout.Build(Three(null, null, null), MessagePlace.Start, 0, true, Zone)));
+        Assert.AreEqual("[1,2,3]", Albums(ConversationLayout.Build(Three("made-up words", null, null), MessagePlace.Start, 0, true, Zone)), "first captioned");
+        Assert.AreEqual("[1,2,3]", Albums(ConversationLayout.Build(Three(null, null, "made-up words"), MessagePlace.Start, 0, true, Zone)), "last captioned");
+        Assert.AreEqual("1 2 3", Albums(ConversationLayout.Build(Three("made up", null, "more words"), MessagePlace.Start, 0, true, Zone)),
+            "two captions: all three alone, the middle one too");
+        Assert.AreEqual("1 2 3", Albums(ConversationLayout.Build(Three(null, "made up", "more words"), MessagePlace.Start, 0, true, Zone)),
+            "and not the first alone with the other two a grid");
+        Assert.AreEqual("[1,2,3]", Albums(ConversationLayout.Build(Three(null, "made up", "  "), MessagePlace.Start, 0, true, Zone)),
+            "a caption edited away: one grid again");
+
+        var captioned = ConversationAlbums.CaptionOf(Three(null, "made up", null));
+        Assert.AreEqual(2L, captioned?.Id, "the grid's caption is its one captioned item's");
+    }
+
+    /// <summary>
+    /// The grid's layout from the first item's stored sides (Ashish's phone, 27 Dec): two tall side by
+    /// side, two wide one above the other, three by the first one's shape, four or more two by two. No
+    /// sides stored: the old look. A square counts as tall.
+    /// </summary>
+    [TestMethod]
+    public void LayoutOf_TheFirstItemsStoredShapeChooses()
+    {
+        static MessageRow Sized(long id, long? width, long? height) => Photo(id, Day + id, "A") with
+        {
+            Media = new MediaRow(MediaState.Remote, false, "image/jpeg", null, null, width, height, null, null, null),
+        };
+        MessageRow[] Of(params (long? W, long? H)[] sides) => sides.Select((side, at) => Sized(at + 1, side.W, side.H)).ToArray();
+
+        Assert.AreEqual(AlbumLayout.TwoTall, ConversationAlbums.LayoutOf(Of((720, 1280), (720, 1280))));
+        Assert.AreEqual(AlbumLayout.TwoWide, ConversationAlbums.LayoutOf(Of((1280, 720), (1280, 720))));
+        Assert.AreEqual(AlbumLayout.TwoWide, ConversationAlbums.LayoutOf(Of((1280, 720), (720, 1280))), "a mixed pair: the first decides (open)");
+        Assert.AreEqual(AlbumLayout.ThreeWideFirst, ConversationAlbums.LayoutOf(Of((1280, 720), (720, 1280), (720, 1280))));
+        Assert.AreEqual(AlbumLayout.ThreeTallFirst, ConversationAlbums.LayoutOf(Of((720, 1280), (1280, 720), (1280, 720))));
+        Assert.AreEqual(AlbumLayout.ThreeTallFirst, ConversationAlbums.LayoutOf(Of((800, 800), (1280, 720), (1280, 720))), "a square counts as tall");
+        Assert.AreEqual(AlbumLayout.Four, ConversationAlbums.LayoutOf(Of((1280, 720), (1280, 720), (1280, 720), (1280, 720), (1, 1), (1, 1))));
+        Assert.AreEqual(AlbumLayout.TwoTall, ConversationAlbums.LayoutOf(Of((null, null), (1280, 720))), "no sides: side by side, as before");
+        Assert.AreEqual(AlbumLayout.ThreeWideFirst, ConversationAlbums.LayoutOf(Of((0, 0), (1, 2), (1, 2))), "no sides: a wide top, as before");
+    }
+
+    /// <summary>
+    /// D4a: photos sent one after the other without an album link stay apart, however close: in the
+    /// recordings 212 such runs had neither link nor album header, so they weren't sent as one.
+    /// </summary>
+    [TestMethod]
+    public void Build_UnlinkedItemsStayApart()
+    {
+        var rows = new[]
+        {
+            Photo(1, Day, null), Photo(2, Day, null), Photo(3, Day + 1, null), Photo(4, Day + 2, "A"), Photo(5, Day + 3, "A"),
+        };
+
+        Assert.AreEqual("1 2 3 [4,5]", Albums(ConversationLayout.Build(rows, MessagePlace.Start, 0, true, Zone)),
+            "no link, no album; and a linked item doesn't join unlinked ones");
+    }
+
     [TestMethod]
     public void Build_DaysAndRuns()
     {

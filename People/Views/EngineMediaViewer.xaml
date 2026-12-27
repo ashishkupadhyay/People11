@@ -85,6 +85,14 @@
             </FlipView.ItemTemplate>
         </FlipView>
 
+        <!-- The shown item's caption, at the bottom over the picture, as on the phone. -->
+        <Border x:Name="CaptionBar" Grid.Row="1" VerticalAlignment="Bottom" Padding="16,10" Visibility="Collapsed"
+                Background="{ThemeResource LayerFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <TextBlock x:Name="CaptionText" Style="{ThemeResource BodyTextBlockStyle}" TextWrapping="Wrap" MaxLines="4"
+                       TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" HorizontalAlignment="Center" />
+        </Border>
+
         <!-- No AutoPlay here: it would make the element's own player first; the viewer sets one per video. -->
         <MediaPlayerElement x:Name="Player" x:Load="False" Grid.Row="1" AreTransportControlsEnabled="True"
                             AutomationProperties.AutomationId="EngineViewerPlayer" />

@@ -102,6 +102,11 @@
                     <FontIcon Glyph="&#xE77A;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuInfo" Click="MenuInfo_Click" AutomationProperties.AutomationId="EngineMenuInfo">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE946;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
             <MenuFlyoutSeparator AutomationProperties.AutomationId="EngineMenuDeleteLine" />
             <MenuFlyoutItem x:Uid="EngineMenuDelete" Click="MenuDelete_Click" AutomationProperties.AutomationId="EngineMenuDelete">
                 <MenuFlyoutItem.Icon>
@@ -121,13 +126,18 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid>
+    <Grid SizeChanged="Root_SizeChanged">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
+        <!-- The chat, and message info beside it when it is open (UX-CHAT-115). -->
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
 
         <!-- Header: Back in a narrow window (UX-SHELL-10), the picture, the name and a group's members; under it
              the pinned bar (D2b). -->
@@ -546,7 +556,80 @@
         <TextBlock x:Name="Announcer" Grid.Row="3" Opacity="0" IsHitTestVisible="False" Width="1" Height="1"
                    AutomationProperties.LiveSetting="Polite" />
 
+        <!-- Message info (UX-CHAT-115, plan-09 D3): beside the chat, as WhatsApp Web's, or over it when the chat
+             is narrow. The user's message as words and its time, then who played, read and got it. One
+             virtualising list (PERF-LIST-01): a group can have a thousand members. Esc or Close closes it. -->
+        <Grid x:Name="InfoPane" x:Uid="EngineInfoPane" x:Load="{x:Bind ViewModel.IsInfoOpen, Mode=OneWay}"
+              Grid.Column="1" Grid.RowSpan="4" Width="360" Loaded="InfoPane_Loaded" KeyDown="InfoPane_KeyDown"
+              AutomationProperties.AutomationId="EngineInfoPane">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <!-- Over a narrow chat the pane hides it fully; beside it, it is a layer of the window. -->
+            <Border x:Name="InfoUnder" Grid.RowSpan="2" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" Visibility="Collapsed" />
+            <Border Grid.RowSpan="2" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0" />
+            <Grid Padding="16,8,8,8" MinHeight="56">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Uid="EngineInfoTitle" Style="{ThemeResource SubtitleTextBlockStyle}" VerticalAlignment="Center"
+                           AutomationProperties.HeadingLevel="Level1" />
+                <Button x:Name="InfoClose" x:Uid="EngineInfoClose" Grid.Column="1" Style="{ThemeResource SubtleButtonStyle}"
+                        Width="32" Height="32" Padding="0" VerticalAlignment="Center" Click="InfoClose_Click"
+                        AutomationProperties.AutomationId="EngineInfoClose">
+                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                </Button>
+            </Grid>
+            <ScrollViewer Grid.Row="1" HorizontalScrollMode="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel Padding="16,0,16,16" Spacing="16">
+                    <Border Padding="12" CornerRadius="{ThemeResource OverlayCornerRadius}"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{x:Bind ViewModel.Info.Words, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource BodyTextBlockStyle}"
+                                       TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+                            <TextBlock Text="{x:Bind ViewModel.Info.Sent, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+                    <ProgressRing x:Uid="EngineInfoRing" Width="24" Height="24" HorizontalAlignment="Left"
+                                  IsActive="{x:Bind ViewModel.Info.IsLoading, Mode=OneWay, FallbackValue=False}" />
+                    <TextBlock x:Uid="EngineInfoNobody" TextWrapping="Wrap"
+                               Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               Visibility="{x:Bind ViewModel.Info.IsNobodyKnown, Mode=OneWay, FallbackValue=Collapsed}" />
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.Info.Rows, Mode=OneWay, FallbackValue={x:Null}}">
+                        <ItemsRepeater.Layout>
+                            <StackLayout Spacing="2" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                            <DataTemplate x:DataType="engine:InfoRow">
+                                <Grid MinHeight="36">
+                                    <TextBlock x:Name="InfoHeader" x:Load="{x:Bind IsHeader}" Text="{x:Bind Header}" Margin="0,12,0,4"
+                                               Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Bottom"
+                                               AutomationProperties.HeadingLevel="Level2" />
+                                    <Grid x:Name="InfoLine" x:Load="{x:Bind IsLine}" ColumnSpacing="12"
+                                          AutomationProperties.Name="{x:Bind Spoken}" AutomationProperties.AccessibilityView="Content">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{x:Bind Name}" Style="{ThemeResource BodyTextBlockStyle}" VerticalAlignment="Center"
+                                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
+                                        <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
+                                    </Grid>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
         <!-- Photos and videos, over the whole chat (UX-CHAT-26); made the first time one opens. -->
-        <views:EngineMediaViewer x:Name="Viewer" x:Load="False" Grid.RowSpan="4" />
+        <views:EngineMediaViewer x:Name="Viewer" x:Load="False" Grid.RowSpan="4" Grid.ColumnSpan="2" />
     </Grid>
 </UserControl>

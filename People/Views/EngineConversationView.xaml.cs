@@ -512,6 +512,7 @@ public sealed partial class EngineConversationView : UserControl
             ConnectedAnimationService.GetForCurrentView().PrepareToAnimate(EngineMediaViewer.OpenAnimation, picture);
         }
         if (Viewer is null) FindName(nameof(Viewer));
+        if (Viewer is not null) Viewer.AlbumPlace ??= ViewModel.AlbumPlaceOf;
         Viewer?.Open(ViewModel.ViewerItems(), item, sender as Control);
     }
 

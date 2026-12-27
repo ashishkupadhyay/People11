@@ -221,7 +221,19 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     /// <summary>The chat's photos and videos that are here, oldest first, for the viewer (UX-CHAT-26).</summary>
     public IReadOnlyList<MessageItemViewModel> ViewerItems() =>
-        Items.Where(item => item.IsHere && item.Row is { } row && EngineMedia.OpensInViewer(row.Kind)).ToList();
+        Items.SelectMany(item => item.Members).Where(item => item.IsHere && item.Row is { } row && EngineMedia.OpensInViewer(row.Kind)).ToList();
+
+    /// <summary>A tile's place in its album, from 1, for the viewer's "2 of 3"; null outside an album.</summary>
+    public (int At, int Of)? AlbumPlaceOf(MessageItemViewModel item)
+    {
+        if (ShownItemOf(item) is not { Album: { } album } || album.Items.Count < 2) return null;
+        var at = album.Items.ToList().IndexOf(item);
+        return at < 0 ? null : (at + 1, album.Items.Count);
+    }
+
+    /// <summary>The list's item that shows <paramref name="item"/>: its album for a tile, else itself (UX-CHAT-44).</summary>
+    public MessageItemViewModel? ShownItemOf(MessageItemViewModel item) =>
+        Items.Contains(item) ? item : item.Row is { } row ? Items.FirstOrDefault(shown => shown.IsAlbum && shown.Shows(row.Id)) : null;
 
     Task<byte[]?> IMessageItemHost.ReadPictureAsync(long message) => _engine.ReadThumbnailAsync(message);
 
@@ -255,7 +267,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     }
 
     /// <summary>The error bar's "Try again" for message <paramref name="message"/>, if it is still in the chat.</summary>
-    public void TryDownloadAgain(long message) => Items.FirstOrDefault(item => item.Row?.Id == message)?.TryAgain();
+    public void TryDownloadAgain(long message) => Items.SelectMany(item => item.Members).FirstOrDefault(item => item.Row?.Id == message)?.TryAgain();
 
     // The core's thread: keeps the newest numbers and flushes them once per UI turn.
     private void OnDownloadProgressed(object? sender, DownloadProgress progress)
@@ -491,6 +503,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         // One note plays at a time, and only in the chat on screen (plan C3).
         Voice?.Stop();
         _voiceItem = null;
+        CloseInfo();
         Items = [];
         _downloading.Clear();
         _context = new ConversationContext(chat.IsGroup, TimeZoneInfo.Local, DateOnly.FromDateTime(DateTime.Now));
@@ -566,6 +579,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         _awaySince = null;
         _lineAgain = null;
         Composer.Leave();
+        CloseInfo();
         _presence?.ChatOpen(0);
         Voice?.Stop();
         _voiceItem = null;
@@ -755,6 +769,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
             ItemsSynced?.Invoke(this, EventArgs.Empty);
         }
         ShowPins();
+        RefreshInfo();
         _ = MarkReadIfSeenAsync();
     }
 

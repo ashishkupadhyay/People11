@@ -1,8 +1,10 @@
 using System;
+using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Windows.UI;
 using Windows.UI.ViewManagement;
@@ -16,6 +18,13 @@ namespace People.Helpers;
 /// effects off the band shows for the same time and goes at once. The row is a list container, so the
 /// band leaves it when the container goes to another message.
 /// </summary>
+/// <remarks>
+/// Not the container's Background: the list's item presenter draws no brush set there, neither a plain
+/// one nor a composition one (measured in a test list with DefaultListViewItemStyle, D2b retest: no
+/// pixel changed, which is why the band never showed). The band is a sprite on the presenter's first
+/// child, the backplate it draws its own state colours on, so it sits under the bubble; a presenter
+/// without one gets the sprite over the row, which only tints the bubble a little.
+/// </remarks>
 internal sealed class RowFlash
 {
     /// <summary>How long the band stays at full strength, then how long it fades.</summary>
@@ -27,7 +36,8 @@ internal sealed class RowFlash
     private readonly UISettings _uiSettings = new();
     private readonly DispatcherQueueTimer _timer;
     private ListViewItem? _row;
-    private Brush? _brush;
+    private UIElement? _host;
+    private SpriteVisual? _band;
 
     public RowFlash(DispatcherQueue dispatcher)
     {
@@ -40,11 +50,29 @@ internal sealed class RowFlash
     public void Show(ListViewItem row, Color accent)
     {
         Clear();
+        var host = Backplate(row) ?? (VisualTreeHelper.GetChildrenCount(row) > 0 ? VisualTreeHelper.GetChild(row, 0) as UIElement : null) ?? row;
+        var compositor = ElementCompositionPreview.GetElementVisual(host).Compositor;
         var color = Color.FromArgb(Alpha, accent.R, accent.G, accent.B);
-        var animate = _uiSettings.AnimationsEnabled;
-        _brush = animate ? new FadingBrush(color, Hold, Fade) : new SolidColorBrush(color);
+        var brush = compositor.CreateColorBrush(color);
+        if (_uiSettings.AnimationsEnabled)
+        {
+            var total = Hold + Fade;
+            var animation = compositor.CreateColorKeyFrameAnimation();
+            animation.InsertKeyFrame(0f, color);
+            animation.InsertKeyFrame((float)(Hold / total), color);
+            // Fluent's "fast out" ease, as an element leaving.
+            animation.InsertKeyFrame(1f, Color.FromArgb(0, color.R, color.G, color.B),
+                compositor.CreateCubicBezierEasingFunction(new Vector2(0.55f, 0.55f), new Vector2(0f, 1f)));
+            animation.Duration = total;
+            brush.StartAnimation(nameof(CompositionColorBrush.Color), animation);
+        }
+        var band = compositor.CreateSpriteVisual();
+        band.Brush = brush;
+        band.RelativeSizeAdjustment = Vector2.One;
+        ElementCompositionPreview.SetElementChildVisual(host, band);
         _row = row;
-        row.Background = _brush;
+        _host = host;
+        _band = band;
         _timer.Interval = Hold + Fade;
         _timer.Start();
     }
@@ -58,35 +86,21 @@ internal sealed class RowFlash
     public void Clear()
     {
         _timer.Stop();
-        if (_row is { } row && ReferenceEquals(row.Background, _brush)) row.ClearValue(Control.BackgroundProperty);
+        if (_host is { } host && _band is { } band)
+        {
+            ElementCompositionPreview.SetElementChildVisual(host, null);
+            band.Brush?.Dispose();
+            band.Dispose();
+        }
         _row = null;
-        _brush = null;
+        _host = null;
+        _band = null;
     }
 
-    /// <summary>A colour that holds, then fades to clear, on the compositor; it runs once, as it connects.</summary>
-    private sealed partial class FadingBrush(Color color, TimeSpan hold, TimeSpan fade) : XamlCompositionBrushBase
-    {
-        protected override void OnConnected()
-        {
-            if (CompositionBrush is not null) return;
-            var compositor = CompositionTarget.GetCompositorForCurrentThread();
-            var brush = compositor.CreateColorBrush(color);
-            var total = hold + fade;
-            var animation = compositor.CreateColorKeyFrameAnimation();
-            var clear = Color.FromArgb(0, color.R, color.G, color.B);
-            animation.InsertKeyFrame(0f, color);
-            animation.InsertKeyFrame((float)(hold / total), color);
-            // Fluent's "fast out" ease, as an element leaving.
-            animation.InsertKeyFrame(1f, clear, compositor.CreateCubicBezierEasingFunction(new System.Numerics.Vector2(0.55f, 0.55f), new System.Numerics.Vector2(0f, 1f)));
-            animation.Duration = total;
-            brush.StartAnimation(nameof(CompositionColorBrush.Color), animation);
-            CompositionBrush = brush;
-        }
-
-        protected override void OnDisconnected()
-        {
-            CompositionBrush?.Dispose();
-            CompositionBrush = null;
-        }
-    }
+    /// <summary>The presenter's backplate: its first child, a Border under the content, if it has one.</summary>
+    private static Border? Backplate(ListViewItem row) =>
+        VisualTreeHelper.GetChildrenCount(row) > 0 && VisualTreeHelper.GetChild(row, 0) is { } presenter
+        && VisualTreeHelper.GetChildrenCount(presenter) > 1 && VisualTreeHelper.GetChild(presenter, 0) is Border backplate
+            ? backplate
+            : null;
 }

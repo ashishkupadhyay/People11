@@ -182,6 +182,119 @@
             </Viewbox>
         </DataTemplate>
 
+        <!-- One tile of an album (UX-CHAT-44): the picture button of a single photo, at the grid's size, with
+             its own download, ring and play glyph. Its menu is its own message's (plan D4a choice B). -->
+        <DataTemplate x:Key="AlbumTileTemplate" x:DataType="engine:MessageItemViewModel">
+            <Grid Width="{x:Bind PictureBoxWidth, Mode=OneWay}" Height="{x:Bind PictureBoxHeight, Mode=OneWay}">
+                <Button Style="{StaticResource EnginePictureButtonStyle}" Click="Picture_Click"
+                        HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                        AutomationProperties.Name="{x:Bind PictureAction, Mode=OneWay}">
+                    <Grid>
+                        <Border Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}" />
+                        <FontIcon Glyph="{x:Bind PicturePlaceholderGlyph, Mode=OneWay}" FontSize="24"
+                                  Foreground="{ThemeResource TextFillColorDisabledBrush}"
+                                  Visibility="{x:Bind ShowPicturePlaceholder, Mode=OneWay}" />
+                        <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                               Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                        <Image helpers:EnginePicture.DecodeWidth="{x:Bind SharpDecodeWidth, Mode=OneWay}"
+                               helpers:EnginePicture.Path="{x:Bind SharpPath, Mode=OneWay}"
+                               Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                        <Image helpers:EnginePicture.DecodeWidth="{x:Bind SharpDecodeWidth, Mode=OneWay}"
+                               helpers:EnginePicture.Path="{x:Bind VideoFramePath, Mode=OneWay}"
+                               Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </Button>
+                <!-- Not here: the download glyph only; the size would not fit a tile. -->
+                <Border Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                        Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind ShowPill, Mode=OneWay}">
+                    <FontIcon Glyph="&#xE896;" FontSize="14" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                </Border>
+                <Border Width="40" Height="40" CornerRadius="20" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                        Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind ShowPlay, Mode=OneWay}">
+                    <FontIcon Glyph="&#xE768;" FontSize="16" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                </Border>
+                <Grid x:Name="TileDownloadRing" x:Load="{x:Bind IsDownloading, Mode=OneWay}" Width="40" Height="40"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border CornerRadius="20" Background="{ThemeResource EnginePictureShadeSolidBrush}" />
+                    <ProgressRing Width="36" Height="36" IsActive="True" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                  IsIndeterminate="{x:Bind IsProgressUnknown, Mode=OneWay}" Value="{x:Bind DownloadPercent, Mode=OneWay}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                    <Button x:Uid="MediaCancelDownloadButton" Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                            Width="40" Height="40" CornerRadius="20">
+                        <FontIcon Glyph="&#xE711;" FontSize="12" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                    </Button>
+                </Grid>
+                <!-- At the bottom left, as on the phone: a video's length, and "HD" on an item that has its HD copy. -->
+                <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="6,0,6,4"
+                            IsHitTestVisible="False">
+                    <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
+                    <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
+                               Visibility="{x:Bind IsHd, Mode=OneWay}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <!-- An album (UX-CHAT-44, plan-09 D4a): square, its layout by the first item's shape (AlbumViewModel): two side by
+             side or one above the other, three as one wide tile over two or one tall tile beside two, four or more two by two
+             with "+N" on the fourth. The grid is a single photo's width, its outer corners the bubble's; the tiles
+             are 2 epx apart. Alone, it has the newest item's time and ticks on its corner, as a photo does. -->
+        <DataTemplate x:Key="AlbumTemplate" x:DataType="engine:MessageItemViewModel">
+            <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left">
+            <Grid Width="260" Height="260" RowSpacing="2" ColumnSpacing="2"
+                  CornerRadius="{x:Bind helpers:EngineBubbleShape.Picture(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ContentPresenter Content="{x:Bind Album.Tile0, Mode=OneWay}" ContentTemplate="{StaticResource AlbumTileTemplate}"
+                                  Grid.ColumnSpan="{x:Bind Album.Tile0Span, Mode=OneWay}" Grid.RowSpan="{x:Bind Album.Tile0RowSpan, Mode=OneWay}" />
+                <ContentPresenter Content="{x:Bind Album.Tile1, Mode=OneWay}" ContentTemplate="{StaticResource AlbumTileTemplate}"
+                                  Grid.Row="{x:Bind Album.Tile1Row, Mode=OneWay}" Grid.Column="{x:Bind Album.Tile1Column, Mode=OneWay}"
+                                  Grid.RowSpan="{x:Bind Album.Tile1RowSpan, Mode=OneWay}" Grid.ColumnSpan="{x:Bind Album.Tile1Span, Mode=OneWay}" />
+                <ContentPresenter Content="{x:Bind Album.Tile2, Mode=OneWay}" ContentTemplate="{StaticResource AlbumTileTemplate}"
+                                  Grid.Row="{x:Bind Album.Tile2Row, Mode=OneWay}" Grid.Column="{x:Bind Album.Tile2Column, Mode=OneWay}" />
+                <ContentPresenter Content="{x:Bind Album.Tile3, Mode=OneWay}" ContentTemplate="{StaticResource AlbumTileTemplate}"
+                                  Grid.Row="1" Grid.Column="1" Visibility="{x:Bind Album.HasFourTiles, Mode=OneWay}" />
+                <!-- The rest of the album: "+5" over the fourth tile; a click still opens the fourth in the viewer. -->
+                <Grid Grid.Row="1" Grid.Column="1" IsHitTestVisible="False" Visibility="{x:Bind Album.HasMore, Mode=OneWay}">
+                    <Border Background="{ThemeResource EnginePictureShadeSolidBrush}" />
+                    <TextBlock Text="{x:Bind Album.More, Mode=OneWay}" Style="{StaticResource SubtitleTextBlockStyle}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource EnginePictureTextBrush}"
+                               AutomationProperties.AccessibilityView="Raw" />
+                </Grid>
+                <!-- Time and ticks on the corner, as PictureTemplate has them (keep the two alike). -->
+                <Grid Grid.Row="1" Grid.ColumnSpan="2" VerticalAlignment="Bottom" Padding="4,10,4,4" IsHitTestVisible="False"
+                      Visibility="{x:Bind IsFrameless, Mode=OneWay}">
+                    <Border Margin="-4,-10,-4,-4" Background="{ThemeResource EnginePictureShadeBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="4" Padding="6,1" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                        <TextBlock Text="{x:Bind Time, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                        <Grid VerticalAlignment="Center" Visibility="{x:Bind IsMine}">
+                            <FontIcon Glyph="&#xE121;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                      Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSendingVisibilityConverter}}" />
+                            <FontIcon Glyph="&#xE73E;" FontSize="9" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                      Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSentVisibilityConverter}}" />
+                            <Viewbox Width="14" Height="10"
+                                     Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusDoubleCheckVisibilityConverter}}">
+                                <Grid>
+                                    <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource ReadTickBrush}"
+                                          Visibility="{x:Bind helpers:EngineTicks.IsRead(Status), Mode=OneWay}" />
+                                    <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z" Fill="{ThemeResource EnginePictureTextBrush}"
+                                          Visibility="{x:Bind helpers:EngineTicks.IsNotRead(Status), Mode=OneWay}" />
+                                </Grid>
+                            </Viewbox>
+                        </Grid>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+            </Viewbox>
+        </DataTemplate>
+
         <!-- A shared place's map, as the sender attached it; it opens on the map chosen in Settings. -->
         <!-- A voice note or an audio file (C3b, F-MED-03, UX-CHAT-56): play, the waveform with the played part
              and a slider over it to seek, the time, and the speed while it plays. The bars' brushes are the

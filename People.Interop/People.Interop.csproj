@@ -19,7 +19,44 @@
     </None>
   </ItemGroup>
 
-  <Target Name="SyncNativeWhatsAppBridge" BeforeTargets="BeforeBuild;AssignTargetPaths">
+  <!--
+    The bridge builds itself (27 Dec, the clean-clone test): when target\release\whatsapp_bridge.dll is
+    missing, or a file cargo built it from (its list in whatsapp_bridge.d) is newer, the build runs
+    native\whatsapp-bridge\build_rust.bat first. That takes 15 to 20 minutes the first time and seconds
+    after a small change; cargo downloads the crates the first time. -p:BuildWhatsAppBridge=false skips
+    it, and WhatsAppBridgeArgs is passed on to cargo (for example its offline switch). A Debug build that uses the fixture
+    recorder's bridge leaves it alone.
+  -->
+  <Target Name="BuildNativeWhatsAppBridge" Condition="'$(BuildWhatsAppBridge)' != 'false'">
+    <PropertyGroup>
+      <BridgeFolder>$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\</BridgeFolder>
+      <BridgeDll>$(BridgeFolder)target\release\whatsapp_bridge.dll</BridgeDll>
+      <BridgeRecorder>$(BridgeFolder)target\recorder\whatsapp_bridge.dll</BridgeRecorder>
+      <BridgeKeepsRecorder Condition="'$(Configuration)' == 'Debug' and Exists('$(BridgeRecorder)') and (!Exists('$(BridgeDll)') or $([System.IO.File]::GetLastWriteTimeUtc('$(BridgeRecorder)').Ticks) &gt; $([System.IO.File]::GetLastWriteTimeUtc('$(BridgeDll)').Ticks))">true</BridgeKeepsRecorder>
+      <BridgeMade Condition="Exists('$(BridgeFolder)target\release\whatsapp_bridge.d')">$([System.IO.File]::ReadAllText('$(BridgeFolder)target\release\whatsapp_bridge.d'))</BridgeMade>
+      <BridgeMade Condition="'$(BridgeMade)' != ''">$(BridgeMade.Substring($([MSBuild]::Add($(BridgeMade.IndexOf('.dll: ')), 6))).Split($([System.Environment]::NewLine.ToCharArray()))[0].Trim())</BridgeMade>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(BridgeMade)' != '' and Exists('$(BridgeDll)')">
+      <_BridgeMadeFrom Include="$([MSBuild]::Unescape($(BridgeMade.Replace(' ', ';'))))" />
+      <_BridgeStale Include="@(_BridgeMadeFrom)" Condition="Exists('%(FullPath)') and $([System.IO.File]::GetLastWriteTimeUtc('%(FullPath)').Ticks) &gt; $([System.IO.File]::GetLastWriteTimeUtc('$(BridgeDll)').Ticks)" />
+    </ItemGroup>
+    <PropertyGroup Condition="'$(BridgeKeepsRecorder)' != 'true' and (!Exists('$(BridgeDll)') or '@(_BridgeStale)' != '')">
+      <BridgeNeedsBuild>true</BridgeNeedsBuild>
+    </PropertyGroup>
+    <Error Condition="'$(BridgeNeedsBuild)' == 'true' and !Exists('$(BridgeFolder)build_rust.bat')" Code="PEOPLE004"
+           Text="The WhatsApp bridge isn't here. Clone it next to this repository, in a folder named native (README, Get the code): git clone https://github.com/ashishkupadhyay/whatsapp-bridge-for-people.git native" />
+    <Message Condition="'$(BridgeNeedsBuild)' == 'true'" Importance="high"
+             Text="Building whatsapp_bridge.dll with native\whatsapp-bridge\build_rust.bat: 15 to 20 minutes the first time, seconds after a small change." />
+    <Exec Condition="'$(BridgeNeedsBuild)' == 'true'" Command="call &quot;$(BridgeFolder)build_rust.bat&quot; $(WhatsAppBridgeArgs)"
+          WorkingDirectory="$(BridgeFolder)" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="High"
+          StandardErrorImportance="High" ContinueOnError="true">
+      <Output TaskParameter="ExitCode" PropertyName="BridgeExit" />
+    </Exec>
+    <Error Condition="'$(BridgeNeedsBuild)' == 'true' and '$(BridgeExit)' != '0'" Code="PEOPLE005"
+           Text="whatsapp_bridge.dll didn't build (build_rust.bat ended with $(BridgeExit)). Run native\whatsapp-bridge\build_rust.bat in a terminal to see why. It needs Rust from rustup (MSVC host) and Visual Studio's C++ x64 tools (README, Requirements)." />
+  </Target>
+
+  <Target Name="SyncNativeWhatsAppBridge" BeforeTargets="BeforeBuild;AssignTargetPaths" DependsOnTargets="BuildNativeWhatsAppBridge">
     <PropertyGroup>
       <NativeBridgeSource Condition="Exists('$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\target\release\whatsapp_bridge.dll')">$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\target\release\whatsapp_bridge.dll</NativeBridgeSource>
     </PropertyGroup>
@@ -45,6 +82,31 @@
     </PropertyGroup>
     <Error Condition="'$(BridgeHasRecorder)' == 'True'" Code="PEOPLE001"
            Text="whatsapp_bridge.dll contains the fixture recorder, which must not be in a $(Configuration) build (SEC-REL-01). Run native\whatsapp-bridge\build_rust.bat, then build again." />
+    <!--
+      The bridge and the app must belong together (ARCH-FFI-13). On 27 Dec a Release build took a bridge
+      built before its new core's version went from 12 to 13, and People said only "couldn't start".
+      1. Both sides name the same version in their sources.
+      2. No file the bridge was built from (cargo's own list, target\release\whatsapp_bridge.d) is newer
+         than the bridge: a Release build fails, a Debug build warns. Only with -p:BuildWhatsAppBridge=false
+         or the recorder's bridge, since the build above makes a stale bridge again.
+    -->
+    <PropertyGroup>
+      <BridgeFolder>$(MSBuildThisFileDirectory)..\..\native\whatsapp-bridge\</BridgeFolder>
+      <BridgeAbi Condition="Exists('$(BridgeFolder)src\engine\ffi\mod.rs')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(BridgeFolder)src\engine\ffi\mod.rs')), 'PE_ABI_VERSION: u32 = (\d+)').Groups[1].Value)</BridgeAbi>
+      <AppAbi>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Engine\EngineNative.cs')), 'ExpectedAbiVersion = (\d+)').Groups[1].Value)</AppAbi>
+      <BridgeInputs Condition="'$(UseRecorderBridge)' != 'true' and Exists('$(BridgeFolder)target\release\whatsapp_bridge.d')">$([System.IO.File]::ReadAllText('$(BridgeFolder)target\release\whatsapp_bridge.d'))</BridgeInputs>
+      <BridgeInputs Condition="'$(BridgeInputs)' != ''">$(BridgeInputs.Substring($([MSBuild]::Add($(BridgeInputs.IndexOf('.dll: ')), 6))).Split($([System.Environment]::NewLine.ToCharArray()))[0].Trim())</BridgeInputs>
+    </PropertyGroup>
+    <Error Condition="'$(BridgeAbi)' != '' and '$(BridgeAbi)' != '$(AppAbi)'" Code="PEOPLE002"
+           Text="The new core's version differs: PE_ABI_VERSION is $(BridgeAbi) in engine\ffi\mod.rs, ExpectedAbiVersion is $(AppAbi) in EngineNative.cs (ARCH-FFI-13). Make them equal." />
+    <ItemGroup Condition="'$(BridgeInputs)' != '' and '$(NativeBridgeSource)' != ''">
+      <_BridgeInput Include="$([MSBuild]::Unescape($(BridgeInputs.Replace(' ', ';'))))" />
+      <_NewerThanBridge Include="@(_BridgeInput)" Condition="Exists('%(FullPath)') and $([System.IO.File]::GetLastWriteTimeUtc('%(FullPath)').Ticks) &gt; $([System.IO.File]::GetLastWriteTimeUtc('$(NativeBridgeSource)').Ticks)" />
+    </ItemGroup>
+    <Error Condition="'@(_NewerThanBridge)' != '' and '$(Configuration)' != 'Debug'" Code="PEOPLE003"
+           Text="whatsapp_bridge.dll is older than files it is built from (@(_NewerThanBridge->'%(FullPath)', ', ')). Run native\whatsapp-bridge\build_rust.bat, then build again." />
+    <Warning Condition="'@(_NewerThanBridge)' != '' and '$(Configuration)' == 'Debug'" Code="PEOPLE003"
+             Text="whatsapp_bridge.dll is older than files it is built from (@(_NewerThanBridge->'%(FullPath)', ', ')). Run native\whatsapp-bridge\build_rust.bat for a bridge that matches." />
   </Target>
 
 </Project>

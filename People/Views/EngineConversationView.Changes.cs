@@ -73,24 +73,26 @@ public sealed partial class EngineConversationView
         _changeDialogOpen = true;
         try
         {
+            // A fifth pin takes the oldest one's place: first the phone's question, then the lengths
+            // (UX-CHAT-107, D2b test).
+            if (ViewModel.Pins.Count >= PinDurations.Most)
+            {
+                var replace = NewDialog(AppStrings.Get("EnginePinReplaceTitle"),
+                    new TextBlock { Text = AppStrings.Get("EnginePinReplaces"), TextWrapping = TextWrapping.Wrap }, AppStrings.Get("EnginePinReplaceContinue"));
+                replace.DefaultButton = ContentDialogButton.Primary;
+                if (await replace.ShowAsync() != ContentDialogResult.Primary) return;
+            }
             var lengths = new RadioButtons { SelectedIndex = 1 };
             AutomationNamed(lengths, AppStrings.Get("EnginePinDialogTitle"));
-            // The phone's choices are 24 hours, 7 days and Always (D2b test); Always comes once it is known how
-            // WhatsApp sends it, and the library has no 30 days of the phone's any more to offer instead.
-            foreach (var key in new[] { "EnginePinDay", "EnginePinWeek" }) lengths.Items.Add(AppStrings.Get(key));
+            // The phone's choices: 24 hours, 7 days and Always (D2b test), 7 days first chosen.
+            foreach (var key in new[] { "EnginePinDay", "EnginePinWeek", "EnginePinAlways" }) lengths.Items.Add(AppStrings.Get(key));
             var content = new StackPanel { Spacing = 12 };
             content.Children.Add(new TextBlock { Text = AppStrings.Get("EnginePinDialogBody"), TextWrapping = TextWrapping.Wrap });
             content.Children.Add(lengths);
-            // A fifth pin takes the oldest one's place, as on the phone, which says so before.
-            if (ViewModel.Pins.Count >= PinDurations.Most)
-            {
-                content.Children.Add(new TextBlock { Text = AppStrings.Get("EnginePinReplaces"), TextWrapping = TextWrapping.Wrap,
-                    Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["TextFillColorSecondaryBrush"] });
-            }
             var dialog = NewDialog(AppStrings.Get("EnginePinDialogTitle"), content, AppStrings.Get("EnginePinDialogPin"));
             dialog.DefaultButton = ContentDialogButton.Primary;
             if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-            var length = lengths.SelectedIndex == 0 ? PinDurations.Day : PinDurations.Week;
+            var length = lengths.SelectedIndex switch { 0 => PinDurations.Day, 2 => PinDurations.Always, _ => PinDurations.Week };
             await ViewModel.PinAsync(item, length);
         }
         catch (COMException)

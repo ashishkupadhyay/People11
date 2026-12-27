@@ -113,6 +113,9 @@ public sealed partial class EngineMediaViewer : UserControl
         Show(shown);
     }
 
+    /// <summary>The shown item's place in its album, from 1, when it is in one; the view sets it.</summary>
+    public Func<MessageItemViewModel, (int At, int Of)?>? AlbumPlace { get; set; }
+
     /// <summary>Whether a photo or video is shown.</summary>
     public bool IsOpen => Visibility == Visibility.Visible;
 
@@ -163,7 +166,14 @@ public sealed partial class EngineMediaViewer : UserControl
         _near = near;
         item?.CameIntoView();
         SenderText.Text = item?.SenderName ?? string.Empty;
-        TimeText.Text = item?.Time ?? string.Empty;
+        // In an album, its place too ("2 of 3"), and the item's own caption under the picture: only the
+        // item that has one shows it, as on the phone (UX-CHAT-44).
+        var place = item is null ? null : AlbumPlace?.Invoke(item);
+        TimeText.Text = place is var (at, of)
+            ? Helpers.AppStrings.Format("EngineViewerAlbumPlace", item?.Time ?? string.Empty, at, of)
+            : item?.Time ?? string.Empty;
+        CaptionText.Text = item?.Body ?? string.Empty;
+        CaptionBar.Visibility = CaptionText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         SaveButton.IsEnabled = item?.FilePath is not null;
     }
 

@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
     <xsd:element name="root" msdata:IsDataSet="true">
@@ -397,6 +397,7 @@
   <data name="EngineEndOutdated" xml:space="preserve"><value>WhatsApp no longer accepts this version of People</value></data>
   <data name="EngineEndRefused" xml:space="preserve"><value>WhatsApp refused the connection</value></data>
   <data name="EngineEndFailed" xml:space="preserve"><value>The new engine couldn&apos;t start</value></data>
+  <data name="EngineEndMismatch" xml:space="preserve"><value>This build of People doesn&apos;t fit its engine. Rebuild and deploy it again.</value><comment>The bridge DLL is missing or from another build; only a developer build can show this.</comment></data>
   <data name="EngineLinkAgainText.Text" xml:space="preserve"><value>Link it again to keep using the preview. The preview&apos;s chats on this PC are deleted first.</value></data>
   <data name="EngineLinkAgainButton.Content" xml:space="preserve"><value>Link again</value></data>
   <data name="EngineTryAgainButton.Content" xml:space="preserve"><value>Try again</value></data>
@@ -602,6 +603,23 @@
   <data name="EngineMenuUnstar.Text" xml:space="preserve"><value>Unstar</value></data>
   <data name="EngineMenuPin.Text" xml:space="preserve"><value>Pin</value></data>
   <data name="EngineMenuUnpin.Text" xml:space="preserve"><value>Unpin</value></data>
+  <data name="EngineMenuInfo.Text" xml:space="preserve"><value>Info</value><comment>The user's own message's menu: opens message info (plan-09 D3, UX-CHAT-115)</comment></data>
+  <data name="EngineInfoTitle.Text" xml:space="preserve"><value>Message info</value><comment>The message info pane's title (UX-CHAT-115)</comment></data>
+  <data name="EngineInfoPane.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Message info</value></data>
+  <data name="EngineInfoClose.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Close message info</value></data>
+  <data name="EngineInfoClose.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Close</value></data>
+  <data name="EngineInfoRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Reading message info</value></data>
+  <data name="EngineInfoPlayedBy" xml:space="preserve"><value>Played by</value><comment>Message info, a group's voice note (UX-CHAT-115)</comment></data>
+  <data name="EngineInfoReadBy" xml:space="preserve"><value>Read by</value></data>
+  <data name="EngineInfoDeliveredTo" xml:space="preserve"><value>Delivered to</value></data>
+  <data name="EngineInfoWaiting" xml:space="preserve"><value>Not delivered yet</value><comment>Message info: the members who haven't got it</comment></data>
+  <data name="EngineInfoPlayed" xml:space="preserve"><value>Played</value><comment>Message info in a chat of two (UX-CHAT-115)</comment></data>
+  <data name="EngineInfoRead" xml:space="preserve"><value>Read</value></data>
+  <data name="EngineInfoDelivered" xml:space="preserve"><value>Delivered</value></data>
+  <data name="EngineInfoNotYet" xml:space="preserve"><value>—</value><comment>Message info: a time that hasn't come yet</comment></data>
+  <data name="EngineInfoWhen" xml:space="preserve"><value>{0} at {1}</value><comment>Message info: {0} the day ("Today", "Monday", a date), {1} the time</comment></data>
+  <data name="EngineInfoNobody.Text" xml:space="preserve"><value>People doesn't know this group's members yet.</value><comment>Message info of a group message, before the group's members are known</comment></data>
+  <data name="EngineInfoLine" xml:space="preserve"><value>{0}, {1}</value><comment>What Narrator reads for a line of message info: {0} the person or what happened, {1} when</comment></data>
   <data name="EngineMenuDelete.Text" xml:space="preserve"><value>Delete</value></data>
   <data name="EngineReactButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>React</value><comment>The button beside a bubble on hover or keyboard focus (D2b, UX-KBD-10)</comment></data>
   <data name="EngineReactButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>React</value></data>
@@ -618,6 +636,8 @@
   <data name="EngineRefusedUnpin" xml:space="preserve"><value>Couldn&apos;t unpin this message.</value></data>
   <data name="EnginePinBarName" xml:space="preserve"><value>Pinned message, {0}: {1}</value><comment>Narrator&apos;s name for the pinned bar under the header: {0} the sender, {1} the words</comment></data>
   <data name="EnginePinBarNameOf" xml:space="preserve"><value>Pinned message {2} of {3}, {0}: {1}</value><comment>The same with two to four pins: {2} which one, {3} how many</comment></data>
+  <data name="EngineAlbumName" xml:space="preserve"><value>Album, {0}. {1}</value><comment>Narrator's name for an album bubble (D4a): {0} its count, as "8 photos"; {1} its newest item as Narrator reads a photo</comment></data>
+  <data name="EngineAlbumMore" xml:space="preserve"><value>+{0}</value><comment>Over an album's fourth tile: {0} the fourth item and the rest</comment></data>
   <data name="EngineJumpNotHere" xml:space="preserve"><value>This message isn't on this PC.</value><comment>The conversation bar after a click on a pinned message or a quote that People doesn't have (D2b)</comment></data>
   <data name="EngineJumpTooFar" xml:space="preserve"><value>This message is too far back to show here.</value><comment>The same when it is more than 5,000 messages back</comment></data>
   <data name="EnginePinBarUnpin.Text" xml:space="preserve"><value>Unpin</value><comment>The pinned bar&apos;s menu</comment></data>
@@ -625,7 +645,11 @@
   <data name="EnginePinDialogBody" xml:space="preserve"><value>You can unpin at any time.</value></data>
   <data name="EnginePinDay" xml:space="preserve"><value>24 hours</value></data>
   <data name="EnginePinWeek" xml:space="preserve"><value>7 days</value><comment>Chosen when the dialog opens, as on the phone</comment></data>
-  <data name="EnginePinReplaces" xml:space="preserve"><value>Your new pin will replace the oldest one.</value><comment>In the pin dialog when the chat has four pins already</comment></data>
+  <data name="EngineViewerAlbumPlace" xml:space="preserve"><value>{0} · {1} of {2}</value><comment>The viewer's line under the sender for an album item: its time, then its place in the album (2 of 3)</comment></data>
+  <data name="EnginePinAlways" xml:space="preserve"><value>Always</value><comment>The pin never ends by itself, as on the phone</comment></data>
+  <data name="EnginePinReplaceTitle" xml:space="preserve"><value>Replace oldest pin?</value><comment>Asked before the pin dialog when the chat has four pins already, as on the phone</comment></data>
+  <data name="EnginePinReplaces" xml:space="preserve"><value>Your new pin will replace the oldest one.</value><comment>That question's text</comment></data>
+  <data name="EnginePinReplaceContinue" xml:space="preserve"><value>Continue</value><comment>That question's button; then the pin dialog opens</comment></data>
   <data name="EnginePinDialogPin" xml:space="preserve"><value>Pin</value><comment>The pin dialog&apos;s button</comment></data>
   <data name="EngineDeleteDialogTitle" xml:space="preserve"><value>Delete message?</value><comment>The scope dialog after Delete (UX-CTRL-04); no &quot;Are you sure&quot; line</comment></data>
   <data name="EngineDeleteForEveryone" xml:space="preserve"><value>Delete for everyone</value><comment>Chosen when the dialog opens, where it is offered</comment></data>
@@ -656,6 +680,7 @@
   <data name="ReactBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to quick reactions</value></data>
   <data name="ReactSearch.PlaceholderText" xml:space="preserve"><value>Search emoji</value></data>
   <data name="ReactSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search emoji</value></data>
+  <data name="ReactNoEmoji.Text" xml:space="preserve"><value>No emoji found</value><comment>The full reaction panel, when a search finds nothing</comment></data>
 </root>
 
 

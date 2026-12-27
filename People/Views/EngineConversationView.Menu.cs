@@ -17,7 +17,7 @@ namespace People.Views;
 /// right-click, Shift+F10 or the Menu key. The bubble's words have no menu of their own, so "Select
 /// All" doesn't show; selecting part of them with the mouse and Ctrl+C still work. Each command shows
 /// only where it fits the message: Reply, React, Copy, Edit, Star or Unstar, Pin or Unpin, and Delete
-/// (D2b, UX-CHAT-18); Forward and Info come with their stages.
+/// (D2b, UX-CHAT-18), and Info on the user's own messages (D3, UX-CHAT-115); Forward comes with its stage.
 /// It is a <see cref="MenuFlyout"/>: WinUI opens it with the menu slide, down or up by where it has
 /// room, and the taskbar flyout themes it as its other menus. A CommandBarFlyout with
 /// AlwaysExpanded only fades in, since its slide belongs to expanding from the icon row (D2 test).
@@ -33,7 +33,12 @@ public sealed partial class EngineConversationView
     private void MessagesList_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
     {
         var container = ContainerOf(args.OriginalSource as DependencyObject);
-        if (container?.Content is not MessageItemViewModel item || Resources["MessageMenu"] is not MenuFlyout menu) return;
+        if (container?.Content is not MessageItemViewModel bubble || Resources["MessageMenu"] is not MenuFlyout menu) return;
+        // In an album the menu is the clicked tile's message (plan D4a choice B); from the keyboard on the
+        // bubble itself, the newest item's.
+        var item = bubble.IsAlbum && (args.OriginalSource as FrameworkElement)?.DataContext is MessageItemViewModel tile && bubble.Members.Contains(tile)
+            ? tile
+            : bubble;
         var selection = SelectedWords(container);
         var canReply = ViewModel.CanReplyTo(item);
         var canCopy = selection is not null || item.CopyText is not null;
@@ -52,6 +57,7 @@ public sealed partial class EngineConversationView
             ["EngineMenuUnstar"] = canStar && starred,
             ["EngineMenuPin"] = canPin && !pinned,
             ["EngineMenuUnpin"] = canPin && pinned,
+            ["EngineMenuInfo"] = ViewModel.CanShowInfo(item),
             ["EngineMenuDeleteLine"] = canDelete,
             ["EngineMenuDelete"] = canDelete,
         };

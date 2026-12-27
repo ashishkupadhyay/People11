@@ -176,6 +176,16 @@ public sealed record ChatPage(long Rev, IReadOnlyList<ChatRow> Chats);
 /// <summary>A chat's downloaded files: how many, and their bytes (Free up space, UX-CHAT-52).</summary>
 public sealed record ChatMedia(long Files, long Bytes);
 
+/// <summary>
+/// Message info (plan-09 D3, F-MSG-08): the user's own message's time and who it went to. In a group
+/// that is the members when it was sent (or now, for one stored before People kept them), and anyone a
+/// receipt came from; in a chat of two, the other person.
+/// </summary>
+public sealed record MessageInfo(bool Group, long SentMs, IReadOnlyList<MessageInfoPerson> People);
+
+/// <summary>When one person got, read and played the message: each null while it hasn't come. A read one was delivered too.</summary>
+public sealed record MessageInfoPerson(PersonRow Person, long? DeliveredMs, long? ReadMs, long? PlayedMs);
+
 /// <summary>A chat that became part of another one.</summary>
 public sealed record MergedChat(long Gone, long Into);
 

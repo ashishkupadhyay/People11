@@ -57,7 +57,10 @@ public sealed partial class EngineConversationViewModel
         var pinned = Pins.Select(pin => pin.Id).ToHashSet();
         foreach (var item in Items)
         {
-            if (item.Kind == EntryKind.Message) item.IsPinned = item.Row is { } row && pinned.Contains(row.Id);
+            if (item.Kind != EntryKind.Message) continue;
+            // An album shows the pin when one of its items is pinned.
+            foreach (var member in item.Members) member.IsPinned = member.Row is { } row && pinned.Contains(row.Id);
+            if (item.IsAlbum) item.IsPinned = item.Members.Any(member => member.IsPinned);
         }
         ShowPin();
         WaitForPinEnd(now);
@@ -84,8 +87,10 @@ public sealed partial class EngineConversationViewModel
         _pinEnds?.Cancel();
         _pinEnds?.Dispose();
         _pinEnds = null;
-        if (!HasPins) return;
-        var next = Pins.Min(pin => pin.EndsMs);
+        // An Always pin never ends: only pins with an end wait.
+        var ending = Pins.Where(pin => pin.EndsMs != PinDurations.NeverEnds).ToList();
+        if (ending.Count == 0) return;
+        var next = ending.Min(pin => pin.EndsMs);
         var cancel = new CancellationTokenSource();
         _pinEnds = cancel;
         _ = EndPinLaterAsync(TimeSpan.FromMilliseconds(Math.Clamp(next - now + 500, 1000, int.MaxValue)), cancel.Token);
@@ -145,7 +150,7 @@ public sealed partial class EngineConversationViewModel
         if (!ReferenceEquals(store, _store)) return;
         // The rows came; the list has them once synced.
         Sync();
-        if (result == JumpResult.Here && Items.FirstOrDefault(item => item.Kind == EntryKind.Message && item.Row?.Id == place.Id) is { } shown)
+        if (result == JumpResult.Here && Items.FirstOrDefault(item => item.Kind == EntryKind.Message && item.Shows(place.Id)) is { } shown)
         {
             MessageShown?.Invoke(this, shown);
             return;

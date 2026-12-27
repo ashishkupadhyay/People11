@@ -71,6 +71,10 @@ internal static unsafe partial class EngineNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_preview(EngineHandle engine, long message, string folder, ulong requestId);
 
+    /// <summary>The user's own message's info (D3). Answers <c>{"group", "sentMs", "people"}</c> or <c>null</c>.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_message_info(EngineHandle engine, long id, ulong requestId);
+
     /// <summary>A chat's downloaded files. Answers <c>{"files": …, "bytes": …}</c>.</summary>
     [LibraryImport(DllName)]
     public static partial int pe_chat_media(EngineHandle engine, long chat, ulong requestId);

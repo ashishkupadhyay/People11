@@ -84,6 +84,31 @@ public sealed class EngineJsonTests
         Assert.AreEqual(new ChatMedia(2, 200), EngineJson.ReadChatMedia("""{"files":2,"bytes":200}"""));
     }
 
+    /// <summary>D3: message info, with times not yet come as null; another's message has none.</summary>
+    [TestMethod]
+    public void ReadMessageInfo_ReadsWhoGotItAndWhen()
+    {
+        var json = """
+            {"group":true,"sentMs":10000,"people":[
+             {"person":{"id":5,"jid":"491111@s.whatsapp.net","name":"Ana Silva","saved":true,"firstName":"Ana","hiddenNumber":null,"verified":false},
+              "deliveredMs":12000,"readMs":14000,"playedMs":null},
+             {"person":{"id":6,"jid":null,"name":null,"saved":false,"firstName":null,"hiddenNumber":null,"verified":false},
+              "deliveredMs":null,"readMs":null,"playedMs":null}]}
+            """;
+
+        var info = EngineJson.ReadMessageInfo(json);
+
+        Assert.IsNotNull(info);
+        Assert.IsTrue(info.Group);
+        Assert.AreEqual(10000L, info.SentMs);
+        Assert.HasCount(2, info.People);
+        Assert.AreEqual("Ana Silva", info.People[0].Person.Name);
+        Assert.AreEqual(14000L, info.People[0].ReadMs);
+        Assert.IsNull(info.People[1].DeliveredMs);
+        Assert.IsNull(EngineJson.ReadMessageInfo("null"));
+        Assert.ThrowsExactly<EngineException>(() => EngineJson.ReadMessageInfo("""{"group":true,"sentMs":1,"people":[{"deliveredMs":1}]}"""), "a row without its person");
+    }
+
     [TestMethod]
     public void ReadPersonPhoto_ReadsThePhotoAndTheirChat()
     {

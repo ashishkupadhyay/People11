@@ -4,7 +4,10 @@ using People.Core.Diagnostics;
 namespace People.Core.Tests;
 
 /// <summary>The temporary measurements of the 2026-12-23 performance proposal: numbers only (SEC-LOG-01).</summary>
+// The probe writes to the one app-wide perf log, as other tests' code does (video frames); each test reads
+// back its own lines, so the class runs after the parallel tests, one test at a time.
 [TestClass]
+[DoNotParallelize]
 public sealed partial class PerfProbeTests
 {
     // Fixed words, numbers and a few signs: no path, no @ or + of an ID, and no long number.
@@ -26,7 +29,8 @@ public sealed partial class PerfProbeTests
         PerfProbe.ChatOpenSettled();
         PerfProbe.ChatOpenShown(14, 120, 90, 3, 2, 10);
 
-        var lines = PerfLog.RecentLines().Where(line => line.StartsWith("detail ", StringComparison.Ordinal)).TakeLast(6).ToList();
+        string[] written = ["detail chat-open-parts: ", "detail photo: ", "detail video-frame: ", "detail chat-open-settled: ", "detail chat-open-shown: "];
+        var lines = PerfLog.RecentLines().Where(line => written.Any(start => line.StartsWith(start, StringComparison.Ordinal))).TakeLast(6).ToList();
 
         Assert.HasCount(6, lines);
         foreach (var line in lines)

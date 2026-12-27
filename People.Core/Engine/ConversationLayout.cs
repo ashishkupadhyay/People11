@@ -13,6 +13,10 @@ public enum EntryKind
 /// <param name="Key">Unique in the list and stable: a message's ID, a day's negative number, or <see cref="long.MinValue"/>.</param>
 /// <param name="StartsRun">The first bubble of a run: it has the tail and, in a group, the sender's name (UX-CHAT-36).</param>
 /// <param name="EndsRun">The last bubble of a run: the normal gap follows it (UX-CHAT-15).</param>
+/// <param name="Album">
+/// Photos and videos shown as one bubble (UX-CHAT-44), oldest first; then <paramref name="Key"/> is the
+/// first one's ID, which stays as more arrive, and <paramref name="Row"/> the newest, whose time shows.
+/// </param>
 public sealed record ConversationEntry(
     EntryKind Kind,
     long Key,
@@ -20,7 +24,8 @@ public sealed record ConversationEntry(
     DateOnly Day = default,
     bool StartsRun = true,
     bool EndsRun = true,
-    long Unread = 0);
+    long Unread = 0,
+    IReadOnlyList<MessageRow>? Album = null);
 
 /// <summary>
 /// Builds an open chat's list from its rows when they change: date separators, the unread line,
@@ -52,6 +57,8 @@ public static class ConversationLayout
         var unreadAt = unread > 0 ? FirstUnread(rows, read, complete) : -1;
         DateOnly? day = null;
         MessageRow? previous = null;
+        // The last row of an album link's run whose items all stand alone (several captions).
+        var aloneUntil = -1;
 
         for (int i = 0; i < rows.Count; i++)
         {
@@ -70,11 +77,36 @@ public static class ConversationLayout
                 breaks = true;
             }
 
-            var next = i + 1 < rows.Count ? rows[i + 1] : null;
+            // An album: the items straight after this one on the same day, up to the unread line (UX-CHAT-44).
+            var last = i;
+            while (i > aloneUntil && last + 1 < rows.Count && last + 1 != unreadAt && ConversationAlbums.Joins(rows[last], rows[last + 1])
+                && Day(rows[last + 1].TsMs, zone) == rowDay)
+            {
+                last++;
+            }
+            IReadOnlyList<MessageRow>? album = null;
+            if (last - i + 1 >= ConversationAlbums.Smallest)
+            {
+                album = rows.Skip(i).Take(last - i + 1).ToArray();
+                // Captions on two or more items: no grid, every item its own bubble (Ashish's phone test).
+                if (!ConversationAlbums.IsOneGrid(album))
+                {
+                    aloneUntil = last;
+                    album = null;
+                    last = i;
+                }
+            }
+            else
+            {
+                last = i;
+            }
+            var shown = rows[last];
+            var next = last + 1 < rows.Count ? rows[last + 1] : null;
             var starts = breaks || previous is null || !Joins(previous, row);
-            var ends = next is null || !Joins(row, next) || Day(next.TsMs, zone) != rowDay || i + 1 == unreadAt;
-            entries.Add(new ConversationEntry(EntryKind.Message, row.Id, row, rowDay, starts, ends));
-            previous = row;
+            var ends = next is null || !Joins(shown, next) || Day(next.TsMs, zone) != rowDay || last + 1 == unreadAt;
+            entries.Add(new ConversationEntry(EntryKind.Message, row.Id, shown, rowDay, starts, ends, Album: album));
+            previous = shown;
+            i = last;
         }
         return entries;
     }

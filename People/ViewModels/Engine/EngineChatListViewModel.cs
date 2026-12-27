@@ -347,9 +347,12 @@ public sealed partial class EngineChatListViewModel : ObservableObject
     {
         _logger?.LogWarning("The new core's list couldn't start: {Error}", ex.Error);
         var keyLost = ex.Error == EngineError.KeyLost;
-        EndTitle = AppStrings.Get(keyLost ? "EngineEndKeyLost" : "EngineEndFailed");
+        // A bridge missing or from another build (27 Dec: version 12 under a People that needs 13): trying
+        // again can't help, so the screen says what does.
+        var mismatch = ex.Error == EngineError.BridgeMissing;
+        EndTitle = AppStrings.Get(keyLost ? "EngineEndKeyLost" : mismatch ? "EngineEndMismatch" : "EngineEndFailed");
         CanLinkAgain = keyLost;
-        CanTryAgain = !keyLost;
+        CanTryAgain = !keyLost && !mismatch;
         State = EngineListState.Ended;
     }
 

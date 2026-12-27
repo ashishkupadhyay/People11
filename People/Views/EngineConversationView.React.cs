@@ -125,7 +125,8 @@ public sealed partial class EngineConversationView
     /// </summary>
     private Rect? BubbleRect(MessageItemViewModel item)
     {
-        if (MessagesList.ContainerFromItem(item) is not ListViewItem { ContentTemplateRoot: FrameworkElement bubble }) return null;
+        // A tile of an album is in its album's bubble (UX-CHAT-44).
+        if (MessagesList.ContainerFromItem(ViewModel.ShownItemOf(item) ?? item) is not ListViewItem { ContentTemplateRoot: FrameworkElement bubble }) return null;
         return bubble.TransformToVisual(MessagesList).TransformBounds(new Rect(0, 0, bubble.ActualWidth, bubble.ActualHeight));
     }
 
@@ -154,13 +155,18 @@ public sealed partial class EngineConversationView
         });
     }
 
-    /// <summary>The picker's size as it will show; its own measure, as it hasn't been shown yet.</summary>
+    /// <summary>
+    /// The picker's size as it will show. The full panel's is fixed: measuring it by hand while it was
+    /// closed crashed People (D2b test: "Element is already the child of another element" from Measure,
+    /// as "+" opened it a second time). The quick row is light and measures itself.
+    /// </summary>
     private static Size PickerSize(FrameworkElement picker)
     {
+        if (picker is EmojiReactionPicker) return EmojiReactionPicker.Size;
         picker.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var size = picker.DesiredSize;
         // Not measured yet (its template isn't applied before the first show): its known size.
-        if (size.Width < 1 || size.Height < 1) size = picker is EmojiReactionPicker ? new Size(340, 420) : new Size(300, 44);
+        if (size.Width < 1 || size.Height < 1) size = new Size(300, 44);
         return size;
     }
 
@@ -214,7 +220,7 @@ public sealed partial class EngineConversationView
     private void PickerClosed()
     {
         // After a pick the message is no longer _reactTo, but it may still show its button.
-        if ((_reactTo ?? _reactShown) is not { } item || MessagesList.ContainerFromItem(item) is not ListViewItem container) return;
+        if ((_reactTo ?? _reactShown) is not { } item || MessagesList.ContainerFromItem(ViewModel.ShownItemOf(item) ?? item) is not ListViewItem container) return;
         ShowReact(container, HasKeyboardFocus(container) || ReferenceEquals(_pointerOn, container));
     }
 

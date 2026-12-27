@@ -157,6 +157,13 @@ public sealed class EngineClient : IEngineClient, IBridgeEventSink, IDisposable
         return EngineJson.ReadPersonPhoto(Payload(result, "person photo"));
     }
 
+    public async Task<MessageInfo?> MessageInfoAsync(long message, CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_message_info(handle, message, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadMessageInfo(Payload(result, "message info"));
+    }
+
     public async Task<ChatMedia> ChatMediaAsync(long chat, CancellationToken ct = default)
     {
         var handle = Handle();

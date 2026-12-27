@@ -82,6 +82,9 @@
                         </Border>
                         <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" x:Name="PictureIn" x:Load="{x:Bind HasPicture, Mode=OneWay}"
                                           Margin="{x:Bind helpers:EngineBubbleShape.PictureInset(IsFrameless), Mode=OneWay}" />
+                        <!-- An album: its grid in place of a single picture (UX-CHAT-44). -->
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource AlbumTemplate}" x:Name="AlbumIn" x:Load="{x:Bind IsAlbum, Mode=OneWay}"
+                                          Margin="{x:Bind helpers:EngineBubbleShape.PictureInset(IsFrameless), Mode=OneWay}" />
                         <!-- A place: its map across the top, its name, address and website below (C3a test, as on the phone). -->
                         <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" x:Name="PlacePictureIn" x:Load="{x:Bind HasPlacePicture, Mode=OneWay}"
                                           Margin="-4,-2,-4,0" />
@@ -350,6 +353,8 @@
                                               Foreground="{ThemeResource QuotedOutgoingTextBrush}" />
                         </Border>
                         <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource PictureTemplate}" x:Name="PictureOut" x:Load="{x:Bind HasPicture, Mode=OneWay}"
+                                          Margin="{x:Bind helpers:EngineBubbleShape.PictureInset(IsFrameless), Mode=OneWay}" />
+                        <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource AlbumTemplate}" x:Name="AlbumOut" x:Load="{x:Bind IsAlbum, Mode=OneWay}"
                                           Margin="{x:Bind helpers:EngineBubbleShape.PictureInset(IsFrameless), Mode=OneWay}" />
                         <!-- A place: its map across the top, its name, address and website below (C3a test, as on the phone). -->
                         <ContentPresenter Content="{x:Bind}" ContentTemplate="{StaticResource CardPictureTemplate}" x:Name="PlacePictureOut" x:Load="{x:Bind HasPlacePicture, Mode=OneWay}"

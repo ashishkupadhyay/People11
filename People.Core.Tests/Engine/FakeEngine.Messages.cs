@@ -161,6 +161,12 @@ internal sealed partial class FakeEngine
         return Task.FromResult(Path.Combine(folder, $"{message}.preview.jpg"));
     }
 
+    /// <summary>Each of the user's messages' info (D3), by message ID; others have none.</summary>
+    public Dictionary<long, MessageInfo> Infos { get; } = [];
+
+    public Task<MessageInfo?> MessageInfoAsync(long message, CancellationToken ct = default) =>
+        Task.FromResult(Infos.TryGetValue(message, out var info) ? info : null);
+
     /// <summary>Each chat's downloaded files; freeing one empties it and is written down.</summary>
     public Dictionary<long, ChatMedia> ChatFiles { get; } = [];
 

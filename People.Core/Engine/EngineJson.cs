@@ -72,6 +72,13 @@ public static class EngineJson
             ? new SentLinkWords(link.Link, link.Title, link.Description)
             : new SentLinkWords(link.Link, link.Title, link.Description, link.PictureWidth, link.PictureHeight), EngineJsonContext.Default.SentLinkWords);
 
+    /// <summary>A message's info (D3); null for one that isn't the user's or isn't here.</summary>
+    public static MessageInfo? ReadMessageInfo(string json) =>
+        json.Trim() == "null" ? null : Read(json, EngineJsonContext.Default.MessageInfo) is { People: not null } info
+            && info.People.All(got => got?.Person is not null)
+            ? info
+            : throw new EngineException(EngineError.InvalidResponse, "message info");
+
     /// <summary>A chat's downloaded files (Free up space, UX-CHAT-52).</summary>
     public static ChatMedia ReadChatMedia(string json) => Read(json, EngineJsonContext.Default.ChatMedia);
 
@@ -309,6 +316,7 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(DoneAnswer))]
 [JsonSerializable(typeof(DownloadAnswer))]
 [JsonSerializable(typeof(ChatMedia))]
+[JsonSerializable(typeof(MessageInfo))]
 [JsonSerializable(typeof(PictureAnswer))]
 [JsonSerializable(typeof(PersonPhotoAnswer))]
 [JsonSerializable(typeof(PersonRow))]

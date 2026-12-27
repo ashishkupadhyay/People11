@@ -413,6 +413,12 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// </summary>
     public void CameIntoView()
     {
+        if (Album is { } album)
+        {
+            // The grid's tiles are in view; the others come with the viewer.
+            foreach (var tile in album.Items.Take(4)) tile.CameIntoView();
+            return;
+        }
         _inView = true;
         ShowPeople();
         if (IsHere)
@@ -564,6 +570,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>Reads the stored small picture the first time the item shows (plan C2 decision 3).</summary>
     public async void ShowPicture()
     {
+        if (Album is { } album)
+        {
+            foreach (var tile in album.Items.Take(4)) tile.ShowPicture();
+            return;
+        }
         _shown = true;
         ShowPreview();
         if (_pictureAsked || Picture is not null || !(HasPicture || HasCardPicture || HasLinkPicture) || Row is not { HasThumbnail: true } row) return;
@@ -706,6 +717,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
         };
         Reactions = MessageText.ReactionSummary(row.Reactions);
         OnPropertyChanged(nameof(HasReactions));
+        ShowAlbum(entry, context);
 
         // A small picture that came after the bubble showed.
         if (_shown && Picture is null)
@@ -737,6 +749,12 @@ public sealed partial class MessageItemViewModel : ObservableObject
                 var ratio = media is { Width: > 0, Height: > 0 } ? (double)media.Height!.Value / media.Width!.Value : 1;
                 PictureBoxWidth = PictureWidth;
                 PictureBoxHeight = PictureWidth * Math.Clamp(ratio, WidestRatio, TallestRatio);
+            }
+            // A tile of an album: the grid's box, whatever the picture's shape (UX-CHAT-44).
+            if (_tile is { } tile)
+            {
+                PictureBoxWidth = tile.Width;
+                PictureBoxHeight = tile.Height;
             }
             // Filling the box crops the longer way: a wide picture needs more width than the box's.
             var fill = media is { Width: > 0, Height: > 0 } ? Math.Max(PictureBoxWidth, PictureBoxHeight * media.Width!.Value / media.Height!.Value) : PictureBoxWidth;

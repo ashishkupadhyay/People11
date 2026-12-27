@@ -95,6 +95,9 @@ public interface IEngineClient
     /// </summary>
     Task<PersonPhoto> PersonPhotoAsync(string jid, string folder, CancellationToken ct = default);
 
+    /// <summary>The user's own message <paramref name="message"/>'s info (D3, F-MSG-08); null for another's.</summary>
+    Task<MessageInfo?> MessageInfoAsync(long message, CancellationToken ct = default);
+
     /// <summary>Chat <paramref name="chat"/>'s downloaded files: what "Free up space" frees (UX-CHAT-52).</summary>
     Task<ChatMedia> ChatMediaAsync(long chat, CancellationToken ct = default);
 

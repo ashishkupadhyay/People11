@@ -57,20 +57,24 @@ public enum DeleteScope
 }
 
 /// <summary>
-/// How long a pin lasts: the phone's 24 hours and 7 days. Its third choice, Always, waits for how
-/// WhatsApp sends it (D2b test); the phone no longer offers 30 days.
+/// How long a pin lasts: the phone's 24 hours, 7 days and Always. Always goes as 0 seconds, as the
+/// phone sends it (D2b test), and such a pin never ends (<see cref="NeverEnds"/>); the phone no longer
+/// offers 30 days.
 /// </summary>
 public static class PinDurations
 {
     public const long Day = 24 * 3600;
     public const long Week = 7 * Day;
+    public const long Always = 0;
+    /// <summary>An Always pin's end, from the core: the largest time.</summary>
+    public const long NeverEnds = long.MaxValue;
     /// <summary>The most pins a chat has, as WhatsApp Web offers (Ashish's check); a fifth replaces the oldest.</summary>
     public const int Most = 4;
 }
 
 /// <summary>A pinned message of a chat, for the bar under its header (D2b).</summary>
 /// <param name="PinnedMs">When it was pinned: the newest pin shows first.</param>
-/// <param name="EndsMs">When it unpins by itself.</param>
+/// <param name="EndsMs">When it unpins by itself; <see cref="PinDurations.NeverEnds"/> for an Always pin.</param>
 public sealed record PinnedRow(
     long Id,
     long TsMs,
