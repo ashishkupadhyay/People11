@@ -33,6 +33,7 @@ public sealed partial class EngineClient : IEngineClient, IBridgeEventSink, IDis
     public event EventHandler<long>? RevisionChanged;
     public event EventHandler<DownloadProgress>? DownloadProgressed;
     public event EventHandler<IReadOnlyList<ChatTyping>>? TypingChanged;
+    public event EventHandler<IReadOnlyList<IncomingMessage>>? MessagesArrived;
     public event EventHandler<IReadOnlyList<ChangeRefusal>>? ChangeRefused;
 
     public async Task StartAsync(string folder, CancellationToken ct = default)
@@ -76,6 +77,13 @@ public sealed partial class EngineClient : IEngineClient, IBridgeEventSink, IDis
         var handle = Handle();
         var result = await BridgeRequests.StartAsync(id => EngineNative.pe_unread(handle, id), ct).ConfigureAwait(false);
         return EngineJson.ReadUnread(Payload(result, "unread"));
+    }
+
+    public async Task<StillSending> ReadSendingAsync(CancellationToken ct = default)
+    {
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_sending(handle, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadSending(Payload(result, "sending"));
     }
 
     public async Task<ChatOpening?> OpenChatAsync(long chat, int count, CancellationToken ct = default)
@@ -450,6 +458,9 @@ public sealed partial class EngineClient : IEngineClient, IBridgeEventSink, IDis
                         break;
                     case EngineEvent.Typing typing:
                         TypingChanged?.Invoke(this, typing.Chats);
+                        break;
+                    case EngineEvent.Incoming incoming:
+                        MessagesArrived?.Invoke(this, incoming.Messages);
                         break;
                     case EngineEvent.Refused refused:
                         _logger?.LogInformation("WhatsApp refused {Count} changes: {Kinds}", refused.Changes.Count,

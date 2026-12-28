@@ -15,11 +15,30 @@ public enum VoicePhase
 /// </summary>
 public sealed partial class VoiceDraft : ObservableObject, IDisposable
 {
-    /// <summary>The bars the bar draws: the last ones while recording, the whole note's when paused.</summary>
+    /// <summary>The bars the bar draws before it knows its width: the last ones while recording, the whole note's when paused.</summary>
     public const int Bars = VoiceWave.Bars;
 
-    /// <summary>The bars' width in epx, as the bubble's (VoiceWaveShape's 3 epx a bar).</summary>
-    public const double BarsWidth = Bars * 3;
+    /// <summary>A bar's place in epx, as the bubble's (VoiceWaveShape's 3 epx a bar).</summary>
+    public const double Pitch = 3;
+
+    /// <summary>As many bars as <paramref name="width"/> epx holds; a few at least, and no more than a wide window's.</summary>
+    public static int BarsFor(double width) =>
+        double.IsFinite(width) ? Math.Clamp((int)((width + 1) / Pitch), 8, 600) : Bars;
+
+    /// <summary>How many bars the bar holds now (<see cref="Composer.FitVoiceBars"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(BarsWidth), nameof(HeardWidth))]
+    public partial int BarCount { get; private set; } = Bars;
+
+    /// <summary>The bars' width in epx: the record bar's whole wave area.</summary>
+    public double BarsWidth => BarCount * Pitch;
+
+    internal void Fit(int bars)
+    {
+        if (bars == BarCount) return;
+        BarCount = bars;
+        Refresh();
+    }
 
     internal VoiceDraft(long chat)
     {
@@ -72,22 +91,23 @@ public sealed partial class VoiceDraft : ObservableObject, IDisposable
     internal void Refresh()
     {
         Length = Writer.Length;
-        Heights = IsRecording ? Live(Writer.Levels(Math.Max(0, Writer.LevelCount - Bars))) : VoiceWave.Heights(Writer.Waveform());
+        Heights = IsRecording
+            ? Live(Writer.Levels(Math.Max(0, Writer.LevelCount - BarCount)))
+            : VoiceWave.Heights(Writer.Waveform(BarCount), BarCount);
         OnPropertyChanged(nameof(CanResume));
     }
 
     /// <summary>
-    /// The newest levels at the right, as the phone's bar moves left while it records; each its own
-    /// height, so a bar doesn't change as louder ones come.
+    /// Only the levels that came, the newest last: the view puts them at the right, so the bars start
+    /// empty and grow from the right as the phone's do (d8 retest: People's were all there from the
+    /// start, as dots). Each its own height, so a bar doesn't change as louder ones come.
     /// </summary>
     internal static double[] Live(byte[] levels)
     {
-        var heights = new double[Bars];
-        Array.Fill(heights, VoiceWave.LowestBar);
-        var start = Bars - levels.Length;
+        var heights = new double[levels.Length];
         for (var i = 0; i < levels.Length; i++)
         {
-            heights[start + i] = Math.Round(VoiceWave.LowestBar + (VoiceWave.HighestBar - VoiceWave.LowestBar) * levels[i] / 100, 1);
+            heights[i] = Math.Round(VoiceWave.LowestBar + (VoiceWave.HighestBar - VoiceWave.LowestBar) * levels[i] / 100, 1);
         }
         return heights;
     }

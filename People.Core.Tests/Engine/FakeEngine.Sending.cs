@@ -53,6 +53,16 @@ internal sealed partial class FakeEngine
     /// <summary>The core heard who types (D2).</summary>
     public void Typists(params ChatTyping[] chats) => TypingChanged?.Invoke(this, chats);
 
+    public event EventHandler<IReadOnlyList<IncomingMessage>>? MessagesArrived;
+
+    /// <summary>The core says messages came live (D5a).</summary>
+    public void Arrive(params IncomingMessage[] messages) => MessagesArrived?.Invoke(this, messages);
+
+    /// <summary>What <see cref="ReadSendingAsync"/> answers.</summary>
+    public StillSending StillSending { get; set; } = StillSending.None;
+
+    public Task<StillSending> ReadSendingAsync(CancellationToken ct = default) => Task.FromResult(StillSending);
+
     public void SetPresent(bool present, long chat)
     {
         lock (Presence) Presence.Add((present, chat));

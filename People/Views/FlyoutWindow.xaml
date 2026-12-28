@@ -7,7 +7,7 @@
     mc:Ignorable="d"
     Title="People Flyout">
     
-    <Grid x:Name="RootGrid" Background="Transparent">
+    <Grid x:Name="RootGrid" Background="Transparent" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.RenderTransform>
             <TranslateTransform x:Name="SlideTransform" X="0" Y="0" />
         </Grid.RenderTransform>

@@ -5,6 +5,8 @@
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:engine="using:People.ViewModels.Engine"
+    xmlns:core="using:People.Core.Engine"
+    xmlns:helpers="using:People.Helpers"
     mc:Ignorable="d"
     x:Uid="EngineInfoDialog"
     Style="{ThemeResource DefaultContentDialogStyle}"
@@ -12,10 +14,12 @@
     AutomationProperties.AutomationId="EngineInfoDialog">
 
     <!-- Message info (UX-CHAT-115, joined-build test): a simple dialog, as it holds little. The user's message as
-         words and its time, then who played, read and got it. The dialog's own content area scrolls, so a long
-         group's list scrolls inside it; one virtualising list (PERF-LIST-01): a group can have a thousand
-         members. Esc or Close closes it. -->
-    <StackPanel Spacing="16" MinWidth="320">
+         words and its time, what is known of its file, then who played, read and got it, each part with its mark
+         as on the phone (d8 retest). The dialog's own content area scrolls, so a long group's list scrolls inside
+         it; one virtualising list (PERF-LIST-01): a group can have a thousand members. Esc or Close closes it.
+         No width of its own: the dialog's own minimum and maximum, so it fits a narrow window (d8 retest: it was
+         clipped at the narrowest window). The ring takes room only while it reads (the gap under the card). -->
+    <StackPanel Spacing="12">
         <Border Padding="12" CornerRadius="{ThemeResource OverlayCornerRadius}"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
@@ -23,11 +27,36 @@
                 <TextBlock Text="{x:Bind Info.Words, Mode=OneWay}" Style="{ThemeResource BodyTextBlockStyle}"
                            TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
                 <TextBlock Text="{x:Bind Info.Sent, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                           TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
         </Border>
+        <!-- The file: its name, type, size, sides, length, HD, pages and whether it is on this PC; only what the
+             message carries (MessageInfoText.FileFacts). A long name wraps beside its label. -->
+        <StackPanel x:Name="FileFacts" x:Load="{x:Bind Info.HasFacts, Mode=OneWay}" Spacing="4">
+            <TextBlock x:Uid="EngineInfoFileTitle" Style="{ThemeResource BodyStrongTextBlockStyle}"
+                       AutomationProperties.HeadingLevel="Level2" />
+            <ItemsRepeater ItemsSource="{x:Bind Info.Facts, Mode=OneWay}">
+                <ItemsRepeater.Layout>
+                    <StackLayout Spacing="4" />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="core:InfoFact">
+                        <Grid ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind Label}" Style="{ThemeResource BodyTextBlockStyle}"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind Value}" Style="{ThemeResource BodyTextBlockStyle}"
+                                       TextWrapping="Wrap" TextAlignment="Right" IsTextSelectionEnabled="True" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </StackPanel>
         <ProgressRing x:Uid="EngineInfoRing" Width="24" Height="24" HorizontalAlignment="Left"
-                      IsActive="{x:Bind Info.IsLoading, Mode=OneWay}" />
+                      IsActive="{x:Bind Info.IsLoading, Mode=OneWay}" Visibility="{x:Bind Info.IsLoading, Mode=OneWay}" />
         <TextBlock x:Uid="EngineInfoNobody" TextWrapping="Wrap"
                    Style="{ThemeResource BodyTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                    Visibility="{x:Bind Info.IsNobodyKnown, Mode=OneWay}" />
@@ -38,20 +67,40 @@
             <ItemsRepeater.ItemTemplate>
                 <DataTemplate x:DataType="engine:InfoRow">
                     <Grid MinHeight="36">
-                        <TextBlock x:Name="InfoHeader" x:Load="{x:Bind IsHeader}" Text="{x:Bind Header}" Margin="0,12,0,4"
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <!-- The mark: a group's on its titles, a chat of two's on its lines; glyphs that differ, never
+                             colour alone (UX-CHAT-16). The double tick is the bubble's own. -->
+                        <Grid x:Name="InfoMark" x:Load="{x:Bind HasMark}"
+                              VerticalAlignment="{x:Bind helpers:EngineTicks.InfoMarkAlignment(IsHeader)}"
+                              Margin="{x:Bind helpers:EngineTicks.InfoMarkMargin(IsHeader)}"
+                              AutomationProperties.AccessibilityView="Raw">
+                            <Viewbox Width="16" Height="12" Visibility="{x:Bind ShowsReadTicks}">
+                                <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z"
+                                      Fill="{ThemeResource ReadTickBrush}" />
+                            </Viewbox>
+                            <Viewbox Width="16" Height="12" Visibility="{x:Bind ShowsDeliveredTicks}">
+                                <Path Data="M15.01 3.316l-.478-.372a.365.365 0 0 0-.51.063L8.666 9.879a.32.32 0 0 1-.484.033l-.358-.325a.319.319 0 0 0-.484.032l-.378.483a.418.418 0 0 0 .036.541l1.32 1.266c.143.14.361.125.484-.033l6.272-8.048a.366.366 0 0 0-.064-.512zm-4.1 0l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z"
+                                      Fill="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Viewbox>
+                            <FontIcon Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                      Visibility="{x:Bind ShowsWaitingTick}" />
+                            <FontIcon Glyph="&#xE002;" FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="14"
+                                      Foreground="{ThemeResource ReadTickBrush}" Visibility="{x:Bind ShowsPlayedMark}" />
+                        </Grid>
+                        <TextBlock x:Name="InfoHeader" x:Load="{x:Bind IsHeader}" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind Header}"
+                                   Margin="0,12,0,4" TextWrapping="Wrap"
                                    Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Bottom"
                                    AutomationProperties.HeadingLevel="Level2" />
-                        <Grid x:Name="InfoLine" x:Load="{x:Bind IsLine}" ColumnSpacing="12"
-                              AutomationProperties.Name="{x:Bind Spoken}" AutomationProperties.AccessibilityView="Content">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Bind Name}" Style="{ThemeResource BodyTextBlockStyle}" VerticalAlignment="Center"
-                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.AccessibilityView="Raw" />
-                            <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
-                        </Grid>
+                        <TextBlock x:Name="InfoName" x:Load="{x:Bind IsLine}" Grid.Column="1" Text="{x:Bind Name}"
+                                   Style="{ThemeResource BodyTextBlockStyle}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" AutomationProperties.Name="{x:Bind Spoken}" />
+                        <TextBlock x:Name="InfoWhen" x:Load="{x:Bind IsLine}" Grid.Column="2" Text="{x:Bind When}" Margin="12,0,0,0"
+                                   Style="{ThemeResource CaptionTextBlockStyle}" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
                     </Grid>
                 </DataTemplate>
             </ItemsRepeater.ItemTemplate>

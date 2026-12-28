@@ -14,7 +14,7 @@ namespace People.Core.Diagnostics;
 /// in KB or MB, so no number reaches the 8 digits the log redactor erases. Each reading is one
 /// Windows call (<see cref="ProcessMemory"/>) and the GC's own counter, so it costs microseconds.
 /// </remarks>
-public static class PerfProbe
+public static partial class PerfProbe
 {
     private static long s_chatOpenStarted;
     private static int s_uiWatch;

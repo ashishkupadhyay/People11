@@ -82,6 +82,19 @@ public sealed partial class Composer
     }
 
     /// <summary>
+    /// The view couldn't read the files or show the panel (UX-CTRL-08, ARCH-THREAD-08; the d8 retest of
+    /// 2026-12-27 crashed or did nothing): the panel's files go, the first caption back in the box, and the
+    /// line under the box says the files weren't sent, so it is never silent. <paramref name="files"/> is
+    /// how many there were when the panel holds none.
+    /// </summary>
+    public void AttachFailed(int files = 1)
+    {
+        var count = Attached.IsOpen && Attached.Files.Count > 0 ? Attached.Files.Count : Math.Max(1, files);
+        CloseAttachments();
+        FilesNotSent = count;
+    }
+
+    /// <summary>
     /// The user's Cancel on "Send as document" (UX-CHAT-33): those files go out of the panel; with the
     /// last one it closes as Esc closes it, the first caption back in the box.
     /// </summary>

@@ -56,6 +56,7 @@ public class TrayIconService : ITrayIconService
     private FlyoutWindow? _flyoutWindow;
     private MenuFlyout? _contextMenu;
     private bool _quitting; // UI thread only
+    private bool _asking; // UI thread only
 
     public TrayIconService(ProviderManager providers, ILogger<TrayIconService> logger, People.Core.Engine.EngineLifetime? engine = null)
     {
@@ -259,7 +260,53 @@ public class TrayIconService : ITrayIconService
 
     public void QuitApplication()
     {
-        App.Current.MainWindow?.DispatcherQueue.TryEnqueue(() => _ = QuitAsync());
+        App.Current.MainWindow?.DispatcherQueue.TryEnqueue(() => _ = AskThenQuitAsync());
+    }
+
+    /// <summary>
+    /// Quit asks first while the user's messages or changes are still on their way: the window comes
+    /// forward with "Quit People?" (UX-NOTIF-15, UX-SHELL-14). Cancel is the default, so Enter keeps
+    /// People running. With nothing sending, People quits at once.
+    /// </summary>
+    private async System.Threading.Tasks.Task AskThenQuitAsync()
+    {
+        if (_quitting || _asking) return;
+        string? content = null;
+        if (_engine != null)
+        {
+            var sending = await _engine.StillSendingAsync(TimeSpan.FromSeconds(1));
+            content = People.Core.Engine.QuitQuestion.Content(sending, People.Helpers.AppStrings.Get);
+        }
+        if (content != null && App.Current.MainWindow is MainWindow window && window.Content?.XamlRoot is { } root)
+        {
+            _asking = true;
+            try
+            {
+                window.BringToFront();
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = root,
+                    Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                    Title = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.Title),
+                    Content = new TextBlock { Text = content, TextWrapping = TextWrapping.Wrap },
+                    PrimaryButtonText = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.QuitButton),
+                    CloseButtonText = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.CancelButton),
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            }
+            catch (Exception ex)
+            {
+                // Another dialog is open: the user is busy there, so People doesn't quit under it.
+                _logger.LogInformation("The quit question couldn't show: {Kind}", ex.GetType().Name);
+                return;
+            }
+            finally
+            {
+                _asking = false;
+            }
+        }
+        await QuitAsync();
     }
 
     /// <summary>Quits as <see cref="QuitApplication"/> does, then starts People again (the preview switch, plan-09 C1).</summary>

@@ -83,18 +83,21 @@ public static class VoiceWave
     /// Bar heights in epx from the message's values (0 to 100, one byte each; louder notes reach the
     /// top). Fewer or more values are spread over <see cref="Bars"/>; none gives a quiet flat line.
     /// </summary>
-    public static double[] Heights(byte[]? values)
+    public static double[] Heights(byte[]? values) => Heights(values, Bars);
+
+    /// <summary><see cref="Heights(byte[])"/> over <paramref name="bars"/> bars: the record bar's, as wide as it is.</summary>
+    public static double[] Heights(byte[]? values, int bars)
     {
-        var heights = new double[Bars];
+        var heights = new double[bars];
         if (values is not { Length: > 0 })
         {
             Array.Fill(heights, LowestBar);
             return heights;
         }
         var loudest = Math.Max((int)values.Max(), 1);
-        for (var i = 0; i < Bars; i++)
+        for (var i = 0; i < bars; i++)
         {
-            var value = values[(int)((long)i * values.Length / Bars)];
+            var value = values[(int)((long)i * values.Length / bars)];
             heights[i] = Math.Round(LowestBar + (HighestBar - LowestBar) * value / loudest, 1);
         }
         return heights;

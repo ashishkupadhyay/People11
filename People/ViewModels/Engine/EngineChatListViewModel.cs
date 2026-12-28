@@ -217,6 +217,22 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         return chat;
     }
 
+    /// <summary>
+    /// A notification's click (D5a, UX-NOTIF-04): chat <paramref name="id"/> opens, archived or not read by
+    /// the list yet, at message <paramref name="at"/>. A chat the store doesn't have does nothing: the
+    /// numbers come from an activation (SEC-IPC-01). UI thread.
+    /// </summary>
+    public async Task OpenFromNotificationAsync(long id, MessagePlace at)
+    {
+        if (await ChatAsync(id) is not { } chat) return;
+        if (chat.Id != Conversation.ChatId)
+        {
+            ForgetTrail();
+            await Conversation.ShowAsync(chat);
+        }
+        if (at.Id > 0 && Conversation.ChatId == chat.Id) await Conversation.GoToAsync(at);
+    }
+
     /// <summary>Back after "Message": the chat it was asked from opens again. UI thread. Null when there is none.</summary>
     public async Task<ChatItemViewModel?> GoBackToChatAsync()
     {

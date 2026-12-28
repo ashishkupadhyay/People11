@@ -33,6 +33,13 @@ public sealed partial class EngineConversationView
     /// <summary>The message the picker reacts to, and its bubble's place in the list when it opened.</summary>
     private MessageItemViewModel? _reactTo;
     private Rect _reactAt;
+    // The full panel's open, by stage, for the log (PerfProbe.EmojiPanelShown; d8 retest: about 3 s).
+    private long _panelAsked;
+    private long _panelMadeMs;
+    private long _panelOpening;
+    private long _panelOpened;
+    /// <summary>Read by the UI-thread watch from a pool thread while the panel is open.</summary>
+    private volatile bool _panelOpen;
     /// <summary>"+" was clicked: the full picker opens once the quick one has closed.</summary>
     private bool _expanding;
     /// <summary>The one message that shows its React button.</summary>
@@ -212,6 +219,7 @@ public sealed partial class EngineConversationView
             // light-dismiss layers never meet (D2b test: it showed for a moment and closed).
             _quickPicker.ExpandRequested += (_, _) =>
             {
+                _panelAsked = People.Core.Diagnostics.PerfLog.Now;
                 _expanding = true;
                 _quickFlyout?.Hide();
             };
@@ -236,6 +244,24 @@ public sealed partial class EngineConversationView
         PickerClosed();
     }
 
+    /// <summary>
+    /// The full panel's first frame: its open goes to the log by stage, and the UI thread is watched
+    /// while it stays open, so a stall while scrolling shows too (PerfProbe, UX-CHAT-109).
+    /// </summary>
+    private void PanelFirstFrame(object? sender, object e)
+    {
+        CompositionTarget.Rendering -= PanelFirstFrame;
+        if (_allPicker is not { } picker) return;
+        var now = People.Core.Diagnostics.PerfLog.Now;
+        var asked = _panelAsked != 0 ? _panelAsked : _panelOpening;
+        var open = People.Core.Diagnostics.PerfProbe.EmojiPanelShown(_panelMadeMs, _panelOpening - asked, picker.DataWaitedMs,
+            _panelOpened - asked, now - asked, picker.ShowsPictures ? "pictures" : "text", EmojiImages.LastResult);
+        _panelAsked = 0;
+        _panelMadeMs = 0;
+        var queue = DispatcherQueue;
+        People.Core.Diagnostics.PerfProbe.WatchUiThreadWhileEmojiPanelOpen(open, () => _panelOpen, action => queue.TryEnqueue(() => action()));
+    }
+
     /// <summary>A picker closed: the button beside the bubble goes unless the pointer or keyboard focus is still there.</summary>
     private void PickerClosed()
     {
@@ -248,7 +274,9 @@ public sealed partial class EngineConversationView
     {
         if (_allFlyout is null)
         {
+            var making = People.Core.Diagnostics.PerfLog.Now;
             var picker = new EmojiReactionPicker();
+            _panelMadeMs = People.Core.Diagnostics.PerfLog.Now - making;
             _allPicker = picker;
             _allPicker.EmojiSelected += (_, emoji) =>
             {
@@ -268,9 +296,22 @@ public sealed partial class EngineConversationView
             _allFlyout = new Flyout { Content = _allPicker, FlyoutPresenterStyle = PickerStyle(8) };
             // Every open, the first one too: the panel fills itself as it opens (joined-build test: the
             // first open after a start showed an empty panel, as it was reset only when it already existed).
-            _allFlyout.Opening += (_, _) => picker.Reset();
+            _allFlyout.Opening += (_, _) =>
+            {
+                _panelOpening = People.Core.Diagnostics.PerfLog.Now;
+                picker.Reset();
+            };
+            _allFlyout.Opened += (_, _) =>
+            {
+                _panelOpened = People.Core.Diagnostics.PerfLog.Now;
+                picker.Opened();
+                _panelOpen = true;
+                CompositionTarget.Rendering += PanelFirstFrame;
+            };
             _allFlyout.Closed += (_, _) =>
             {
+                _panelOpen = false;
+                CompositionTarget.Rendering -= PanelFirstFrame;
                 PickerClosed();
                 // Shown without pictures: they are made now, for the next opens and starts.
                 if (!picker.ShowsPictures) PrepareEmojiPictures(make: true);

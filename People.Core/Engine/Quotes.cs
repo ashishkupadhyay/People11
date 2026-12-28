@@ -9,7 +9,7 @@ namespace People.Core.Engine;
 /// small picture the store already has, at the right. Nothing is downloaded for a quote.
 /// </summary>
 /// <param name="Seed">For <c>ParticipantAccent</c>'s quote colours: "I" or "O", "G" or "P", then the person.</param>
-/// <param name="Icon">A People Icons glyph; empty for words.</param>
+/// <param name="Icon">A People Icons glyph, or Segoe's outlined picture for a photo (<see cref="SegoeGlyphs"/>); empty for words.</param>
 /// <param name="PictureOf">The message whose small picture shows; 0 none.</param>
 /// <param name="Number">In a group, the number beside an unsaved sender's "~name".</param>
 public sealed record QuoteShown(string Sender, string Seed, string Icon, string Words, long PictureOf, string? Number)

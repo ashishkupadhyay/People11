@@ -18,6 +18,8 @@ public sealed class EnginePresence
     private readonly IEngineClient _engine;
     private readonly Lock _lock = new();
     private bool _active;
+    /// <summary>The window has the focus now, without the grace of <see cref="AwayAfter"/>.</summary>
+    private bool _focused;
     private long _chat;
     private CancellationTokenSource? _away;
 
@@ -40,6 +42,7 @@ public sealed class EnginePresence
             _away?.Cancel();
             _away?.Dispose();
             _away = null;
+            _focused = active;
             if (active) _active = true;
             else if (_active) _away = new CancellationTokenSource();
             away = _away;
@@ -57,6 +60,15 @@ public sealed class EnginePresence
             _chat = chat;
         }
         Tell();
+    }
+
+    /// <summary>
+    /// Chat <paramref name="chat"/> is on the screen in the window that has the focus: the user sees its
+    /// messages, so no notification shows for them (D5a, UX-NOTIF-07). Any thread.
+    /// </summary>
+    public bool Shows(long chat)
+    {
+        lock (_lock) return chat > 0 && _focused && _chat == chat;
     }
 
     private async Task AwayLaterAsync(CancellationToken ct)

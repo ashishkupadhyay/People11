@@ -170,9 +170,16 @@ public sealed partial class EngineMediaViewer : UserControl
         {
             if (!near.Contains(old)) old.SetNear(false);
         }
-        foreach (var now in near) now.SetNear(true);
+        foreach (var now in near)
+        {
+            now.SetNear(true);
+            // Its small picture, read once: an album's fifth and later never showed in the chat (UX-CHAT-44).
+            now.ShowPicture();
+        }
         _near = near;
         item?.CameIntoView();
+        // The next one too, if its kind downloads by itself, so it is ready when the user gets there.
+        if (index >= 0 && index + 1 < _items.Count) _items[index + 1].AutoDownload();
         SenderText.Text = item?.SenderName ?? string.Empty;
         // In an album, its place too ("2 of 3"), and the item's own caption under the picture: only the
         // item that has one shows it, as on the phone (UX-CHAT-44).
@@ -193,7 +200,22 @@ public sealed partial class EngineMediaViewer : UserControl
 
     private void Shown_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MessageItemViewModel.IsPinned) && ReferenceEquals(sender, _pinWatched)) ShowPin();
+        if (!ReferenceEquals(sender, _pinWatched)) return;
+        if (e.PropertyName == nameof(MessageItemViewModel.IsPinned)) ShowPin();
+        // Downloaded while shown: it can be saved now.
+        else if (e.PropertyName == nameof(MessageItemViewModel.FilePath)) SaveButton.IsEnabled = _pinWatched?.FilePath is not null;
+    }
+
+    /// <summary>A photo or video not here yet: the download, as its pill in the chat (UX-CHAT-40).</summary>
+    private void Download_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MessageItemViewModel item) item.Download();
+    }
+
+    /// <summary>The ring's cross: the download stops (UX-CHAT-34).</summary>
+    private void CancelDownload_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is MessageItemViewModel item) item.CancelDownload();
     }
 
     private void ShowPin()

@@ -55,8 +55,40 @@ public sealed partial class MainShellPage : Page
 
         NavView.SizeChanged += NavView_SizeChanged;
 
+        // Back from the keyboard (Alt+Left, a keyboard's Back key) and from a mouse's back button, as
+        // Microsoft Learn's back navigation page has them; the title bar's Back does the same (UX-SHELL-10).
+        foreach (var (key, modifiers) in new[] { (Windows.System.VirtualKey.Left, Windows.System.VirtualKeyModifiers.Menu), (Windows.System.VirtualKey.GoBack, Windows.System.VirtualKeyModifiers.None) })
+        {
+            var accelerator = new Microsoft.UI.Xaml.Input.KeyboardAccelerator { Key = key, Modifiers = modifiers };
+            accelerator.Invoked += (_, args) =>
+            {
+                if (!ViewModel.IsBackEnabled && !(ContentFrame.Content is EngineChatListPage { IsViewerOpen: true })) return;
+                args.Handled = true;
+                HandleBackRequest();
+            };
+            ShellRoot.KeyboardAccelerators.Add(accelerator);
+        }
+        // No "Alt+Left" tooltip over the whole window (UX-CTRL-12).
+        ShellRoot.KeyboardAcceleratorPlacementMode = Microsoft.UI.Xaml.Input.KeyboardAcceleratorPlacementMode.Hidden;
+        ShellRoot.AddHandler(PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler(ShellRoot_PointerPressed), true);
+
         this.Loaded += MainShellPage_Loaded;
     }
+
+    private void ShellRoot_PointerPressed(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(ShellRoot).Properties.IsXButton1Pressed) return;
+        e.Handled = true;
+        HandleBackRequest();
+    }
+
+    /// <summary>
+    /// The title bar's Back shows while there is somewhere to go back to: the frame's history, or a
+    /// place inside the new core's chat list (a chat alone in a narrow window, the archive). Kept
+    /// current as either changes, also after the window is resized (UX-SHELL-10, d8 retest).
+    /// </summary>
+    private void UpdateBack() =>
+        ViewModel.IsBackEnabled = ContentFrame.CanGoBack || ContentFrame.Content is EngineChatListPage { CanGoBack: true };
 
     private void MainShellPage_Loaded(object sender, RoutedEventArgs e)
     {
@@ -219,8 +251,13 @@ public sealed partial class MainShellPage : Page
 
     private void ContentFrame_Navigated(object sender, NavigationEventArgs e)
     {
-        ViewModel.IsBackEnabled = ContentFrame.CanGoBack;
-        if (e.Content is EngineChatListPage engineChats) _engineChats = engineChats;
+        if (e.Content is EngineChatListPage engineChats && !ReferenceEquals(_engineChats, engineChats))
+        {
+            // The page is cached: one instance, followed once.
+            engineChats.CanGoBackChanged += (_, _) => UpdateBack();
+            _engineChats = engineChats;
+        }
+        UpdateBack();
 
         var themeService = App.Current.Services.GetRequiredService<People.Core.Interfaces.IThemeService>();
         if (ContentFrame.Content is Views.SettingsPage)

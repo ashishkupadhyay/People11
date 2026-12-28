@@ -60,6 +60,38 @@ public sealed class MessageInfoTextTests
     }
 
     [TestMethod]
+    public void Sections_MarkEachPartAsThePhoneDoes()
+    {
+        var group = new MessageInfo(true, Noon, [Got(1, "Ana Silva", Noon, Noon, Noon + 9000), Got(2, "Ben", Noon, Noon), Got(3, "Cy", Noon), Got(4, "Dee", null)]);
+        var two = new MessageInfo(false, Noon, [Got(1, "Ana Silva", Noon)]);
+
+        var marks = MessageInfoText.Sections(group, voice: true, Today, TimeZoneInfo.Utc, Text).Select(s => s.Mark).ToArray();
+        var lines = MessageInfoText.Sections(two, voice: true, Today, TimeZoneInfo.Utc, Text).Single();
+
+        CollectionAssert.AreEqual(new[] { InfoMark.Played, InfoMark.Read, InfoMark.Delivered, InfoMark.Waiting }, marks, "a group: on the titles");
+        Assert.AreEqual(InfoMark.None, lines.Mark);
+        CollectionAssert.AreEqual(new[] { InfoMark.Played, InfoMark.Read, InfoMark.Delivered }, lines.Lines.Select(l => l.Mark).ToArray(), "a chat of two: on the lines");
+    }
+
+    [TestMethod]
+    public void FileFacts_TellOnlyWhatTheMessageCarries()
+    {
+        var photo = FakeEngine.Msg(1, Noon, sender: 0, kind: MessageKind.Image) with
+        {
+            Media = new MediaRow(MediaState.Here, true, "image/jpeg", null, 2_400_000, 1600, 1200, null, null, "made-up.jpg"),
+        };
+        var document = FakeEngine.Msg(2, Noon, sender: 0, kind: MessageKind.Document) with
+        {
+            Media = new MediaRow(MediaState.Remote, false, "application/pdf", "made-up.pdf", 138_000, null, null, null, null, null),
+        };
+        string Shape(MessageRow row) => string.Join(" | ", MessageInfoText.FileFacts(row, Text, System.Globalization.CultureInfo.InvariantCulture).Select(f => $"{f.Label}={f.Value}"));
+
+        Assert.AreEqual("EngineInfoFileType=JPEG | EngineInfoFileSize=2.4 MB | EngineInfoFileSides=EngineInfoFileSidesValue | EngineInfoFileQuality=EngineInfoFileHd | EngineInfoFileHere=EngineInfoYes", Shape(photo));
+        Assert.AreEqual("EngineInfoFileName=made-up.pdf | EngineInfoFileType=PDF | EngineInfoFileSize=138 kB | EngineInfoFileHere=EngineInfoNo", Shape(document));
+        Assert.AreEqual(string.Empty, Shape(FakeEngine.Msg(3, Noon, sender: 0, text: "hello")), "no file, no facts");
+    }
+
+    [TestMethod]
     public void Moment_SaysTheDayAndTheTime()
     {
         var yesterday = Noon - 24 * 3600 * 1000;

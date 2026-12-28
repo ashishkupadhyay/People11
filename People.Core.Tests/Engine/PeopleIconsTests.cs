@@ -73,8 +73,30 @@ public sealed class PeopleIconsTests
         {
             var glyph = PeopleIcons.Preview(kind);
             if (glyph.Length == 0) continue;
+            // A photo's outlined picture is Segoe's (Ashish's choice, 27 Dec): the view draws it with Segoe Fluent Icons.
+            if (SegoeGlyphs.IsSegoe(glyph))
+            {
+                Assert.AreEqual(SegoeGlyphs.Photo, glyph, $"{kind}");
+                continue;
+            }
+            Assert.IsFalse(SegoeGlyphs.IsSegoe(PeopleIcons.Timer), "People Icons' own code points read as its own");
             Assert.IsTrue(typeof(PeopleIcons).GetFields().Any(field => field.IsLiteral && (string)field.GetRawConstantValue()! == glyph), $"{kind}");
         }
+    }
+
+    /// <summary>The chat list's icons are all filled People Icons (C4 retest 2; Ashish, 27 Dec), a photo's too.</summary>
+    [TestMethod]
+    public void EveryListPreviewIconIsFilledPeopleIcons()
+    {
+        foreach (var kind in Enum.GetValues<MessageKind>())
+        {
+            var glyph = PeopleIcons.ListPreview(kind);
+            if (glyph.Length == 0) continue;
+            Assert.IsFalse(SegoeGlyphs.IsSegoe(glyph), $"{kind}: not Segoe's outline");
+            Assert.IsTrue(typeof(PeopleIcons).GetFields().Any(field => field.IsLiteral && (string)field.GetRawConstantValue()! == glyph), $"{kind}");
+        }
+        Assert.AreEqual(PeopleIcons.Photo, PeopleIcons.ListPreview(MessageKind.Image));
+        Assert.AreEqual(SegoeGlyphs.Photo, PeopleIcons.Preview(MessageKind.Image), "quotes and the pinned bar keep the outlined picture");
     }
 
     private static Dictionary<string, int> Listed()

@@ -24,7 +24,7 @@ using Windows.UI;
 
 namespace People.Services;
 
-public sealed class NotificationService : INotificationService
+public sealed partial class NotificationService : INotificationService
 {
     private const string ReplyInputId = "replyBox";
     private const int MaxTitleLength = 120;
@@ -347,6 +347,7 @@ public sealed class NotificationService : INotificationService
     private void HandleActivation(AppNotificationActivatedEventArgs args)
     {
         var arguments = args.Arguments;
+        if (HandleEngineActivation(arguments, args.UserInput)) return;
         var action = arguments != null && arguments.TryGetValue("action", out var actVal) ? actVal : "openApp";
         var chatId = arguments != null && arguments.TryGetValue("chatId", out var chatVal) ? chatVal : string.Empty;
         var platformId = arguments != null && arguments.TryGetValue("platformId", out var platVal) ? platVal : "WhatsApp";

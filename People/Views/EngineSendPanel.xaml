@@ -12,8 +12,20 @@
          closes the panel and puts the first caption back in the message box. The strip below holds up to
          30, each with a remove button (Delete removes the one picked), and Add for more. Pictures are
          decoded at the size shown (PERF-IMG-01). Theme brushes and .resw strings only. -->
+    <!-- The picture shade brushes come from EngineBubbleShared, merged here: a control's own XAML sees only
+         itself and App.xaml while it is made, never the chat's resources. Without it the panel failed to load
+         (XamlParseException 802B000A), FindName gave nothing and every attach crashed (d8 retest, 2026-12-27;
+         XamlMarkupTests). The other cause was EnginePicture being internal (see there). -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <views:EngineBubbleShared />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <!-- Esc's tooltip hidden, as in the viewer (UX-CTRL-12). -->
     <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" AllowDrop="True"
-          AutomationProperties.AutomationId="EngineSendPanel">
+          KeyboardAcceleratorPlacementMode="Hidden" AutomationProperties.AutomationId="EngineSendPanel">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -117,7 +129,9 @@
                                       Background="{ThemeResource EngineSkeletonBrush}" AutomationProperties.Name="{x:Bind Name}">
                                     <FontIcon Glyph="{x:Bind views:EngineSendPanel.FileGlyph(Kind)}" FontSize="22"
                                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" Visibility="{x:Bind IsFile}" AutomationProperties.AccessibilityView="Raw" />
-                                    <Image Stretch="UniformToFill" helpers:EnginePicture.DecodeWidth="56"
+                                    <!-- Its own 56 by 56: a wider photo filled to 74 px and pushed the remove button
+                                         out of the square (found in the test window, 2026-12-28). -->
+                                    <Image Width="56" Height="56" Stretch="UniformToFill" helpers:EnginePicture.DecodeWidth="56"
                                            helpers:EnginePicture.Path="{x:Bind PicturePath, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
                                     <Button x:Uid="EngineSendPanelRemove" Width="24" Height="24" Padding="0" CornerRadius="12" Margin="2"
                                             HorizontalAlignment="Right" VerticalAlignment="Top" Click="Remove_Click"

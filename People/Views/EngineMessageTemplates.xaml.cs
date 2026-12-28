@@ -17,6 +17,8 @@ public sealed partial class EngineMessageTemplates : ResourceDictionary
 
     private void ContactMessage_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.ContactMessage_Click(sender, e);
 
+    private void ContactAdd_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.ContactAdd_Click(sender, e);
+
     private void Document_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.Document_Click(sender, e);
 
     private void Link_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.Link_Click(sender, e);

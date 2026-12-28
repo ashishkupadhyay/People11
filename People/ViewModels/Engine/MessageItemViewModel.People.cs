@@ -18,6 +18,8 @@ public sealed partial class MessageItemViewModel
     private string? _contactPhotoOf;
     /// <summary>The shared contact's JID, when it has one number on WhatsApp.</summary>
     private string? _contactJid;
+    /// <summary>The contact whose membership of the open group was asked for (D6).</summary>
+    private string? _memberOf;
 
     /// <summary>Someone else's bubble in a group: room on the left for the photo, on every bubble of a run.</summary>
     [ObservableProperty] public partial bool HasSenderColumn { get; private set; }
@@ -47,10 +49,35 @@ public sealed partial class MessageItemViewModel
 
     /// <summary>The user's chat with the shared contact; "Message" opens it.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanMessageContact))]
+    [NotifyPropertyChangedFor(nameof(CanMessageContact), nameof(HasContactActions), nameof(HasBothContactActions), nameof(ContactMessageSpan), nameof(ContactAddColumn), nameof(ContactAddSpan))]
     public partial long? ContactChat { get; private set; }
 
     public bool CanMessageContact => ContactChat is not null;
+
+    /// <summary>"Add to group" (D6): a group's admin, and a contact who isn't in it (<see cref="GroupAdding.Offered"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasContactActions), nameof(HasBothContactActions), nameof(ContactMessageSpan), nameof(ContactAddColumn), nameof(ContactAddSpan))]
+    public partial bool CanAddContact { get; private set; }
+
+    /// <summary>The card's row of buttons, "Message" and "Add to group" side by side as on the phone, each across it alone.</summary>
+    public bool HasContactActions => CanMessageContact || CanAddContact;
+
+    public bool HasBothContactActions => CanMessageContact && CanAddContact;
+
+    public int ContactMessageSpan => CanAddContact ? 1 : 2;
+
+    public int ContactAddColumn => CanMessageContact ? 1 : 0;
+
+    public int ContactAddSpan => CanMessageContact ? 1 : 2;
+
+    /// <summary>The shared contact's JID, for "Add to group".</summary>
+    public string? ContactJid => _contactJid;
+
+    /// <summary>"Add Ana to the group", for Narrator.</summary>
+    public string ContactAddName => string.Format(CultureInfo.CurrentCulture, Text("EngineContactAddName"), CardTitle);
+
+    /// <summary>They are in the group now (or were already): the button goes.</summary>
+    public void ContactAdded() => CanAddContact = false;
 
     /// <summary>"Message Ana", for Narrator.</summary>
     public string ContactMessageName => string.Format(CultureInfo.CurrentCulture, Text("EngineContactMessageName"), CardTitle);
@@ -77,12 +104,18 @@ public sealed partial class MessageItemViewModel
         ContactInitials = People.Core.Models.Chat.ExtractInitials(CardTitle);
         ContactSeed = number ?? CardTitle;
         OnPropertyChanged(nameof(ContactMessageName));
+        OnPropertyChanged(nameof(ContactAddName));
         _contactJid = number is null ? null : ContactCards.Jid(number);
         if (_contactJid != _contactPhotoOf)
         {
             _contactPhotoOf = null;
             ContactPicturePath = null;
             ContactChat = null;
+        }
+        if (_contactJid != _memberOf)
+        {
+            _memberOf = null;
+            CanAddContact = false;
         }
         // A row that changed while in view: a run's new first bubble, a new sender.
         if (_inView) ShowPeople();
@@ -103,6 +136,20 @@ public sealed partial class MessageItemViewModel
             _contactPhotoOf = contact;
             ShowContactPhotoAsync(contact);
         }
+        if (IsSingleContact && _contactJid is { } person && person != _memberOf && _host.CanAddToGroup)
+        {
+            _memberOf = person;
+            ShowAddAsync(person);
+        }
+    }
+
+    /// <summary>"Add to group" shows once the store says they aren't in the group (D6).</summary>
+    private async void ShowAddAsync(string jid)
+    {
+        var member = await _host.IsMemberAsync(jid);
+        if (jid != _memberOf) return;
+        CanAddContact = GroupAdding.Offered(_host.CanAddToGroup, inGroup: true, jid, member);
+        if (member is null) _memberOf = null; // Asked again when the bubble next comes into view.
     }
 
     private async void ShowSenderPhotoAsync(string jid)

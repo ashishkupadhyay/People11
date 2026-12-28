@@ -62,6 +62,12 @@ public sealed class EmojiImages
     /// <summary>Where the pictures are kept: People's local cache folder (the composition root sets it).</summary>
     public static string? Folder { get; set; }
 
+    /// <summary>
+    /// Told how each load or make went: its result, milliseconds and file size in KB, for the log
+    /// (PerfProbe.EmojiPictures; the composition root sets it, so this class needs no logger).
+    /// </summary>
+    public static Action<string, long, long>? Measured { get; set; }
+
     /// <summary>What the last step did, for the test window: made, loaded, missing or failed.</summary>
     public static string LastResult { get; private set; } = "none";
 
@@ -101,6 +107,8 @@ public sealed class EmojiImages
 
     private static async Task<EmojiImages?> LoadOrMakeAsync(Canvas host, ElementTheme theme, string key, bool make)
     {
+        var started = Stopwatch.GetTimestamp();
+        var file = string.Empty;
         try
         {
             var scale = host.XamlRoot!.RasterizationScale;
@@ -109,7 +117,7 @@ public sealed class EmojiImages
             var places = new Dictionary<string, int>(entries.Length);
             for (var i = 0; i < entries.Length; i++) places[entries[i]] = i;
             var rows = (entries.Length + Columns - 1) / Columns;
-            var file = Path.Combine(Folder!, $"emoji-{key}.png");
+            file = Path.Combine(Folder!, $"emoji-{key}.png");
             var pixels = await Task.Run(() => File.Exists(file) ? Read(file, Columns * cell, rows * cell) : null);
             LastResult = pixels is null ? "made" : "loaded";
             if (pixels is null)
@@ -133,6 +141,8 @@ public sealed class EmojiImages
         {
             _working = null;
             _workingKey = null;
+            var kb = file.Length > 0 && File.Exists(file) ? new FileInfo(file).Length / 1024 : 0;
+            Measured?.Invoke(LastResult, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, kb);
         }
     }
 

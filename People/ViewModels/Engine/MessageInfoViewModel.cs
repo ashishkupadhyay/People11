@@ -42,6 +42,13 @@ public sealed partial class MessageInfoViewModel : ObservableObject
     /// <summary>"Today at 14:02".</summary>
     [ObservableProperty] public partial string Sent { get; private set; } = string.Empty;
 
+    /// <summary>What is known of the message's file: name, type, size and so on (d8 retest); none without a file.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFacts))]
+    public partial IReadOnlyList<InfoFact> Facts { get; private set; } = [];
+
+    public bool HasFacts => Facts.Count > 0;
+
     [ObservableProperty] public partial IReadOnlyList<InfoSection> Sections { get; private set; } = [];
 
     /// <summary>The sections as one list for the pane's virtualising repeater (PERF-LIST-01): a title, then its lines.</summary>
@@ -52,11 +59,11 @@ public sealed partial class MessageInfoViewModel : ObservableObject
         var rows = new List<InfoRow>();
         foreach (var section in value)
         {
-            if (section.Title.Length > 0) rows.Add(new InfoRow(section.Title, string.Empty, string.Empty, string.Empty));
+            if (section.Title.Length > 0) rows.Add(new InfoRow(section.Title, string.Empty, string.Empty, string.Empty, section.Mark));
             foreach (var line in section.Lines)
             {
                 var spoken = line.When.Length == 0 ? line.Name : string.Format(System.Globalization.CultureInfo.CurrentCulture, _text("EngineInfoLine"), line.Name, line.When);
-                rows.Add(new InfoRow(string.Empty, line.Name, line.When, spoken));
+                rows.Add(new InfoRow(string.Empty, line.Name, line.When, spoken, line.Mark));
             }
         }
         Rows = rows;
@@ -72,6 +79,7 @@ public sealed partial class MessageInfoViewModel : ObservableObject
         Row = row;
         var read = ++_reads;
         Words = Quotes.Of(row, context.IsGroup, _text).Words;
+        Facts = MessageInfoText.FileFacts(row, _text);
         try
         {
             var info = await _engine.MessageInfoAsync(row.Id);
@@ -98,10 +106,26 @@ public sealed partial class MessageInfoViewModel : ObservableObject
     }
 }
 
-/// <summary>A row of the message info pane: a section's title (<see cref="Header"/>), or a person or time and when.</summary>
-public sealed record InfoRow(string Header, string Name, string When, string Spoken)
+/// <summary>
+/// A row of the message info pane: a section's title (<see cref="Header"/>), or a person or time and
+/// when; the mark beside it as on the phone: a group's on its titles, a chat of two's on its lines.
+/// </summary>
+public sealed record InfoRow(string Header, string Name, string When, string Spoken, InfoMark Mark = InfoMark.None)
 {
     public bool IsHeader => Header.Length > 0;
 
     public bool IsLine => Header.Length == 0;
+
+    public bool HasMark => Mark != InfoMark.None;
+
+    /// <summary>The double tick: read in blue, delivered in grey.</summary>
+    public bool ShowsReadTicks => Mark == InfoMark.Read;
+
+    public bool ShowsDeliveredTicks => Mark == InfoMark.Delivered;
+
+    /// <summary>One grey tick: not delivered yet.</summary>
+    public bool ShowsWaitingTick => Mark == InfoMark.Waiting;
+
+    /// <summary>The microphone in the read ticks' blue: played, as a played voice note shows on the phone.</summary>
+    public bool ShowsPlayedMark => Mark == InfoMark.Played;
 }

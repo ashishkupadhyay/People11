@@ -36,6 +36,20 @@ public sealed partial class Composer
 
     public bool HasVoice => Voice is not null;
 
+    private int _voiceBars = VoiceDraft.Bars;
+
+    /// <summary>
+    /// The record bar's bars fill <paramref name="width"/> epx, from the time to Pause (d8 retest: "the
+    /// waveform should stretch from timer till the pause button"); the view tells it as its size changes.
+    /// </summary>
+    public void FitVoiceBars(double width)
+    {
+        _voiceBars = VoiceDraft.BarsFor(width);
+        Voice?.Fit(_voiceBars);
+    }
+
+    partial void OnVoiceChanged(VoiceDraft? value) => value?.Fit(_voiceBars);
+
     /// <summary>The microphone button shows: nothing typed, nothing edited, no note yet (UX-CHAT-20).</summary>
     public bool CanRecord => Microphone is not null && CanWrite && Editing is null && Voice is null && string.IsNullOrWhiteSpace(Text);
 

@@ -36,6 +36,22 @@ public enum ChangeKind
 /// <summary>WhatsApp refused a change, or the core gave up on it: what was there is back (REL-SEND-05).</summary>
 public sealed record ChangeRefusal(long Chat, long Message, ChangeKind Kind);
 
+/// <summary>
+/// A message from someone else that came live and is worth a notification (D5a, UX-NOTIF-07): unread,
+/// in a chat that isn't muted. <see cref="Locked"/>: the user locked the chat, so its notification says
+/// nothing of who wrote or what. With a <see cref="Reactor"/>, it is that person's reaction
+/// <see cref="Emoji"/> at <see cref="AtMs"/> to the user's own message (UX-NOTIF-19).
+/// </summary>
+public sealed record IncomingMessage(long Chat, long Message, long TsMs, bool Locked, long Reactor = 0, string? Emoji = null, long AtMs = 0)
+{
+    public MessagePlace Place => new(TsMs, Message);
+
+    public bool IsReaction => Reactor > 0;
+
+    /// <summary>When it came: the reaction's time, else the message's.</summary>
+    public MessagePlace When => new(IsReaction ? AtMs : TsMs, Message);
+}
+
 /// <summary>How an edit went (UX-CHAT-43).</summary>
 public enum EditResult
 {

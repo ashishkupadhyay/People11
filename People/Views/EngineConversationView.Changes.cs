@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -144,6 +145,38 @@ public sealed partial class EngineConversationView
             // A delete for me that was waiting for its Undo goes now: the bar is for the new one.
             if (scope == DeleteScope.Me) CloseUndo();
             await ViewModel.DeleteAsync(item, scope);
+        }
+        catch (COMException)
+        {
+            // Another dialog is open on this window.
+        }
+        finally
+        {
+            _changeDialogOpen = false;
+        }
+    }
+
+    /// <summary>
+    /// Forward (D5c, UX-CHAT-42): the picker with the chats the user can write in, then the forward;
+    /// the bar says where it went. The chats are read when it opens, so the list is the current one.
+    /// A grid's menu forwards its whole album (fix 5).
+    /// </summary>
+    private async void MenuForward_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeMenuItem() is not { } item || _changeDialogOpen || XamlRoot is null || !ViewModel.CanForward(item)) return;
+        _changeDialogOpen = true;
+        try
+        {
+            var chats = await ViewModel.ForwardTargetsAsync();
+            if (XamlRoot is null) return;
+            var dialog = new Dialogs.EngineForwardDialog(chats, EngineConversationViewModel.MostChatsFor(item))
+            {
+                XamlRoot = XamlRoot,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                RequestedTheme = ActualTheme,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary || dialog.Chosen.Count == 0) return;
+            await ViewModel.ForwardAsync(item, dialog.Chosen.ToList());
         }
         catch (COMException)
         {

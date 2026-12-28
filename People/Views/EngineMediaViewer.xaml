@@ -5,17 +5,26 @@
     xmlns:converters="using:People.Converters"
     xmlns:helpers="using:People.Helpers"
     xmlns:engine="using:People.ViewModels.Engine"
+    xmlns:views="using:People.Views"
     Visibility="Collapsed">
 
     <!-- The chat's photos and videos (plan-09 C3a, UX-CHAT-26): one at a time, Left and Right or the
          flip buttons for the next, Ctrl+mouse wheel or a pinch to zoom, Esc to close, Ctrl+S to save
          a copy. Only the one shown and its neighbours are decoded, at most 1920 pixels on the longer
-         side; one player for the video shown. Theme brushes and .resw strings only. -->
+         side; one player for the video shown. Theme brushes and .resw strings only. The keys' tooltip is
+         hidden (UX-CTRL-12): WinUI otherwise shows "Esc" over whatever the pointer rests on (d8 retest). -->
+    <!-- The picture shade brushes and the picture button style, for a photo not here yet: merged, as this
+         control's own XAML can't see the chat's resources (XamlMarkupTests). -->
     <UserControl.Resources>
-        <converters:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <views:EngineBubbleShared />
+            </ResourceDictionary.MergedDictionaries>
+            <converters:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
+        </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}">
+    <Grid x:Name="Root" Background="{ThemeResource SolidBackgroundFillColorBaseBrush}" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -74,14 +83,40 @@
                                        AutomationProperties.AccessibilityView="Raw" />
                             </Viewbox>
                         </ScrollViewer>
-                        <!-- A video: its small picture and a play button; the player takes its place. -->
+                        <!-- A video: its small picture and a play button; the player takes its place. A photo or video
+                             not here yet (an album's fifth and later): its small picture, and a download button, as in
+                             the chat (UX-CHAT-40), or the ring while it downloads. -->
                         <Image Source="{x:Bind Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
-                               Stretch="Uniform" Visibility="{x:Bind IsVideo}" AutomationProperties.AccessibilityView="Raw" />
+                               Stretch="Uniform" Visibility="{x:Bind ViewerShowsSmall, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw" />
+
                         <Button x:Uid="EngineViewerPlay" Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center"
                                 VerticalAlignment="Center" Style="{ThemeResource AccentButtonStyle}" Click="Play_Click"
-                                Visibility="{x:Bind IsVideo}">
+                                Visibility="{x:Bind ShowPlay, Mode=OneWay}">
                             <FontIcon Glyph="&#xE768;" FontSize="24" />
                         </Button>
+                        <Button HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="20"
+                                Style="{StaticResource EnginePictureButtonStyle}" Background="{ThemeResource EnginePictureShadeSolidBrush}"
+                                Click="Download_Click" Visibility="{x:Bind ShowPill, Mode=OneWay}"
+                                AutomationProperties.Name="{x:Bind PictureAction, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind PictureAction, Mode=OneWay}"
+                                AutomationProperties.AutomationId="EngineViewerDownload">
+                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="16,10">
+                                <FontIcon Glyph="&#xE896;" FontSize="16" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                                <TextBlock Text="{x:Bind FileSize, Mode=OneWay}" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                           Visibility="{x:Bind FileSize, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                            </StackPanel>
+                        </Button>
+                        <Grid Width="64" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Visibility="{x:Bind ShowsRing, Mode=OneWay}">
+                            <Border CornerRadius="32" Background="{ThemeResource EnginePictureShadeSolidBrush}" />
+                            <ProgressRing Width="60" Height="60" IsActive="{x:Bind ShowsRing, Mode=OneWay}" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                          IsIndeterminate="{x:Bind IsProgressUnknown, Mode=OneWay}" Value="{x:Bind DownloadPercent, Mode=OneWay}"
+                                          AutomationProperties.AccessibilityView="Raw" />
+                            <Button Style="{StaticResource EnginePictureButtonStyle}" Click="CancelDownload_Click"
+                                    AutomationProperties.Name="{x:Bind RingCancelName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind RingCancelName, Mode=OneWay}"
+                                    Width="64" Height="64" CornerRadius="32">
+                                <FontIcon Glyph="&#xE711;" FontSize="16" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                            </Button>
+                        </Grid>
                         <!-- Too large to decode here (SEC-FILE-08): Save as opens it elsewhere. -->
                         <TextBlock x:Uid="EngineViewerTooLarge" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24"
                                    TextWrapping="Wrap" TextAlignment="Center" MaxWidth="360"

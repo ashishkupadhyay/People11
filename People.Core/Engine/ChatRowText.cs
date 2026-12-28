@@ -41,6 +41,9 @@ public static class ChatRowText
     /// replaces "~name" as the title, ADR-006 for chats of two). "~" and the name the person chose
     /// is the title only when the number isn't known; <see cref="ChosenNameLine"/> puts it under the number.
     /// </summary>
+    /// <summary>What the chat's own colours come from: the list's picture, the header's and a notification's (UX-NOTIF-18).</summary>
+    public static string ColorSeed(ChatRow row) => row.Jid ?? row.Person?.Jid ?? row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     public static string Title(ChatRow row, Func<string, string> text)
     {
         if (row.Kind != ChatKind.Person)
@@ -258,8 +261,8 @@ public static class ChatRowText
 
     /// <summary>A notice has no icon in the list, a pin neither (C5 retest: a pin showed the call icon); a call has its card's.</summary>
     private static string Icon(MessageKind kind, string? words, bool mine, Func<string, string> text) =>
-        kind != MessageKind.System ? PeopleIcons.Preview(kind)
-        : NoticeTypes.Call(words) is { } call ? PeopleIcons.Preview(kind, MessageText.CallCard(call, mine, text))
+        kind != MessageKind.System ? PeopleIcons.ListPreview(kind)
+        : NoticeTypes.Call(words) is { } call ? PeopleIcons.ListPreview(kind, MessageText.CallCard(call, mine, text))
         : string.Empty;
 
     /// <summary>

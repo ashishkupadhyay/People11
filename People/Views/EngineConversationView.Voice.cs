@@ -20,6 +20,9 @@ public sealed partial class EngineConversationView
 
     private void OnVoicePauseClick(object sender, RoutedEventArgs e) => ViewModel.Composer.PauseVoice();
 
+    /// <summary>The record bar's wave area changed size: as many bars as it holds now.</summary>
+    private void VoiceWave_SizeChanged(object sender, SizeChangedEventArgs e) => ViewModel.Composer.FitVoiceBars(e.NewSize.Width);
+
     private void OnVoiceListenClick(object sender, RoutedEventArgs e) => ViewModel.Composer.ListenToVoice();
 
     private void OnVoiceDeleteClick(object sender, RoutedEventArgs e)

@@ -48,6 +48,12 @@ public sealed partial class EngineConversationViewModel
     /// <summary>A grid's menu acts on the whole album (joined-build test, as on the phone): each of its photos and videos.</summary>
     public bool CanStar(MessageItemViewModel item) => item.IsAlbum ? item.Members.All(Changeable) : Changeable(item);
 
+    /// <summary>
+    /// A disappearing message not kept: the phone offers Keep there, not Star (Ashish, 27 Dec), so the
+    /// menu has no Star; one starred before keeps its Unstar.
+    /// </summary>
+    public static bool Disappears(MessageItemViewModel item) => item.Members.Any(member => member.Row is { ExpiresMs: > 0, Kept: false });
+
     /// <summary>Starred: the message, or for a grid every photo and video of it, as the phone's Unstar shows.</summary>
     public static bool IsStarred(MessageItemViewModel item) => item.Members.All(member => member.Row?.Starred == true);
 

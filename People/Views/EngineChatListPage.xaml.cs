@@ -26,7 +26,7 @@ public sealed partial class EngineChatListPage : Page
         ViewModel = App.Current.Services.GetRequiredService<EngineChatListViewModel>();
         InitializeComponent();
         ConversationView.ViewModel = ViewModel.Conversation;
-        ConversationView.BackRequested += (_, _) => GoBack();
+
         ViewModel.Conversation.Moved += OnChatMoved;
         ViewModel.Conversation.OpenAsked += OnOpenAsked;
         // The archive opening or closing leaves the chat's viewer too (C3b retest: a video kept playing).
@@ -35,9 +35,15 @@ public sealed partial class EngineChatListPage : Page
             if (args.PropertyName != nameof(EngineChatListViewModel.IsShowingArchived)) return;
             ConversationView.CloseViewer();
             FollowOpenChat();
+            CanGoBackChanged?.Invoke(this, EventArgs.Empty);
         };
         ViewModel.Conversation.PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName is nameof(EngineConversationViewModel.HasChat) or nameof(EngineConversationViewModel.ShowBack)
+                or nameof(EngineConversationViewModel.CanGoBackToChat))
+            {
+                CanGoBackChanged?.Invoke(this, EventArgs.Empty);
+            }
             if (args.PropertyName == nameof(EngineConversationViewModel.ChatId))
             {
                 FollowOpenChat();
@@ -82,9 +88,29 @@ public sealed partial class EngineChatListPage : Page
         base.OnNavigatedFrom(e);
     }
 
-    /// <summary>Back inside the archive goes to the chats. False when there is nothing to go back to here.</summary>
+    /// <summary>
+    /// There is somewhere to go back to in this page: the chat a contact card's "Message" left, out of
+    /// a chat shown alone in a narrow window, or out of the archive. The title bar's Back shows while
+    /// there is, and is the only Back (UX-SHELL-10, d8 retest: the chat's header and the archive had
+    /// their own as well).
+    /// </summary>
+    public bool CanGoBack =>
+        ViewModel.Conversation.CanGoBackToChat || (ViewModel.Conversation.HasChat && ViewModel.Conversation.ShowBack) || ViewModel.IsShowingArchived;
+
+    /// <summary>The chat's media viewer is open: Back closes it.</summary>
+    public bool IsViewerOpen => ConversationView.IsViewerOpen;
+
+    /// <summary><see cref="CanGoBack"/> may have changed.</summary>
+    public event EventHandler? CanGoBackChanged;
+
+    /// <summary>Back: the viewer closes first, then as <see cref="CanGoBack"/> says. False when there is nothing to go back to here.</summary>
     public bool TryGoBack()
     {
+        if (ConversationView.IsViewerOpen)
+        {
+            ConversationView.CloseViewer();
+            return true;
+        }
         if (ViewModel.Conversation.CanGoBackToChat)
         {
             GoBack();
@@ -93,12 +119,21 @@ public sealed partial class EngineChatListPage : Page
         if (ViewModel.Conversation.HasChat && ViewModel.Conversation.ShowBack)
         {
             CloseChat();
+            FocusList();
             return true;
         }
         if (!ViewModel.IsShowingArchived) return false;
         ViewModel.CloseArchivedCommand.Execute(null);
+        FocusList();
         return true;
     }
+
+    /// <summary>
+    /// After Back, keyboard focus goes to the list on screen: the title bar's Back it was on may have
+    /// gone with nowhere left to go back to (UX-KBD-01).
+    /// </summary>
+    private void FocusList() =>
+        DispatcherQueue.TryEnqueue(() => (ViewModel.IsShowingArchived ? ArchivedList : ChatsList).Focus(FocusState.Programmatic));
 
     private void Chats_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -121,7 +156,7 @@ public sealed partial class EngineChatListPage : Page
         }
     }
 
-    /// <summary>The header's Back: to the chat a contact card's "Message" left, or out of the chat.</summary>
+    /// <summary>Back from a chat: to the chat a contact card's "Message" left, or out of the chat.</summary>
     private async void GoBack()
     {
         if (ViewModel.Conversation.CanGoBackToChat && await ViewModel.GoBackToChatAsync() is not null)

@@ -5,8 +5,9 @@
 #
 # code point  upstream glyph                     PeopleIcons constant
 # Filled: the list's preview and reaction lines (C4 retest 2, Ashish: "use filled icon for these"). The poll is
-# the horizontal one, as the official client has it (C4 retest 3, Ashish).
-E000  ic_fluent_camera_20_filled             Photo
+# the horizontal one, as the official client has it (C4 retest 3, Ashish). A photo's is the filled picture, not the
+# camera (27 Dec, Ashish: "we are going to use a picture icon not camera").
+E000  ic_fluent_image_20_filled              Photo
 E001  ic_fluent_video_20_filled              Video
 E002  ic_fluent_mic_20_filled                Voice
 E003  ic_fluent_music_note_2_20_filled       Audio

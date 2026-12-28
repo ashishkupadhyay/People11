@@ -22,8 +22,13 @@ namespace People.Helpers;
 /// closed viewer) now drops its decoded pixels at once; it is decoded again if it comes back. And a
 /// recycled bubble whose new width comes after its new path is no longer decoded twice.
 /// </para>
+/// <para>
+/// Public: the XAML compiler writes no setter for an internal class's attached properties, so a value
+/// written as text in XAML (<c>DecodeWidth="-1600"</c>, outside x:Bind) failed at load. The send panel
+/// never loaded and every attach crashed (d8 retest, 2026-12-27; XamlMarkupTests).
+/// </para>
 /// </summary>
-internal static class EnginePicture
+public static class EnginePicture
 {
     /// <summary>The file's full path; null shows nothing, so the small picture under it shows.</summary>
     public static readonly DependencyProperty PathProperty = DependencyProperty.RegisterAttached(

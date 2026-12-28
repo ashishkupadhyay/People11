@@ -1,6 +1,19 @@
 namespace People.Core.Engine;
 
 /// <summary>
+/// The Segoe Fluent Icons glyphs that stand in text where People Icons has its own (UX-ICON-05: Segoe
+/// Fluent first). <see cref="IsSegoe"/> tells a view which of the two fonts draws a glyph.
+/// </summary>
+public static class SegoeGlyphs
+{
+    /// <summary>The outlined picture, as the send panel and a photo's placeholder have it.</summary>
+    public const string Photo = "\uE91B";
+
+    /// <summary>A Segoe Fluent Icons glyph: People Icons uses U+E000 to U+E1FF only, Segoe's start at U+E700.</summary>
+    public static bool IsSegoe(string glyph) => glyph.Length == 1 && glyph[0] >= '\uE700';
+}
+
+/// <summary>
 /// The code points of the People Icons font (<c>Assets/Fonts/PeopleIcons.ttf</c>, resource
 /// <c>PeopleIconsFontFamily</c>): Fluent UI System Icons (MIT, ThirdPartyNotices.txt) that Segoe Fluent
 /// Icons has no glyph for (UX-ICON-05). The one list in code; <c>tools/icon-font/icons.txt</c> builds the
@@ -52,12 +65,25 @@ public static class PeopleIcons
     public const string Timer = "\uE104";
 
     /// <summary>
-    /// The filled icon before a list row's preview (UX-CHAT-62), or empty for text and kinds without one.
+    /// The icon before a list row's preview (UX-CHAT-62): every one filled (C4 retest 2; Ashish, 27 Dec:
+    /// "the icons in chatlist preview should be filled"), so a photo has the filled picture
+    /// (<see cref="Photo"/>), not the outlined one of <see cref="Preview"/>.
+    /// </summary>
+    public static string ListPreview(MessageKind kind, MessageCard? call = null) =>
+        kind == MessageKind.Image ? Photo : Preview(kind, call);
+
+    /// <summary>
+    /// The icon before a quote's words and the pinned bar's (UX-CHAT-62), or empty for text and kinds
+    /// without one: filled People Icons, but a photo has the outlined Segoe picture
+    /// (<see cref="SegoeGlyphs.Photo"/>; <see cref="SegoeGlyphs.IsSegoe"/> says which font draws it).
+    /// The chat list uses <see cref="ListPreview"/>.
     /// A call takes the shape of its card's icon (<paramref name="call"/>, from <see cref="MessageText.CallCard"/>).
     /// </summary>
     public static string Preview(MessageKind kind, MessageCard? call = null) => kind switch
     {
-        MessageKind.Image => Photo,
+        // Outlined, from Segoe Fluent Icons (Ashish's choice, 27 Dec): the picture the send panel and a
+        // photo's placeholder have, in quotes and the pinned bar.
+        MessageKind.Image => SegoeGlyphs.Photo,
         MessageKind.Video or MessageKind.VideoNote => Video,
         MessageKind.Gif => Gif,
         MessageKind.Voice => Voice,

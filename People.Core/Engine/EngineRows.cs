@@ -204,6 +204,14 @@ public sealed record ChatChanges(
 /// What is unread in the chat list (muted and archived chats don't count), the archive's size, and
 /// how many archived chats have something unread: the Archived row's number, as on the phone.
 /// </summary>
+/// <summary>The user's messages (texts and files) and changes to messages still on their way to WhatsApp (D5b).</summary>
+public sealed record StillSending(long Messages, long Changes)
+{
+    public static readonly StillSending None = new(0, 0);
+
+    public bool Any => Messages > 0 || Changes > 0;
+}
+
 public sealed record UnreadCounts(long Chats, long Messages, long Archived, long ArchivedUnread)
 {
     public static readonly UnreadCounts None = new(0, 0, 0, 0);
@@ -258,3 +266,6 @@ public sealed record EngineStatus(
 
 /// <summary>The server's logout code, whether it came while connecting, and whether it said this device was removed.</summary>
 public sealed record EngineLogout(long Code, bool OnConnect, bool DeviceRemoved);
+
+/// <summary>Where a forward went (plan-09 D5c): the new message in <paramref name="Chat"/>, or 0 when it was <paramref name="Refused"/> (the chat is gone, or the user can't write there).</summary>
+public sealed record ForwardedTo(long Chat, long Message, bool Refused);

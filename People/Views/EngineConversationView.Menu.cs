@@ -17,10 +17,11 @@ namespace People.Views;
 /// right-click, Shift+F10 or the Menu key. The bubble's words have no menu of their own, so "Select
 /// All" doesn't show; selecting part of them with the mouse and Ctrl+C still work. Each command shows
 /// only where it fits the message: Reply, React, Copy, Edit, Star or Unstar, Pin or Unpin, and Delete
-/// (D2b, UX-CHAT-18), and Info on the user's own messages (D3, UX-CHAT-115); Forward comes with its stage.
+/// (D2b, UX-CHAT-18), Info on the user's own messages (D3, UX-CHAT-115), and Forward (D5c, UX-CHAT-42).
 /// A grid's menu, from any of its tiles, acts on the whole album, as the phone's (joined-build test):
-/// Reply, Star, Pin and Delete take all of it, Copy its caption; React, Edit and Info, which act on one
-/// message, aren't there. One photo is pinned from the viewer.
+/// Reply, Forward, Star, Pin and Delete take all of it, Copy its caption, and Save all (a grid's only)
+/// saves every photo and video in one step; React, Edit and Info, which act on one message, aren't
+/// there. One photo is pinned or saved from the viewer.
 /// It is a <see cref="MenuFlyout"/>: WinUI opens it with the menu slide, down or up by where it has
 /// room, and the taskbar flyout themes it as its other menus. A CommandBarFlyout with
 /// AlwaysExpanded only fades in, since its slide belongs to expanding from the icon row (D2 test).
@@ -52,9 +53,11 @@ public sealed partial class EngineConversationView
         {
             ["EngineMenuReply"] = canReply,
             ["EngineMenuReact"] = !grid && ViewModel.CanReactTo(item),
+            ["EngineMenuForward"] = ViewModel.CanForward(item),
+            ["EngineMenuSave"] = grid && ViewModel.CanSaveAll(item),
             ["EngineMenuCopy"] = canCopy,
             ["EngineMenuEdit"] = !grid && ViewModel.CanEdit(item),
-            ["EngineMenuStar"] = canStar && !starred,
+            ["EngineMenuStar"] = canStar && !starred && !EngineConversationViewModel.Disappears(item),
             ["EngineMenuUnstar"] = canStar && starred,
             ["EngineMenuPin"] = canPin && !pinned,
             ["EngineMenuUnpin"] = canPin && pinned,

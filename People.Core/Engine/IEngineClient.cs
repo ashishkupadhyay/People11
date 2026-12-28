@@ -36,6 +36,9 @@ public interface IEngineClient
 
     Task<UnreadCounts> ReadUnreadAsync(CancellationToken ct = default);
 
+    /// <summary>The user's messages and changes still on their way, which go at the next start (UX-NOTIF-15).</summary>
+    Task<StillSending> ReadSendingAsync(CancellationToken ct = default);
+
     /// <summary>
     /// A chat as it opens: where it was read, its members and its newest <paramref name="count"/>
     /// messages. <see langword="null"/> when there is no such chat.
@@ -130,6 +133,28 @@ public interface IEngineClient
     /// try; the core leaves it out when its link isn't in the text.
     /// </remarks>
     Task<long> SendTextAsync(long chat, string text, long quoted = 0, SentLink? link = null, CancellationToken ct = default);
+
+    /// <summary>
+    /// The user forwarded <paramref name="message"/> to <paramref name="chats"/> (plan-09 D5c, 1 to
+    /// <see cref="Forwarding.MostChats"/>): a new message in each, marked forwarded, stored at once and
+    /// sent while connected; a file goes with WhatsApp's copy, without an upload. Answers each chat in
+    /// order. Throws <see cref="EngineException"/> with <see cref="EngineError.CantForward"/> when the
+    /// message can't be forwarded (deleted meanwhile, view-once, a kind this core can't send, a file gone
+    /// from the server) or the chats are too many for it.
+    /// </summary>
+    Task<IReadOnlyList<ForwardedTo>> ForwardAsync(long message, IReadOnlyList<long> chats, CancellationToken ct = default);
+
+    /// <summary>
+    /// The forward picker's "Frequently contacted" (fix 5, UX-CHAT-42): the chats the user wrote to
+    /// most in the last 30 days, at least three messages each, most first, at most five; never locked ones.
+    /// </summary>
+    Task<IReadOnlyList<long>> FrequentChatsAsync(CancellationToken ct = default);
+
+    /// <summary>Whether the person known by <paramref name="jid"/> (a phone number's JID) is in group <paramref name="chat"/> now (D6).</summary>
+    Task<bool> IsMemberAsync(long chat, string jid, CancellationToken ct = default);
+
+    /// <summary>"Add to group" (D6): asks WhatsApp to add them, while connected; nothing is kept for later.</summary>
+    Task<MemberAdded> AddMemberAsync(long chat, string jid, CancellationToken ct = default);
 
     /// <summary>
     /// The user sent <paramref name="file"/> in chat <paramref name="chat"/> (plan D4b): copied into the
@@ -229,6 +254,9 @@ public interface IEngineClient
     /// <summary>Who types where, the whole list each time it changes (D2). Only <see cref="EngineTyping"/> listens.</summary>
     event EventHandler<IReadOnlyList<ChatTyping>>? TypingChanged;
 
+    /// <summary>Messages from others that came live and are worth a notification (D5a). Only <see cref="EngineNotifications"/> listens.</summary>
+    event EventHandler<IReadOnlyList<IncomingMessage>>? MessagesArrived;
+
     /// <summary>
     /// The user is at People's window (<paramref name="present"/>) with chat <paramref name="chat"/>
     /// open, 0 none (D2). Only <see cref="EnginePresence"/> calls it. Returns at once and never throws:
@@ -292,6 +320,8 @@ public enum EngineError
     TooLong,
     /// <summary>The file is over WhatsApp's limit for its kind (UX-CHAT-33).</summary>
     TooLarge,
+    /// <summary>The message can't be forwarded, or not to that many chats (D5c).</summary>
+    CantForward,
     Other,
 }
 

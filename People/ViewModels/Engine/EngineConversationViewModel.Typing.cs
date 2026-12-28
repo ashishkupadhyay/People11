@@ -8,6 +8,8 @@ namespace People.ViewModels.Engine;
 public sealed partial class EngineConversationViewModel
 {
     private readonly EnginePresence? _presence;
+    /// <summary>The new core's notifications: a chat's go when it opens (D5a).</summary>
+    private readonly EngineNotifications? _notifications;
     private EngineTyping? _typing;
 
     /// <summary>Who types in the open chat, as the header says it; empty when nobody does.</summary>

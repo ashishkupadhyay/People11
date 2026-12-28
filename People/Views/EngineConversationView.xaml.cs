@@ -55,8 +55,6 @@ public sealed partial class EngineConversationView : UserControl
     /// <summary>Set by the page before the control loads.</summary>
     public EngineConversationViewModel ViewModel { get; set; } = null!;
 
-    /// <summary>Back in a narrow window.</summary>
-    public event EventHandler? BackRequested;
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
@@ -76,6 +74,9 @@ public sealed partial class EngineConversationView : UserControl
     /// <summary>Closes the photo or video shown over the chat and stops its playback (UX-CHAT-26).</summary>
     public void CloseViewer() => Viewer?.Dismiss();
 
+    /// <summary>The media viewer is open over the chat: Back closes it first.</summary>
+    public bool IsViewerOpen => Viewer is { IsOpen: true };
+
     private void OnChatLeaving(object? sender, EventArgs e)
     {
         CloseViewer();
@@ -83,10 +84,14 @@ public sealed partial class EngineConversationView : UserControl
         CloseUndo();
     }
 
-    /// <summary>A photo or video that left the chat (it disappeared, or was deleted) leaves the viewer (UX-CHAT-101).</summary>
+    /// <summary>
+    /// A photo or video that left the chat (it disappeared, or was deleted) leaves the viewer (UX-CHAT-101).
+    /// An album's photos are its members, not list items: passing only the list closed the viewer on an
+    /// album's photo at the next sync (found with the d8 retest's fifth-photo fix).
+    /// </summary>
     private void OnItemsSynced(object? sender, EventArgs e)
     {
-        if (Viewer is { IsOpen: true } viewer) viewer.KeepOnly(ViewModel.Items);
+        if (Viewer is { IsOpen: true } viewer) viewer.KeepOnly(ViewModel.Items.SelectMany(item => item.Members));
     }
 
     /// <summary>
@@ -468,7 +473,6 @@ public sealed partial class EngineConversationView : UserControl
         }
     }
 
-    private void Back_Click(object sender, RoutedEventArgs e) => BackRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>A small picture is read when its bubble first shows (plan C2 decision 3).</summary>
     private void MessagesList_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -710,6 +714,12 @@ public sealed partial class EngineConversationView : UserControl
 
     /// <summary>A shared contact's "Message": the user's chat with them opens (C3c, UX-CHAT-60).</summary>
     internal void ContactMessage_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.MessageContact();
+
+    /// <summary>"Add to group" on a shared contact (D6): the bar says what WhatsApp answered.</summary>
+    internal void ContactAdd_Click(object sender, RoutedEventArgs e)
+    {
+        if (ItemOf(sender) is { } item) _ = ViewModel.AddContactAsync(item);
+    }
 
     /// <summary>A shared place, on the map chosen in Settings (plan C3 decision 5).</summary>
     internal async void Place_Click(object sender, RoutedEventArgs e)

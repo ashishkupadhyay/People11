@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 15;
+    public const uint ExpectedAbiVersion = 16;
 
     static EngineNative()
     {
@@ -42,6 +42,22 @@ internal static unsafe partial class EngineNative
 
     [LibraryImport(DllName)]
     public static partial int pe_unread(EngineHandle engine, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static partial int pe_sending(EngineHandle engine, ulong requestId);
+
+    [LibraryImport(DllName)]
+    public static unsafe partial int pe_forward(EngineHandle engine, long message, long* chats, nuint count, ulong requestId);
+
+    /// <summary>"Frequently contacted" in the forward picker (fix 5): <c>{chats}</c>, IDs only.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_frequent_chats(EngineHandle engine, ulong requestId);
+
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_is_member(EngineHandle engine, long chat, string jid, ulong requestId);
+
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_add_member(EngineHandle engine, long chat, string jid, ulong requestId);
 
     [LibraryImport(DllName)]
     public static partial int pe_open_chat(EngineHandle engine, long chat, int count, ulong requestId);

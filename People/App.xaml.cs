@@ -186,6 +186,7 @@ public partial class App : Application
         var avatars = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "avatars");
         // The full reaction panel's emoji pictures, made on this PC: a rebuildable cache too.
         People.Controls.EmojiImages.Folder = Path.Combine(ApplicationData.Current.LocalCacheFolder.Path, "emoji");
+        People.Controls.EmojiImages.Measured = People.Core.Diagnostics.PerfProbe.EmojiPictures;
         services.AddSingleton(sp => new People.Core.Engine.EngineMedia(sp.GetRequiredService<People.Core.Engine.IEngineClient>(), media, avatars));
         // A video's first frame, made once and kept beside it (plan-09 performance, 2026-12-23).
         services.AddSingleton<People.Core.Engine.IVideoFrameMaker, People.Services.VideoFrameMaker>();
@@ -215,8 +216,34 @@ public partial class App : Application
             sp.GetService<People.Core.Interfaces.ISettingsService>(),
             sp.GetRequiredService<People.Core.Engine.IThumbnailMaker>(),
             sp.GetService<ILogger<People.Core.Engine.LinkPreviews>>()));
+        // Message notifications (plan-09 D5a): Windows' notifications in the one notification service.
+        services.AddSingleton(sp => new People.Core.Engine.EngineNotifications(
+            sp.GetRequiredService<People.Core.Engine.IEngineClient>(),
+            (NotificationService)sp.GetRequiredService<INotificationService>(),
+            People.Helpers.AppStrings.Get,
+            sp.GetService<ILogger<People.Core.Engine.EngineNotifications>>()));
         services.AddSingleton<People.ViewModels.Engine.EngineConversationViewModel>();
         services.AddSingleton<People.ViewModels.Engine.EngineChatListViewModel>();
+    }
+
+    /// <summary>
+    /// The new core's notifications (plan-09 D5a), before Initialize hands over a click that started People:
+    /// none for the chat on the screen, none while they are off in Settings, the list's picture, and a
+    /// click opens the chat at its message.
+    /// </summary>
+    private void ConnectEngineNotifications(NotificationService notificationService)
+    {
+        var notifications = Services.GetRequiredService<People.Core.Engine.EngineNotifications>();
+        var presence = Services.GetRequiredService<People.Core.Engine.EnginePresence>();
+        var settings = Services.GetRequiredService<ISettingsService>();
+        var avatars = Services.GetRequiredService<People.Core.Engine.EngineAvatars>();
+        notifications.IsShown = presence.Shows;
+        notifications.AreOn = () => settings.GetValue<bool>("NotificationsEnabled", true);
+        notifications.ReactionsAreOn = () => settings.GetValue<bool>(People.Core.Engine.EngineNotifications.ReactionsSetting, true);
+        notifications.PreviewsAreOn = () => settings.GetValue<bool>(People.Core.Engine.EngineNotifications.PreviewsSetting, true);
+        notifications.PictureOf = avatars.PathOf;
+        notificationService.UseEngine(notifications, (chat, place) =>
+            Services.GetRequiredService<People.ViewModels.Engine.EngineChatListViewModel>().OpenFromNotificationAsync(chat, place));
     }
 
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
@@ -300,6 +327,7 @@ public partial class App : Application
             trayService.Initialize();
 
             var notificationService = Services.GetRequiredService<INotificationService>();
+            if (usesEngine) ConnectEngineNotifications((NotificationService)notificationService);
             notificationService.Initialize();
         }
         catch (Exception ex)

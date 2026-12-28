@@ -276,8 +276,14 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>Where the message's photo, video, sticker or document is.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPill), nameof(IsDownloading), nameof(ShowPlay), nameof(IsHere), nameof(ShowPicturePlaceholder),
-        nameof(IsUploading), nameof(ShowsRing), nameof(ShowsRetry), nameof(RingCancelName), nameof(DetailLine))]
+        nameof(IsUploading), nameof(ShowsRing), nameof(ShowsRetry), nameof(RingCancelName), nameof(DetailLine), nameof(ViewerShowsSmall))]
     public partial FileShow File { get; private set; }
+
+    /// <summary>
+    /// The viewer shows the small picture: a video's, under its play button, and a photo's or video's
+    /// that isn't here yet, under its download button or ring (an album's fifth and later, d8 retest).
+    /// </summary>
+    public bool ViewerShowsSmall => IsVideo || !IsHere;
 
     /// <summary>Not here: the pill with the download glyph and the size (UX-CHAT-40).</summary>
     public bool ShowPill => File == FileShow.Pill;
@@ -436,7 +442,17 @@ public sealed partial class MessageItemViewModel : ObservableObject
             ShowFrame();
             return;
         }
-        if (_autoAsked || !ShowPill || Row is not { } row || !EngineMedia.DownloadsBySelf(row.Kind) || EngineMedia.FailedForGood(row.Media)) return;
+        AutoDownload();
+    }
+
+    /// <summary>
+    /// Downloads it by itself if its kind does, as Settings has it (photos on, videos off by default;
+    /// stickers and voice notes always), once. The viewer also asks this of the item after the one it shows,
+    /// so the next photo is ready; never of a kind that waits (d8 retest: an album's fifth photo).
+    /// </summary>
+    public void AutoDownload()
+    {
+        if (_autoAsked || !ShowPill || Row is not { } row || !_host.DownloadsBySelf(row.Kind) || EngineMedia.FailedForGood(row.Media)) return;
         _autoAsked = true;
         _ = DownloadAsync(asked: false);
     }

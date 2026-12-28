@@ -63,9 +63,10 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         ILogger<EngineConversationViewModel>? logger = null, ISettingsService? settings = null, IVoicePlayer? voice = null,
         EngineAvatars? avatars = null, EngineVideoFrames? frames = null,
         EnginePresence? presence = null, EngineTyping? typing = null, ILinkPreviews? links = null, IMediaPreparer? files = null,
-        IMicrophone? microphone = null)
+        IMicrophone? microphone = null, EngineNotifications? notifications = null)
     {
         _presence = presence;
+        _notifications = notifications;
         WatchTyping(typing);
         Frames = frames;
         _avatars = avatars;
@@ -228,9 +229,17 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     public Uri? PlaceLink(MessageItemViewModel item) =>
         item.Place is { } place ? MapLinks.For(MapLinks.Parse(_settings?.GetValue<string>(MapLinks.SettingKey)), place.Latitude, place.Longitude) : null;
 
-    /// <summary>The chat's photos and videos that are here, oldest first, for the viewer (UX-CHAT-26).</summary>
+    /// <summary>
+    /// The chat's photos and videos, oldest first, for the viewer (UX-CHAT-26): those that are here, and
+    /// every one of an album's, here or not. The grid shows four (UX-CHAT-44), so the fifth and later
+    /// could be seen only in the viewer, which showed only files that were here (d8 retest: "if there are
+    /// more than 4 photos, then they never appear"). One not here shows its small picture and a download
+    /// button there, or downloads by itself as in the chat.
+    /// </summary>
     public IReadOnlyList<MessageItemViewModel> ViewerItems() =>
-        Items.SelectMany(item => item.Members).Where(item => item.IsHere && item.Row is { } row && EngineMedia.OpensInViewer(row.Kind)).ToList();
+        Items.SelectMany(item => item.IsAlbum ? item.Members : item.Members.Where(member => member.IsHere))
+            .Where(item => item.Row is { } row && EngineMedia.OpensInViewer(row.Kind))
+            .ToList();
 
     /// <summary>A tile's place in its album, from 1, for the viewer's "2 of 3"; null outside an album.</summary>
     public (int At, int Of)? AlbumPlaceOf(MessageItemViewModel item)
@@ -245,6 +254,9 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         Items.Contains(item) ? item : item.Row is { } row ? Items.FirstOrDefault(shown => shown.IsAlbum && shown.Shows(row.Id)) : null;
 
     Task<byte[]?> IMessageItemHost.ReadPictureAsync(long message) => _engine.ReadThumbnailAsync(message);
+
+    bool IMessageItemHost.DownloadsBySelf(MessageKind kind) =>
+        _settings is { } settings ? EngineMedia.DownloadsBySelf(kind, (key, fallback) => settings.GetValue(key, fallback)) : EngineMedia.DownloadsBySelf(kind);
 
     string? IMessageItemHost.VoicePicture(bool mine) => mine ? _avatars?.OwnPath : IsGroup ? null : PicturePath;
 
@@ -418,21 +430,14 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
     /// <summary>"Jump to the newest", while it is out of view.</summary>
     public bool ShowJump => !IsAtBottom && ChatId != 0;
 
-    /// <summary>A narrow window shows the chat alone, with Back (UX-SHELL-10). Set by the page.</summary>
+    /// <summary>A narrow window shows the chat alone, with the title bar's Back (UX-SHELL-10). Set by the page.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowDetail), nameof(ShowBackButton))]
+    [NotifyPropertyChangedFor(nameof(ShowList), nameof(ShowDetail))]
     public partial bool ShowBack { get; set; }
 
     /// <summary>A contact card's "Message" opened this chat: Back goes to the one before (C3c). Set by the list.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowBackButton), nameof(BackLabel))]
     public partial bool CanGoBackToChat { get; set; }
-
-    /// <summary>The Back button's tooltip and Narrator's name: where it goes.</summary>
-    public string BackLabel => Text(CanGoBackToChat ? "EngineBackToChat" : "EngineBackToChats");
-
-    /// <summary>The header's Back: in a narrow window, or to go back to the chat "Message" left.</summary>
-    public bool ShowBackButton => ShowBack || CanGoBackToChat;
 
     /// <summary>The list shows beside the chat, or alone in a narrow window while no chat is open (C2 test).</summary>
     public bool ShowList => !ShowBack || HasNoChat || !FirstScreenShown;
@@ -503,6 +508,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         Subtitle = chat.IsGroup ? string.Empty : chat.PersonLine;
         // Its person's "typing…" comes while it is open (D2).
         _presence?.ChatOpen(chat.Id);
+        // Its notifications go once it is open (UX-NOTIF-06, D5a).
+        _notifications?.Opened(chat.Id);
         ShowTyping();
         NewCount = 0;
         IsLoadingOlder = false;

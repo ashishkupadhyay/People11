@@ -94,6 +94,30 @@ public sealed class VoiceNoteTests
     }
 
     [TestMethod]
+    public void Draft_BarsStartEmptyGrowFromTheRightAndFillTheirWidth()
+    {
+        using var draft = new VoiceDraft(1);
+        draft.Refresh();
+        Assert.IsEmpty(draft.Heights, "nothing recorded yet: no bars, not a row of dots (d8 retest)");
+
+        draft.Writer.Write(Tone(1, 16_000 / 2, 0.5f), 16_000);
+        draft.Refresh();
+        Assert.HasCount(5, draft.Heights, "only the levels that came; the view puts them at the right");
+
+        draft.Fit(VoiceDraft.BarsFor(30));
+        Assert.AreEqual(10, draft.BarCount, "30 epx hold 10 bars of 3 epx");
+        Assert.AreEqual(30, draft.BarsWidth);
+        draft.Writer.Write(Tone(1, 16_000 * 2, 0.5f), 16_000);
+        draft.Refresh();
+        Assert.HasCount(10, draft.Heights, "recording: the newest that fit");
+
+        draft.Phase = VoicePhase.Paused;
+        draft.Fit(VoiceDraft.BarsFor(300));
+        Assert.HasCount(100, draft.Heights, "paused: the whole note over the whole width");
+        Assert.AreEqual(8, VoiceDraft.BarsFor(0), "a few at least");
+    }
+
+    [TestMethod]
     public void Level_SpansThe50dBBelowFullScale()
     {
         Assert.AreEqual(0, VoiceNoteWriter.Level(0));

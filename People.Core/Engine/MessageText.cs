@@ -77,7 +77,7 @@ public static class MessageText
         kind == MessageKind.Voice ? text(VoiceWord) : text(ChatRowText.KindKey(kind));
 
     /// <summary>Forwarded this often or more: "Forwarded many times", as on the phone.</summary>
-    private const long ManyTimes = 5;
+    internal const long ManyTimes = 5;
 
     /// <summary>Notices with their own words: "EngineNotice_" and the type.</summary>
     private static readonly HashSet<string> KnownNotices =
@@ -469,6 +469,9 @@ public static class MessageText
         details is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() is { Length: > 0 } words ? words : null
             : null;
+
+    /// <summary>A document's pages, when the message says.</summary>
+    public static long? PagesOf(MessageRow row) => Number(row.Details, "pages");
 
     private static long? Number(JsonElement? details, string name) =>
         details is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty(name, out var value) && value.TryGetInt64(out var number)

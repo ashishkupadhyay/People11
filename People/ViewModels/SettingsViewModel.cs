@@ -105,6 +105,14 @@ public partial class SettingsViewModel : ViewModelBase
     [ObservableProperty]
     public partial bool NotificationsEnabled { get; set; } = true;
 
+    /// <summary>Reactions to the user's own messages notify too, as on the phone (plan-09 D5a, <c>UX-NOTIF-19</c>).</summary>
+    [ObservableProperty]
+    public partial bool ReactionNotificationsEnabled { get; set; } = true;
+
+    /// <summary>Notifications show what was written (<c>UX-NOTIF-09</c>, on by default; Ashish's choice of 27 Dec).</summary>
+    [ObservableProperty]
+    public partial bool NotificationPreviewsEnabled { get; set; } = true;
+
     /// <summary>"Use the new engine (preview)" (plan-09 C1). It applies at the next start.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NeedsRestartForEngine))]
@@ -478,6 +486,8 @@ public partial class SettingsViewModel : ViewModelBase
         ShowUnreadBadge = _settingsService.GetValue<bool>("ShowUnreadBadge", true);
         UseNewEngine = _settingsService.GetValue<bool>(People.Core.Engine.CoreChoice.SettingKey, false);
         NotificationsEnabled = _settingsService.GetValue<bool>("NotificationsEnabled", true);
+        ReactionNotificationsEnabled = _settingsService.GetValue<bool>(People.Core.Engine.EngineNotifications.ReactionsSetting, true);
+        NotificationPreviewsEnabled = _settingsService.GetValue<bool>(People.Core.Engine.EngineNotifications.PreviewsSetting, true);
         StartMinimizedOnStartup = _settingsService.GetValue<bool>("StartMinimizedOnStartup", true);
         WhatsAppBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_WhatsApp", true) ? "Brand" : "Accent";
         TelegramBubbleColorOption = _settingsService.GetValue<bool>("BrandColor_Telegram", false) ? "Brand" : "Accent";
@@ -586,6 +596,8 @@ public partial class SettingsViewModel : ViewModelBase
     partial void OnShowUnreadBadgeChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("ShowUnreadBadge", value); }
 
     partial void OnNotificationsEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue("NotificationsEnabled", value); }
+    partial void OnReactionNotificationsEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue(People.Core.Engine.EngineNotifications.ReactionsSetting, value); }
+    partial void OnNotificationPreviewsEnabledChanged(bool value) { if (!_isInitializing) _settingsService.SetValue(People.Core.Engine.EngineNotifications.PreviewsSetting, value); }
 
     partial void OnUseNewEngineChanged(bool value) { if (!_isInitializing) _settingsService.SetValue(People.Core.Engine.CoreChoice.SettingKey, value); }
 

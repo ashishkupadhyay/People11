@@ -101,7 +101,7 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <FontIcon x:Name="QuoteIcon" x:Load="{x:Bind Shown.HasIcon, Mode=OneWay}" Glyph="{x:Bind Shown.Icon, Mode=OneWay}"
-                                  FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="14" IsTextScaleFactorEnabled="False"
+                                  FontFamily="{x:Bind helpers:IconFont.Of(Shown.Icon), Mode=OneWay}" FontSize="14" IsTextScaleFactorEnabled="False"
                                   VerticalAlignment="Top" Margin="0,2,4,0" AutomationProperties.AccessibilityView="Raw" />
                         <TextBlock Grid.Column="1" Text="{x:Bind Shown.Words, Mode=OneWay}" FontSize="13"
                                    TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />

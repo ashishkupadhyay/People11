@@ -62,6 +62,7 @@ public sealed partial class EngineSendPanel : UserControl
         if (e.PropertyName == nameof(Attachments.IsOpen) && !Attached.IsOpen) Hide();
     }
 
+
     // x:Bind calls these on the panel.
     public string Title(AttachedFile? file) => file?.Name ?? string.Empty;
 

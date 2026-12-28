@@ -77,6 +77,25 @@ public sealed class EngineMediaTests
     }
 
     [TestMethod]
+    public void Policy_FollowsSettingsAutoDownloadSwitchesForPhotosAndVideos()
+    {
+        var asked = new List<string>();
+        Func<string, bool, bool> Settings(bool photos, bool videos) => (key, fallback) =>
+        {
+            asked.Add(key);
+            return key == EngineMedia.AutoPhotosSetting ? photos : key == EngineMedia.AutoVideosSetting ? videos : fallback;
+        };
+
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(MessageKind.Image, Settings(photos: false, videos: false)), "photos off in Settings");
+        Assert.IsTrue(EngineMedia.DownloadsBySelf(MessageKind.Video, Settings(photos: false, videos: true)), "videos on in Settings");
+        Assert.IsTrue(EngineMedia.DownloadsBySelf(MessageKind.Image, (_, fallback) => fallback), "photos on by default");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(MessageKind.Video, (_, fallback) => fallback), "videos off by default");
+        Assert.IsTrue(EngineMedia.DownloadsBySelf(MessageKind.Voice, Settings(photos: false, videos: false)), "voice notes always come");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(MessageKind.Document, Settings(photos: true, videos: true)), "documents wait for a click");
+        CollectionAssert.AreEqual(new[] { EngineMedia.AutoPhotosSetting, EngineMedia.AutoVideosSetting }, asked.ToArray());
+    }
+
+    [TestMethod]
     public void MayDecode_RefusesPicturesTooLargeToDecode()
     {
         Assert.IsTrue(EngineMedia.MayDecode(Media()));

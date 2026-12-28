@@ -28,6 +28,23 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// </summary>
     public static bool DownloadsBySelf(MessageKind kind) => kind is MessageKind.Image or MessageKind.Sticker or MessageKind.Voice;
 
+    /// <summary>Settings' "Auto-download media" switches for photos and videos (the keys the Settings page writes).</summary>
+    public const string AutoPhotosSetting = "WhatsAppAutoDownloadPhotos";
+    public const string AutoVideosSetting = "WhatsAppAutoDownloadVideos";
+
+    /// <summary>
+    /// <see cref="DownloadsBySelf(MessageKind)"/> as the user set it: photos while "Auto-download
+    /// photos" is on (on by default), videos while "Auto-download videos" is (off by default, plan C3
+    /// decision 1). Stickers and voice notes always come; documents and audio wait for a click (d8
+    /// retest, Ashish: download "if auto download for photos is on in settings").
+    /// </summary>
+    public static bool DownloadsBySelf(MessageKind kind, Func<string, bool, bool> setting) => kind switch
+    {
+        MessageKind.Image => setting(AutoPhotosSetting, true),
+        MessageKind.Video => setting(AutoVideosSetting, false),
+        _ => DownloadsBySelf(kind),
+    };
+
     /// <summary>Voice notes and audio files play in the bubble (C3b, F-MED-03); voice notes have a waveform.</summary>
     public static bool PlaysInBubble(MessageKind kind) => kind is MessageKind.Voice or MessageKind.Audio;
 

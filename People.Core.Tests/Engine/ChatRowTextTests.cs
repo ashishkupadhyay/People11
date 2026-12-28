@@ -346,7 +346,7 @@ public sealed class ChatRowTextTests
     [TestMethod]
     public void PreviewIcon_IsFilled_AndACallHasItsCardsShape()
     {
-        Assert.AreEqual(PeopleIcons.Photo, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Image, Ana)), Text));
+        Assert.AreEqual(PeopleIcons.Photo, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Image, Ana)), Text), "filled in the list (Ashish, 27 Dec)");
         Assert.AreEqual(string.Empty, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Text, Ana, "hi")), Text));
         Assert.AreEqual(string.Empty, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.Image, Ana, revoked: true)), Text), "deleted: its own icon");
         Assert.AreEqual(PeopleIcons.CallOutbound, ChatRowText.PreviewIcon(Row(preview: Message(MessageKind.System, Me, "CALL_MISSED_VOICE")), Text), "the user's call: outgoing");

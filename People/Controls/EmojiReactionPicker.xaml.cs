@@ -61,14 +61,41 @@ public sealed partial class EmojiReactionPicker : UserControl
         else ContainerBorder.ClearValue(Border.BorderBrushProperty);
     }
 
+    /// <summary>How long the last <see cref="Reset"/> waited for the data, for the log (only the first open waits).</summary>
+    public long DataWaitedMs { get; private set; }
+
     /// <summary>
     /// Before it opens: the first category at the top, no search. The grid keeps its cells between opens
     /// (measured: letting them go saved no memory, as Windows keeps the emoji it drew, and made every
-    /// open refill). The data waits only on the very first open.
+    /// open refill). The data waits only on the very first open. The scroll to the top is made again in
+    /// <see cref="Opened"/>: here the grid isn't in the tree yet and keeps its old place.
     /// </summary>
     public async void Reset()
     {
-        _catalog ??= await EmojiCatalog.LoadAsync();
+        DataWaitedMs = 0;
+        if (_catalog is null)
+        {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
+            var loading = EmojiCatalog.LoadAsync();
+            if (!loading.IsCompleted)
+            {
+                try
+                {
+                    _catalog = await loading;
+                }
+                catch (Exception ex)
+                {
+                    // ARCH-THREAD-08: never out of this async void. The panel stays empty; the next open tries again.
+                    System.Diagnostics.Debug.WriteLine($"EmojiReactionPicker: {ex.GetType().Name}");
+                    return;
+                }
+                DataWaitedMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            }
+            else
+            {
+                _catalog = loading.Result;
+            }
+        }
         if (CategorySelectorBar.Items.Count == 0) BuildCategoryTabs(_catalog.Groups);
         _groups ??= new CollectionViewSource { IsSourceGrouped = true, ItemsPath = new PropertyPath(nameof(EmojiGroup.Items)), Source = _catalog.Groups };
         UsePictures(EmojiImages.For(XamlRoot, ActualTheme));
@@ -78,6 +105,20 @@ public sealed partial class EmojiReactionPicker : UserControl
         SelectTab(_catalog.Groups[0]);
         _scroller?.ChangeView(null, 0, null, true);
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => SearchBox.Focus(FocusState.Programmatic));
+    }
+
+    /// <summary>
+    /// Shown: the grid is back in the tree, where it put back its old scroll place (d8 retest: "when I close
+    /// and reopen the big panel, it stays at the same scroll position"). It goes to the top here, with the
+    /// first tab, before the panel's first frame.
+    /// </summary>
+    public void Opened()
+    {
+        FindScroller();
+        if (_catalog is null || _searching) return;
+        _jumpingTo = null;
+        if (_scroller is { VerticalOffset: > 0 } scroller) scroller.ChangeView(null, 0, null, true);
+        SelectTab(_catalog.Groups[0]);
     }
 
     /// <summary>The cells show the emoji's pictures once they exist (EmojiImages), else Windows draws them.</summary>

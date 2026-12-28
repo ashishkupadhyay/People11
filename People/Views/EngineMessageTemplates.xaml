@@ -136,11 +136,25 @@
                                            Visibility="{x:Bind CardDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
                         </Grid>
-                        <!-- Their chat opens from "Message", under a line across the card (C3c, UX-CHAT-60). -->
-                        <StackPanel x:Name="ContactMessageIn" x:Load="{x:Bind CanMessageContact, Mode=OneWay}" Margin="-8,2,-8,-6">
+                        <!-- Their chat opens from "Message", under a line across the card (C3c, UX-CHAT-60); a group's
+                             admin also has "Add to group" beside it, as on the phone (D6). -->
+                        <StackPanel x:Name="ContactMessageIn" x:Load="{x:Bind HasContactActions, Mode=OneWay}" Margin="-8,2,-8,-6">
                             <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                            <HyperlinkButton x:Uid="EngineContactMessage" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                             Click="ContactMessage_Click" AutomationProperties.Name="{x:Bind ContactMessageName, Mode=OneWay}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <HyperlinkButton x:Uid="EngineContactMessage" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                 Visibility="{x:Bind CanMessageContact, Mode=OneWay}" Grid.ColumnSpan="{x:Bind ContactMessageSpan, Mode=OneWay}"
+                                                 Click="ContactMessage_Click" AutomationProperties.Name="{x:Bind ContactMessageName, Mode=OneWay}" />
+                                <HyperlinkButton x:Uid="EngineContactAdd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                 Visibility="{x:Bind CanAddContact, Mode=OneWay}"
+                                                 Grid.Column="{x:Bind ContactAddColumn, Mode=OneWay}" Grid.ColumnSpan="{x:Bind ContactAddSpan, Mode=OneWay}"
+                                                 Click="ContactAdd_Click" AutomationProperties.Name="{x:Bind ContactAddName, Mode=OneWay}" />
+                                <Border Grid.Column="1" Width="1" HorizontalAlignment="Left" Margin="0,6" Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+                                        Visibility="{x:Bind HasBothContactActions, Mode=OneWay}" />
+                            </Grid>
                         </StackPanel>
                         <!-- A document (C3a test): its first page across the top, then its name, pages, size and type, and
                              what a click does; it downloads, then opens in its app (SEC-FILE-01 to SEC-FILE-03). -->
@@ -407,7 +421,7 @@
                             </StackPanel>
                         </Grid>
                         <!-- Their chat opens from "Message", under a line across the card (C3c, UX-CHAT-60). -->
-                        <StackPanel x:Name="ContactMessageOut" x:Load="{x:Bind CanMessageContact, Mode=OneWay}" Margin="-8,2,-8,-6">
+                        <StackPanel x:Name="ContactMessageOut" x:Load="{x:Bind HasContactActions, Mode=OneWay}" Margin="-8,2,-8,-6">
                             <!-- On the accent bubble the accent link wouldn't show: the bubble's own text colour. -->
                             <StackPanel.Resources>
                                 <StaticResource x:Key="HyperlinkButtonForeground" ResourceKey="OutgoingBubbleTextBrush" />
@@ -415,8 +429,21 @@
                                 <StaticResource x:Key="HyperlinkButtonForegroundPressed" ResourceKey="OutgoingBubbleSubtextBrush" />
                             </StackPanel.Resources>
                             <Border Height="1" Background="{ThemeResource OutgoingBubbleSubtextBrush}" Opacity="0.4" />
-                            <HyperlinkButton x:Uid="EngineContactMessage" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                             Click="ContactMessage_Click" AutomationProperties.Name="{x:Bind ContactMessageName, Mode=OneWay}" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <HyperlinkButton x:Uid="EngineContactMessage" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                 Visibility="{x:Bind CanMessageContact, Mode=OneWay}" Grid.ColumnSpan="{x:Bind ContactMessageSpan, Mode=OneWay}"
+                                                 Click="ContactMessage_Click" AutomationProperties.Name="{x:Bind ContactMessageName, Mode=OneWay}" />
+                                <HyperlinkButton x:Uid="EngineContactAdd" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                                 Visibility="{x:Bind CanAddContact, Mode=OneWay}"
+                                                 Grid.Column="{x:Bind ContactAddColumn, Mode=OneWay}" Grid.ColumnSpan="{x:Bind ContactAddSpan, Mode=OneWay}"
+                                                 Click="ContactAdd_Click" AutomationProperties.Name="{x:Bind ContactAddName, Mode=OneWay}" />
+                                <Border Grid.Column="1" Width="1" HorizontalAlignment="Left" Margin="0,6" Background="{ThemeResource OutgoingBubbleSubtextBrush}" Opacity="0.4"
+                                        Visibility="{x:Bind HasBothContactActions, Mode=OneWay}" />
+                            </Grid>
                         </StackPanel>
                         <!-- A document (C3a test): its first page across the top, then its name, pages, size and type, and
                              what a click does; it downloads, then opens in its app (SEC-FILE-01 to SEC-FILE-03). -->

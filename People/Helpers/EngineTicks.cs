@@ -17,4 +17,9 @@ public static class EngineTicks
 
     public static Visibility IsNotRead(MessageStatus status) =>
         status == MessageStatus.Read ? Visibility.Collapsed : Visibility.Visible;
+
+    /// <summary>Message info's mark: beside a title's words, which sit low in their row, or in a line's middle.</summary>
+    public static VerticalAlignment InfoMarkAlignment(bool header) => header ? VerticalAlignment.Bottom : VerticalAlignment.Center;
+
+    public static Thickness InfoMarkMargin(bool header) => header ? new Thickness(0, 12, 8, 8) : new Thickness(0, 0, 8, 0);
 }

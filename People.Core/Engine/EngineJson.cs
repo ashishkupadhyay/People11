@@ -17,6 +17,13 @@ public static partial class EngineJson
 
     public static UnreadCounts ReadUnread(string json) => Read(json, EngineJsonContext.Default.UnreadCounts);
 
+    /// <summary>Counts below 0 are read as 0: the bridge is checked as everything else (SEC-FFI-02).</summary>
+    public static StillSending ReadSending(string json)
+    {
+        var read = Read(json, EngineJsonContext.Default.StillSending);
+        return new StillSending(Math.Max(0, read.Messages), Math.Max(0, read.Changes));
+    }
+
     /// <summary>A chat as it opens; <see langword="null"/> when there is no such chat (an empty answer).</summary>
     public static ChatOpening? ReadOpening(string json) =>
         json.Length == 0 ? null : Read(json, EngineJsonContext.Default.ChatOpening);
@@ -63,6 +70,30 @@ public static partial class EngineJson
     };
 
     /// <summary>The ID of the message just stored for sending (D1): positive.</summary>
+    /// <summary>Where a forward went (D5c), in the order asked: a chat refused has no message.</summary>
+    public static IReadOnlyList<ForwardedTo> ReadForwarded(string json)
+    {
+        var sent = Read(json, EngineJsonContext.Default.ForwardAnswer).Sent ?? throw new EngineException(EngineError.InvalidResponse, "forward");
+        return sent.Select(one => one switch
+        {
+            { Chat: > 0, Id: > 0, Refused: null } => new ForwardedTo(one.Chat, one.Id.Value, Refused: false),
+            { Chat: > 0, Id: null, Refused: "no_chat" or "cant_write" } => new ForwardedTo(one.Chat, 0, Refused: true),
+            _ => throw new EngineException(EngineError.InvalidResponse, "forward"),
+        }).ToList();
+    }
+
+    /// <summary>Whether someone is in a group now (D6).</summary>
+    /// <summary>The forward picker's "Frequently contacted" (fix 5): chat IDs, most first.</summary>
+    public static IReadOnlyList<long> ReadFrequent(string json) =>
+        Read(json, EngineJsonContext.Default.FrequentAnswer).Chats is { } chats && chats.All(chat => chat > 0)
+            ? chats
+            : throw new EngineException(EngineError.InvalidResponse, "frequent");
+
+    public static bool ReadMember(string json) => Read(json, EngineJsonContext.Default.MemberAnswer).Member;
+
+    /// <summary>What WhatsApp answered to "Add to group" (D6).</summary>
+    public static MemberAdded ReadAdded(string json) => GroupAdding.Parse(Read(json, EngineJsonContext.Default.AddedAnswer).Added);
+
     public static long ReadSent(string json) =>
         Read(json, EngineJsonContext.Default.SentAnswer).Id is > 0 and var id ? id : throw new EngineException(EngineError.InvalidResponse, "sent");
 
@@ -138,6 +169,9 @@ public static partial class EngineJson
                     break;
                 case "engineRefused" when ReadRefused(element) is { Count: > 0 } refused:
                     events.Add(new EngineEvent.Refused(refused));
+                    break;
+                case "engineIncoming" when ReadIncoming(element) is { Count: > 0 } incoming:
+                    events.Add(new EngineEvent.Incoming(incoming));
                     break;
                 // The old core's event, which the new one sends too, with the store's ID as text.
                 case "downloadProgress" when ReadProgress(element) is { } progress:
@@ -255,6 +289,30 @@ public static partial class EngineJson
         return list;
     }
 
+    /// <summary>The messages a notification is for (D5a): every chat and message a positive ID; others are skipped.</summary>
+    private static List<IncomingMessage>? ReadIncoming(JsonElement element)
+    {
+        if (!element.TryGetProperty("messages", out var messages) || messages.ValueKind != JsonValueKind.Array) return null;
+        var list = new List<IncomingMessage>(Math.Min(messages.GetArrayLength(), 256));
+        foreach (var one in messages.EnumerateArray())
+        {
+            if (one.ValueKind != JsonValueKind.Object) continue;
+            var (chat, id) = (Number(one, "chat"), Number(one, "id"));
+            var locked = one.TryGetProperty("locked", out var value) && value.ValueKind == JsonValueKind.True;
+            if (chat <= 0 || id <= 0) continue;
+            var message = new IncomingMessage(chat, id, Math.Max(0, Number(one, "tsMs")), locked);
+            if (one.TryGetProperty("reactor", out _))
+            {
+                // A reaction to the user's message: a person and one emoji, else it isn't one (SEC-FFI-02).
+                var (reactor, emoji) = (Number(one, "reactor"), Text(one, "emoji"));
+                if (reactor <= 0 || string.IsNullOrEmpty(emoji) || emoji.Length > 32) continue;
+                message = message with { Reactor = reactor, Emoji = emoji, AtMs = Math.Max(0, Number(one, "atMs")) };
+            }
+            list.Add(message);
+        }
+        return list;
+    }
+
     private static DownloadProgress? ReadProgress(JsonElement element)
     {
         if (!long.TryParse(Text(element, "messageId"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) || id <= 0) return null;
@@ -305,6 +363,7 @@ public abstract record EngineEvent
 
     /// <summary>Changes of the user's that WhatsApp refused, or that the core gave up on (D2b).</summary>
     public sealed record Refused(IReadOnlyList<ChangeRefusal> Changes) : EngineEvent;
+    public sealed record Incoming(IReadOnlyList<IncomingMessage> Messages) : EngineEvent;
 }
 
 [JsonSourceGenerationOptions(
@@ -314,6 +373,7 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(ChatPage))]
 [JsonSerializable(typeof(ChatChanges))]
 [JsonSerializable(typeof(UnreadCounts))]
+[JsonSerializable(typeof(StillSending))]
 [JsonSerializable(typeof(ChatOpening))]
 [JsonSerializable(typeof(MessagePage))]
 [JsonSerializable(typeof(MessageChanges))]
@@ -332,9 +392,23 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(AlbumAnswer))]
 [JsonSerializable(typeof(StoppedAnswer))]
 [JsonSerializable(typeof(MediaLimits))]
+[JsonSerializable(typeof(ForwardAnswer))]
+[JsonSerializable(typeof(MemberAnswer))]
+[JsonSerializable(typeof(AddedAnswer))]
+[JsonSerializable(typeof(FrequentAnswer))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;
 
 /// <param name="Width">The larger picture's sides (D2 test), left out without one.</param>
 internal sealed record SentLinkWords(string Link, string? Title, string? Description,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Width = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Height = null);
+
+internal sealed record ForwardAnswer(IReadOnlyList<ForwardOne>? Sent);
+
+internal sealed record ForwardOne(long Chat, long? Id = null, string? Refused = null);
+
+internal sealed record MemberAnswer(bool Member);
+
+internal sealed record AddedAnswer(string Added);
+
+internal sealed record FrequentAnswer(IReadOnlyList<long>? Chats);

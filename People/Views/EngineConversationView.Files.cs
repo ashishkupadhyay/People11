@@ -47,11 +47,16 @@ public sealed partial class EngineConversationView
 
     private void SendPanel_AddRequested(object? sender, EventArgs e) => _ = PickAsync(asDocuments: false);
 
-    /// <summary>The picker, several at once: photos and videos, or any file as a document (UX-CHAT-30).</summary>
+    /// <summary>
+    /// The picker, several at once: photos and videos, or any file as a document (UX-CHAT-30). Called
+    /// without waiting, so it observes every failure itself (ARCH-THREAD-08): the d8 retest's picker did
+    /// nothing, its error lost in the task.
+    /// </summary>
     private async Task PickAsync(bool asDocuments)
     {
         if (_attaching || XamlRoot?.ContentIslandEnvironment is not { } environment) return;
         _attaching = true;
+        var count = 0;
         try
         {
             var picker = new FileOpenPicker { ViewMode = asDocuments ? PickerViewMode.List : PickerViewMode.Thumbnail };
@@ -67,11 +72,12 @@ public sealed partial class EngineConversationView
             }
             WinRT.Interop.InitializeWithWindow.Initialize(picker, Microsoft.UI.Win32Interop.GetWindowFromWindowId(environment.AppWindowId));
             var picked = await picker.PickMultipleFilesAsync();
-            if (picked is { Count: > 0 }) await AttachAsync(await CandidatesAsync(picked), asDocuments);
+            count = picked?.Count ?? 0;
+            if (count > 0) await AttachAsync(await CandidatesAsync(picked!), asDocuments);
         }
-        catch (COMException ex)
+        catch (Exception ex)
         {
-            ViewModel.Logger?.LogInformation("Attaching files failed: {HResult:X8}", ex.HResult);
+            AttachFailed(ex, count);
         }
         finally
         {
@@ -91,12 +97,15 @@ public sealed partial class EngineConversationView
         e.Handled = true;
         try
         {
-            await AttachAsync(await CandidatesAsync(content), asDocuments: false);
+            var candidates = await CandidatesAsync(content);
+            // A copied picture that couldn't be read or written says so too.
+            if (candidates.Count == 0 && !content.Contains(StandardDataFormats.StorageItems)) ViewModel.Composer.AttachFailed();
+            else await AttachAsync(candidates, asDocuments: false);
         }
-        catch (COMException ex)
+        catch (Exception ex)
         {
-            // The clipboard changed or its owner went away meanwhile.
-            ViewModel.Logger?.LogInformation("Attaching files failed: {HResult:X8}", ex.HResult);
+            // Also when the clipboard changed or its owner went away meanwhile.
+            AttachFailed(ex, 1);
         }
     }
 
@@ -113,16 +122,18 @@ public sealed partial class EngineConversationView
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
         e.Handled = true;
         var deferral = e.GetDeferral();
+        var count = 1;
         try
         {
             var candidates = await CandidatesAsync(await e.DataView.GetStorageItemsAsync());
+            count = candidates.Count;
             deferral.Complete();
             deferral = null;
             await AttachAsync(candidates, asDocuments: false);
         }
-        catch (COMException ex)
+        catch (Exception ex)
         {
-            ViewModel.Logger?.LogInformation("Attaching files failed: {HResult:X8}", ex.HResult);
+            AttachFailed(ex, count);
         }
         finally
         {
@@ -180,21 +191,45 @@ public sealed partial class EngineConversationView
     {
         if (files.Count == 0) return;
         var added = await ViewModel.Composer.AttachAsync(files, asDocuments);
-        if (ViewModel.Composer.Attached.IsOpen) ShowSendPanel();
+        if (ViewModel.Composer.Attached.IsOpen && !ShowSendPanel())
+        {
+            ViewModel.Composer.AttachFailed(files.Count);
+            return;
+        }
         if (added is { LeftSomethingOut: true }) await ShowLeftOutAsync(added);
     }
 
-    private void ShowSendPanel()
+    /// <summary>
+    /// Every way in ends here when it fails (UX-CTRL-08, ARCH-THREAD-08): logged by type and code only,
+    /// never a file's name or path (SEC-LOG-01), and the line under the box says the files weren't sent.
+    /// </summary>
+    private void AttachFailed(Exception ex, int files)
+    {
+        ViewModel.Logger?.LogWarning("Attaching files failed: {Type} {HResult:X8}", ex.GetType().Name, ex.HResult);
+        ViewModel.Composer.AttachFailed(files);
+    }
+
+    /// <summary>
+    /// The panel is made the first time (x:Load). False when it couldn't be: WinUI keeps a deferred
+    /// element's load error to itself and FindName returns nothing, which crashed the d8 retest.
+    /// </summary>
+    private bool ShowSendPanel()
     {
         if (SendPanel is null)
         {
             FindName(nameof(SendPanel));
-            SendPanel!.Composer = ViewModel.Composer;
+            if (SendPanel is null)
+            {
+                ViewModel.Logger?.LogError("The send panel couldn't be made");
+                return false;
+            }
+            SendPanel.Composer = ViewModel.Composer;
             SendPanel.AddRequested += SendPanel_AddRequested;
             SendPanel.Closed += SendPanel_Closed;
         }
         SendPanel.EnterSends = ViewModel.EnterSends;
         SendPanel.Show();
+        return true;
     }
 
     /// <summary>Closed, sent or not: the box has the focus again, with the text back in it after Esc.</summary>

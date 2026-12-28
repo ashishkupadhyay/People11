@@ -178,10 +178,10 @@ public sealed class VoiceNoteWriter : IAudioSink, IDisposable
     /// The 64 values the message carries (0 to 100, <see cref="VoiceWave.Bars"/>), each the loudest
     /// level of its part of the note, as the phone's bars rise with the voice.
     /// </summary>
-    public byte[] Waveform()
+    public byte[] Waveform(int count = VoiceWave.Bars)
     {
         var levels = Levels();
-        var bars = new byte[VoiceWave.Bars];
+        var bars = new byte[count];
         if (levels.Length == 0) return bars;
         for (var i = 0; i < bars.Length; i++)
         {

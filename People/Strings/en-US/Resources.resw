@@ -402,7 +402,6 @@
   <data name="EngineLinkAgainButton.Content" xml:space="preserve"><value>Link again</value></data>
   <data name="EngineTryAgainButton.Content" xml:space="preserve"><value>Try again</value></data>
   <data name="EngineChatsTitle.Text" xml:space="preserve"><value>Chats</value></data>
-  <data name="EngineArchivedBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Back to chats</value></data>
   <data name="EngineArchivedTitle.Text" xml:space="preserve"><value>Archived</value></data>
   <data name="EngineSyncCatchingUp" xml:space="preserve"><value>Getting new messages: {0} to go</value></data>
   <data name="EngineSyncHistory" xml:space="preserve"><value>Getting your chats from your phone…</value></data>
@@ -577,8 +576,6 @@
   <data name="EngineNumberChatWith" xml:space="preserve"><value>Chat with {0}</value><comment>UX-CHAT-76: the menu of a phone number in a message, when People has a chat with that number. {0} is the number as the message writes it</comment></data>
   <data name="EngineNumberCopy" xml:space="preserve"><value>Copy number</value><comment>UX-CHAT-76: the menu of a phone number in a message; it copies the number as written</comment></data>
   <data name="EngineTemplateCopied" xml:space="preserve"><value>Copied</value><comment>UX-CHAT-65: the tooltip after a business message's call or copy button copied its number or code</comment></data>
-  <data name="EngineBackToChats" xml:space="preserve"><value>Back to chats</value><comment>The open chat's Back button: its tooltip and Narrator's name (UX-SHELL-10)</comment></data>
-  <data name="EngineBackToChat" xml:space="preserve"><value>Back to the previous chat</value><comment>The same button after a contact card's "Message" opened this chat (UX-CHAT-60)</comment></data>
   <data name="EngineBusinessAccount" xml:space="preserve"><value>Business Account</value><comment>UX-CHAT-61: under a verified business's name in the chat's header, as the phone shows it</comment></data>
   <data name="EngineVerifiedBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Verified business</value><comment>UX-CHAT-61: Narrator's name for the blue badge after a business's name</comment></data>
   <data name="EngineAccountWhatsApp" xml:space="preserve">
@@ -674,6 +671,20 @@
   <data name="EngineInfoWhen" xml:space="preserve"><value>{0} at {1}</value><comment>Message info: {0} the day ("Today", "Monday", a date), {1} the time</comment></data>
   <data name="EngineInfoNobody.Text" xml:space="preserve"><value>People doesn't know this group's members yet.</value><comment>Message info of a group message, before the group's members are known</comment></data>
   <data name="EngineInfoLine" xml:space="preserve"><value>{0}, {1}</value><comment>What Narrator reads for a line of message info: {0} the person or what happened, {1} when</comment></data>
+  <data name="EngineInfoFileTitle.Text" xml:space="preserve"><value>File</value><comment>Message info: the title over the facts about the message's file (d8 retest)</comment></data>
+  <data name="EngineInfoFileName" xml:space="preserve"><value>Name</value></data>
+  <data name="EngineInfoFileType" xml:space="preserve"><value>Type</value><comment>Message info: the file's type, as "PDF" or "JPEG"</comment></data>
+  <data name="EngineInfoFileSize" xml:space="preserve"><value>Size</value></data>
+  <data name="EngineInfoFileSides" xml:space="preserve"><value>Dimensions</value><comment>Message info: a photo's or video's width and height</comment></data>
+  <data name="EngineInfoFileSidesValue" xml:space="preserve"><value>{0} × {1}</value><comment>Message info: {0} the width, {1} the height, in pixels</comment></data>
+  <data name="EngineInfoFileLength" xml:space="preserve"><value>Length</value><comment>Message info: a video's or voice note's length</comment></data>
+  <data name="EngineInfoFileQuality" xml:space="preserve"><value>Quality</value></data>
+  <data name="EngineInfoFileHd" xml:space="preserve"><value>HD</value><comment>Message info: the file was sent in HD</comment></data>
+  <data name="EngineInfoFilePages" xml:space="preserve"><value>Pages</value></data>
+  <data name="EngineInfoFileHere" xml:space="preserve"><value>On this PC</value><comment>Message info: whether the file is downloaded</comment></data>
+  <data name="EngineInfoYes" xml:space="preserve"><value>Yes</value></data>
+  <data name="EngineInfoNo" xml:space="preserve"><value>No</value></data>
+  <data name="EngineInfoFact" xml:space="preserve"><value>{0}: {1}</value><comment>What Narrator reads for a fact about the file: {0} what it is ("Size"), {1} its value</comment></data>
   <data name="EngineMenuDelete.Text" xml:space="preserve"><value>Delete</value></data>
   <data name="EngineReactButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>React</value><comment>The button beside a bubble on hover or keyboard focus (D2b, UX-KBD-10)</comment></data>
   <data name="EngineReactButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>React</value></data>
@@ -700,6 +711,32 @@
   <data name="EnginePinDay" xml:space="preserve"><value>24 hours</value></data>
   <data name="EnginePinWeek" xml:space="preserve"><value>7 days</value><comment>Chosen when the dialog opens, as on the phone</comment></data>
   <data name="EngineViewerAlbumPlace" xml:space="preserve"><value>{0} · {1} of {2}</value><comment>The viewer's line under the sender for an album item: its time, then its place in the album (2 of 3)</comment></data>
+  <data name="EngineNotifyLockedTitle" xml:space="preserve"><value>WhatsApp</value><comment>A notification's title for a chat the user locked on the phone: it names no one (D5a)</comment></data>
+  <data name="EngineNotifyNewMessage" xml:space="preserve"><value>New message</value><comment>A notification's line when nothing more may or can be said</comment></data>
+  <data name="EngineNotifySenderLine" xml:space="preserve"><value>{0}: {1}</value><comment>A group notification's line: the sender, then the message as the chat list words it</comment></data>
+  <data name="EngineNotifyReplyHint" xml:space="preserve"><value>Type a reply</value><comment>The reply box in a message notification</comment></data>
+  <data name="EngineNotifySend" xml:space="preserve"><value>Send</value><comment>The button that sends the reply typed in a notification</comment></data>
+  <data name="EngineNotifyMarkRead" xml:space="preserve"><value>Mark as read</value><comment>A message notification's button: the chat is read up to that message</comment></data>
+  <data name="EngineNotifyReplyFailed" xml:space="preserve"><value>Couldn't send your reply</value><comment>A notification when a reply typed in one couldn't even be stored</comment></data>
+  <data name="EngineNotifyReacted" xml:space="preserve"><value>Reacted {0} to your message</value><comment>A notification's line for a reaction to the user's message, when the chat list doesn't show it; {0} is the emoji.</comment></data>
+  <data name="ReactionNotificationsCard.Header" xml:space="preserve"><value>Reaction notifications</value></data>
+  <data name="ReactionNotificationsCard.Description" xml:space="preserve"><value>Show notifications for reactions to messages you send</value></data>
+  <data name="ReactionNotificationsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Reaction notifications</value></data>
+  <data name="NotificationPreviewsCard.Header" xml:space="preserve"><value>Show previews</value><comment>Settings: whether notifications show what was written (UX-NOTIF-09)</comment></data>
+  <data name="NotificationPreviewsCard.Description" xml:space="preserve"><value>Show message text in notifications. When off, they only say who wrote.</value></data>
+  <data name="NotificationPreviewsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Show previews</value></data>
+<data name="QuitSendingTitle" xml:space="preserve"><value>Quit People?</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitSendingQuit" xml:space="preserve"><value>Quit</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitSendingCancel" xml:space="preserve"><value>Cancel</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitSendingMessage" xml:space="preserve"><value>A message is still being sent.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitSendingMessages" xml:space="preserve"><value>{0} messages are still being sent.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitSendingChange" xml:space="preserve"><value>A change you made is still being sent.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitSendingChanges" xml:space="preserve"><value>{0} changes you made are still being sent.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitSendingLaterOne" xml:space="preserve"><value>It will be sent the next time People runs.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitSendingLaterMany" xml:space="preserve"><value>They will be sent the next time People runs.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="EngineNotifyReactedBy" xml:space="preserve"><value>{0} reacted to your message</value><comment>A group reaction's notification line with previews hidden (UX-NOTIF-09); {0} is who</comment></data>
+  <data name="EngineNotifyReactedHidden" xml:space="preserve"><value>Reacted to your message</value><comment>A reaction's notification line with previews hidden (UX-NOTIF-09)</comment></data>
+  <data name="EngineNotifyOpenChat" xml:space="preserve"><value>Open chat</value><comment>That notification's button</comment></data>
   <data name="EnginePinAlways" xml:space="preserve"><value>Always</value><comment>The pin never ends by itself, as on the phone</comment></data>
   <data name="EnginePinReplaceTitle" xml:space="preserve"><value>Replace oldest pin?</value><comment>Asked before the pin dialog when the chat has four pins already, as on the phone</comment></data>
   <data name="EnginePinReplaces" xml:space="preserve"><value>Your new pin will replace the oldest one.</value><comment>That question's text</comment></data>
@@ -735,7 +772,37 @@
   <data name="ReactSearch.PlaceholderText" xml:space="preserve"><value>Search emoji</value></data>
   <data name="ReactSearch.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Search emoji</value></data>
   <data name="ReactNoEmoji.Text" xml:space="preserve"><value>No emoji found</value><comment>The full reaction panel, when a search finds nothing</comment></data>
+  <!-- Forward (plan-09 D5c, UX-CHAT-42) -->
+  <data name="EngineMenuSave.Text" xml:space="preserve"><value>Save all</value><comment>A grid's menu: saves every photo and video of the album into a folder the user picks (UX-CHAT-44)</comment></data>
+  <data name="EngineSavedPhotoName" xml:space="preserve"><value>Photo {0}</value><comment>A saved photo's file name when it was sent without one; {0} is its date and time, as 2026-12-27 10.15.32</comment></data>
+  <data name="EngineSavedVideoName" xml:space="preserve"><value>Video {0}</value><comment>A saved video's file name when it was sent without one; {0} is its date and time</comment></data>
+  <data name="EngineSavedAll" xml:space="preserve"><value>Saved {0}</value><comment>The conversation bar after Save all; {0} is what, as "8 photos" or "2 photos, 1 video" (UX-CHAT-44)</comment></data>
+  <data name="EngineSavedNotDownloaded" xml:space="preserve"><value>Saved {0} of {1}. {2} couldn't be downloaded.</value><comment>The conversation bar after Save all when some files weren't on this PC and couldn't be downloaded</comment></data>
+  <data name="EngineSavedNotWritten" xml:space="preserve"><value>Saved {0} of {1}. {2} couldn't be saved in that folder.</value><comment>The conversation bar after Save all when some files couldn't be written to the folder picked</comment></data>
+  <data name="EngineMenuForward.Text" xml:space="preserve"><value>Forward</value><comment>A message's menu: forwards it to other chats (D5c, UX-CHAT-42)</comment></data>
+  <data name="EngineForwardTitle" xml:space="preserve"><value>Forward to…</value><comment>The forward picker's title (UX-CHAT-42, fix 5: as on the phone)</comment></data>
+  <data name="EngineForwardButton" xml:space="preserve"><value>Send</value><comment>The forward picker's primary button, under the chosen chats' names (fix 5: as on the phone)</comment></data>
+  <data name="EngineForwardCancel" xml:space="preserve"><value>Cancel</value><comment>The forward picker's close button</comment></data>
+  <data name="EngineForwardSearch" xml:space="preserve"><value>Search chats</value><comment>The forward picker's search box: a name or a number</comment></data>
+  <data name="EngineForwardTooMany" xml:space="preserve"><value>You can only share with up to 5 chats</value><comment>The forward picker's InfoBar after a sixth check (UX-CHAT-42)</comment></data>
+  <data name="EngineForwardOnlyOne" xml:space="preserve"><value>Messages forwarded many times can be sent to one chat at a time.</value><comment>The forward picker's InfoBar after a second check, for a message forwarded 5 times or more</comment></data>
+  <data name="EngineForwardFrequent" xml:space="preserve"><value>Frequently contacted</value><comment>The forward picker's first list: the chats the user wrote to most lately (fix 5)</comment></data>
+  <data name="EngineForwardRecent" xml:space="preserve"><value>Recent chats</value><comment>The forward picker's second list: the other chats, newest first (fix 5)</comment></data>
+  <data name="EngineForwardSelected" xml:space="preserve"><value>{0} selected</value><comment>Under the forward picker's title once chats are chosen; {0} is how many (fix 5)</comment></data>
+  <data name="EngineForwardSomeFailed" xml:space="preserve"><value>Some photos or videos of the album couldn't be forwarded.</value><comment>The conversation bar when only part of an album was forwarded (UX-CHAT-42)</comment></data>
+  <data name="EngineForwardNoMatch" xml:space="preserve"><value>No chats found</value><comment>The forward picker when the search matches nothing</comment></data>
+  <data name="EngineForwardFailed" xml:space="preserve"><value>Couldn't forward this message.</value><comment>The conversation bar when nothing could be forwarded (UX-CTRL-08)</comment></data>
+  <data name="EngineForwardedTo" xml:space="preserve"><value>Forwarded to {0}</value><comment>The conversation bar after a forward to one chat; {0} is its name (UX-CHAT-42)</comment></data>
+  <data name="EngineForwardedToChats" xml:space="preserve"><value>Forwarded to {0} chats</value><comment>The conversation bar after a forward to several chats; {0} is how many (UX-CHAT-42)</comment></data>
+  <!-- Add to group (plan-09 D6) -->
+  <data name="EngineContactAdd.Content" xml:space="preserve"><value>Add to group</value><comment>Beside Message under a shared contact in a group, for an admin, when the contact isn't a member (D6)</comment></data>
+  <data name="EngineContactAddName" xml:space="preserve"><value>Add {0} to the group</value><comment>Narrator's name for that button; {0} is the contact's name</comment></data>
+  <data name="EngineAddedToGroup" xml:space="preserve"><value>Added {0} to the group.</value><comment>The conversation bar after Add to group; {0} is the contact's name</comment></data>
+  <data name="EngineAddAlready" xml:space="preserve"><value>{0} is already in this group.</value><comment>The conversation bar: the contact is a member already</comment></data>
+  <data name="EngineAddPrivacy" xml:space="preserve"><value>Couldn't add {0}. Their privacy settings don't allow it.</value><comment>The conversation bar: WhatsApp refused the add for the contact's privacy settings</comment></data>
+  <data name="EngineAddLeft" xml:space="preserve"><value>Couldn't add {0}. They left this group recently.</value><comment>The conversation bar: WhatsApp refused the add, the contact left lately</comment></data>
+  <data name="EngineAddFull" xml:space="preserve"><value>Couldn't add {0}. This group is full.</value><comment>The conversation bar: WhatsApp refused the add, the group is full</comment></data>
+  <data name="EngineAddOffline" xml:space="preserve"><value>Couldn't add {0}. You're offline.</value><comment>The conversation bar: Add to group needs the connection</comment></data>
+  <data name="EngineAddNotAdmin" xml:space="preserve"><value>Couldn't add {0}. Only admins can add people.</value><comment>The conversation bar: the user isn't an admin any more</comment></data>
+  <data name="EngineAddFailed" xml:space="preserve"><value>Couldn't add {0}.</value><comment>The conversation bar: any other answer, or none</comment></data>
 </root>
-
-
-

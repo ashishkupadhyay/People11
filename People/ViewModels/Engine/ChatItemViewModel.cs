@@ -50,7 +50,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
     public bool IsGroup => Row.Kind != ChatKind.Person;
 
     /// <summary>The seed of the avatar's colour: the chat's ID, which doesn't change with its name.</summary>
-    public string ColorSeed => Row.Jid ?? Row.Person?.Jid ?? Row.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    public string ColorSeed => ChatRowText.ColorSeed(Row);
 
     [ObservableProperty]
     public partial string Title { get; private set; } = string.Empty;

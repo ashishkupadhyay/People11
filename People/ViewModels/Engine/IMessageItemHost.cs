@@ -11,6 +11,9 @@ public interface IMessageItemHost
 
     EngineMedia Media { get; }
 
+    /// <summary>Whether a file of <paramref name="kind"/> downloads by itself here, as Settings has it; by kind alone where there are no settings, as in tests.</summary>
+    bool DownloadsBySelf(MessageKind kind) => EngineMedia.DownloadsBySelf(kind);
+
     /// <summary>Videos' first frames, made once and kept (plan-09 performance); null where there are none, as in tests.</summary>
     EngineVideoFrames? Frames { get; }
 
@@ -37,6 +40,12 @@ public interface IMessageItemHost
 
     /// <summary>A contact card's "Message": chat <paramref name="chat"/> opens in this chat's place.</summary>
     void OpenChat(long chat);
+
+    /// <summary>"Add to group" can show on contact cards here: a group the user is an admin of and still in (D6).</summary>
+    bool CanAddToGroup { get; }
+
+    /// <summary>Whether the person known by <paramref name="jid"/> is in the open group; null when it couldn't be read. Never throws.</summary>
+    Task<bool?> IsMemberAsync(string jid);
 
     /// <summary>The app's one voice player (C3b); null where there is none, as in tests.</summary>
     IVoicePlayer? Voice { get; }

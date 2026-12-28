@@ -258,6 +258,21 @@
                                       AutomationProperties.AutomationId="NotificationsToggle" />
 
                         <ui:SettingsExpander.Items>
+                            <!-- UX-NOTIF-09 (Ashish's choice, 27 Dec): on by default; off, a notification says who wrote and nothing of what. -->
+                            <ui:SettingsCard x:Uid="NotificationPreviewsCard"
+                                             IsEnabled="{x:Bind ViewModel.NotificationsEnabled, Mode=OneWay}">
+                                <ToggleSwitch x:Uid="NotificationPreviewsToggle"
+                                              IsOn="{x:Bind ViewModel.NotificationPreviewsEnabled, Mode=TwoWay}"
+                                              AutomationProperties.AutomationId="NotificationPreviewsToggle" />
+                            </ui:SettingsCard>
+
+                            <ui:SettingsCard x:Uid="ReactionNotificationsCard"
+                                             IsEnabled="{x:Bind ViewModel.NotificationsEnabled, Mode=OneWay}">
+                                <ToggleSwitch x:Uid="ReactionNotificationsToggle"
+                                              IsOn="{x:Bind ViewModel.ReactionNotificationsEnabled, Mode=TwoWay}"
+                                              AutomationProperties.AutomationId="ReactionNotificationsToggle" />
+                            </ui:SettingsCard>
+
                             <ui:SettingsCard Header="Test notification"
                                              Description="Send a sample notification to verify alert banners">
                                 <Button x:Uid="TestBtn"

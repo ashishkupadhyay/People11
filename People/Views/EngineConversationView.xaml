@@ -72,6 +72,17 @@
                     <FontIcon Glyph="&#xE76E;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
+            <!-- The old core's forward glyph, so the two menus look alike (D5c). -->
+            <MenuFlyoutItem x:Uid="EngineMenuForward" Click="MenuForward_Click" AutomationProperties.AutomationId="EngineMenuForward">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xEE35;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuSave" Click="MenuSave_Click" AutomationProperties.AutomationId="EngineMenuSave">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE74E;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
             <MenuFlyoutItem x:Uid="EngineMenuCopy" Click="MenuCopy_Click" AutomationProperties.AutomationId="EngineMenuCopy">
                 <MenuFlyoutItem.Icon>
                     <FontIcon Glyph="&#xE8C8;" />
@@ -141,19 +152,14 @@
         <Grid Padding="12,10" ColumnSpacing="12"
               Background="{ThemeResource LayerFillColorDefaultBrush}"
               BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,0,0,1">
+            <!-- No Back here: the title bar's is the only one (UX-SHELL-10, d8 retest: two showed in a narrow window). -->
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Button Style="{ThemeResource NavigationBackButtonNormalStyle}"
-                    ToolTipService.ToolTip="{x:Bind ViewModel.BackLabel, Mode=OneWay}"
-                    AutomationProperties.Name="{x:Bind ViewModel.BackLabel, Mode=OneWay}"
-                    Visibility="{x:Bind ViewModel.ShowBackButton, Mode=OneWay}" Click="Back_Click"
-                    AutomationProperties.AutomationId="EngineChatBackBtn" />
             <!-- The timer's cut-out on the header's photo too, as on the phone (UX-CHAT-84, C5 retest 2). -->
-            <Grid Grid.Column="1" Width="40" Height="40" helpers:AvatarNotch.Diameter="18" helpers:AvatarNotch.IsOn="{x:Bind ViewModel.HasTimer, Mode=OneWay}">
+            <Grid Grid.Column="0" Width="40" Height="40" helpers:AvatarNotch.Diameter="18" helpers:AvatarNotch.IsOn="{x:Bind ViewModel.HasTimer, Mode=OneWay}">
                 <PersonPicture Width="40" Height="40"
                                IsGroup="{x:Bind ViewModel.ShowsGroupGlyph, Mode=OneWay}"
                                Initials="{x:Bind ViewModel.Initials, Mode=OneWay}"
@@ -166,7 +172,7 @@
                           FontFamily="{StaticResource PeopleIconsFontFamily}" Glyph="&#xE104;" FontSize="12" IsTextScaleFactorEnabled="False"
                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" AutomationProperties.AccessibilityView="Raw" />
             </Grid>
-            <StackPanel x:Name="HeaderTitleArea" Grid.Column="2" VerticalAlignment="Center" Spacing="2"
+            <StackPanel x:Name="HeaderTitleArea" Grid.Column="1" VerticalAlignment="Center" Spacing="2"
                         SizeChanged="HeaderTitleArea_SizeChanged">
                 <!-- A verified business: WhatsApp's blue badge after the name, which trims before it (UX-CHAT-61). -->
                 <StackPanel Orientation="Horizontal" Spacing="4">
@@ -186,7 +192,7 @@
                            TextTrimming="CharacterEllipsis" MaxLines="1" />
             </StackPanel>
             <!-- The chat's menu (C3b): Free up space (UX-CHAT-52). -->
-            <Button x:Uid="EngineChatMore" Grid.Column="3" VerticalAlignment="Center" Padding="8"
+            <Button x:Uid="EngineChatMore" Grid.Column="2" VerticalAlignment="Center" Padding="8"
                     Background="Transparent" BorderThickness="0"
                     AutomationProperties.AutomationId="EngineChatMoreBtn">
                 <FontIcon Glyph="&#xE712;" FontSize="16" />
@@ -606,14 +612,18 @@
                 <TextBlock Grid.Column="2" VerticalAlignment="Center" MinWidth="36" Style="{ThemeResource BodyTextBlockStyle}"
                            Text="{x:Bind ViewModel.Composer.Voice.LengthText, Mode=OneWay, FallbackValue=''}"
                            AutomationProperties.AutomationId="EngineVoiceLength" />
-                <Grid Grid.Column="3" Width="192" Height="24" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Path Width="192" Height="24" HorizontalAlignment="Left" Stroke="{ThemeResource TextFillColorSecondaryBrush}"
-                          helpers:VoiceWaveShape.Bars="{x:Bind ViewModel.Composer.Voice.Heights, Mode=OneWay, FallbackValue={x:Null}}"
-                          AutomationProperties.AccessibilityView="Raw" />
-                    <Grid HorizontalAlignment="Left" Width="{x:Bind ViewModel.Composer.Voice.HeardWidth, Mode=OneWay, FallbackValue=0}">
-                        <Path Width="192" Height="24" HorizontalAlignment="Left" Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                <!-- The bars fill the room from the time to Pause, as many as it holds (FitVoiceBars); while recording
+                     they start empty and grow from the right, as on Android (d8 retest). -->
+                <Grid Grid.Column="3" Height="24" VerticalAlignment="Center" SizeChanged="VoiceWave_SizeChanged">
+                    <Grid HorizontalAlignment="Right" Width="{x:Bind ViewModel.Composer.Voice.BarsWidth, Mode=OneWay, FallbackValue=0}">
+                        <Path Height="24" HorizontalAlignment="Right" Stroke="{ThemeResource TextFillColorSecondaryBrush}"
                               helpers:VoiceWaveShape.Bars="{x:Bind ViewModel.Composer.Voice.Heights, Mode=OneWay, FallbackValue={x:Null}}"
                               AutomationProperties.AccessibilityView="Raw" />
+                        <Grid HorizontalAlignment="Left" Width="{x:Bind ViewModel.Composer.Voice.HeardWidth, Mode=OneWay, FallbackValue=0}">
+                            <Path Height="24" HorizontalAlignment="Left" Stroke="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                  helpers:VoiceWaveShape.Bars="{x:Bind ViewModel.Composer.Voice.Heights, Mode=OneWay, FallbackValue={x:Null}}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                        </Grid>
                     </Grid>
                 </Grid>
                 <Button x:Uid="EngineVoiceRecordPause" Grid.Column="4" Style="{ThemeResource SubtleButtonStyle}" MinHeight="32" VerticalAlignment="Center"

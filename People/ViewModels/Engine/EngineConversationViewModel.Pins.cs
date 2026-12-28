@@ -141,6 +141,9 @@ public sealed partial class EngineConversationViewModel
     /// stopped on the way): the store reads back to it at once, the list shows it, and the view scrolls
     /// there and highlights it. What isn't on this PC, or is too far back, is said in the bar.
     /// </summary>
+    /// <summary>A notification's message (D5a): the list goes there as to a quote. UI thread.</summary>
+    public Task GoToAsync(MessagePlace place) => GoToMessageAsync(place);
+
     private async Task GoToMessageAsync(MessagePlace place)
     {
         if (_store is not { IsOpen: true } store) return;
