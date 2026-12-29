@@ -66,8 +66,7 @@ internal static class VideoCopy
             var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p);
             profile.Video.Width = (uint)copyWidth;
             profile.Video.Height = (uint)copyHeight;
-            profile.Video.Bitrate = Math.Min(profile.Video.Bitrate, size.MostBits);
-            if (theirs.Video is { Bitrate: > 0 } video) profile.Video.Bitrate = Math.Min(profile.Video.Bitrate, video.Bitrate);
+            profile.Video.Bitrate = Bits(profile, theirs, size).Video;
             if (theirs.Video?.FrameRate is { Numerator: > 0, Denominator: > 0 } rate && rate.Numerator / rate.Denominator < MostFrames)
             {
                 profile.Video.FrameRate.Numerator = rate.Numerator;
@@ -92,6 +91,47 @@ internal static class VideoCopy
         {
             return null;
         }
+    }
+
+    /// <summary>The bits a second the copy is made with: <paramref name="size"/>'s most, never more than the video's own; its sound's, none without.</summary>
+    private static (uint Video, uint Sound) Bits(MediaEncodingProfile copy, MediaEncodingProfile? theirs, Size size)
+    {
+        var video = Math.Min(copy.Video.Bitrate, size.MostBits);
+        if (theirs?.Video is { Bitrate: > 0 } own) video = Math.Min(video, own.Bitrate);
+        return (video, theirs is { Audio: null } ? 0 : copy.Audio?.Bitrate ?? 0);
+    }
+
+    /// <summary>The container's share beside the streams: 2 % in the copies made on 29 Dec (2.70 and 3.84 MB, 11 s).</summary>
+    private const double Container = 1.02;
+
+    /// <summary>
+    /// The bytes the message of <paramref name="source"/> will have (d12, UX-CHAT-127), standard and HD,
+    /// without encoding: its length at the bits <see cref="MakeAsync"/> asks for, sound included, never
+    /// more than the file; the file's own when it goes as it is. With HD a video that fits the standard
+    /// copy goes alone, and one that fits the HD copy goes as it is. The encoder's real rate is a
+    /// few per cent off.
+    /// </summary>
+    public static async Task<(long Standard, long Hd)> EstimateAsync(string source, VideoProperties properties, long fileBytes, CancellationToken ct)
+    {
+        MediaEncodingProfile? theirs = null;
+        try
+        {
+            var input = await StorageFile.GetFileFromPathAsync(source).AsTask(ct).ConfigureAwait(false);
+            theirs = await MediaEncodingProfile.CreateFromFileAsync(input).AsTask(ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException or InvalidOperationException)
+        {
+            // Windows can't tell its streams: the copy's own bits stand for them.
+        }
+        var copy = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p);
+        long Estimate(Size size)
+        {
+            if (properties.Width == 0 || properties.Height == 0 || Fits(properties, size)) return fileBytes;
+            var (video, sound) = Bits(copy, theirs, size);
+            return Math.Min(fileBytes, (long)(properties.Duration.TotalSeconds * (video + sound) / 8 * Container));
+        }
+        var standard = Estimate(Standard);
+        return (standard, Fits(properties, Standard) ? standard : Estimate(Hd));
     }
 
     /// <summary>The sides a video shows at, its turn applied.</summary>

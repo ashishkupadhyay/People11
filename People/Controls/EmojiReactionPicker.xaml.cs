@@ -48,13 +48,28 @@ public sealed partial class EmojiReactionPicker : UserControl
         EmojiGrid.Loaded += (_, _) =>
         {
             FindScroller();
-            // Shown at last: the pictures must match this window's scale (they were picked before it).
-            if (_images is not null && XamlRoot is not null && Math.Abs(_images.Scale - XamlRoot.RasterizationScale) > 0.001) UsePictures(EmojiImages.For(XamlRoot));
+            CheckPictures();
         };
         // Pictures that become ready while the panel is open replace its text cells.
         Loaded += (_, _) => EmojiImages.Ready += OnPicturesReady;
         Unloaded += (_, _) => EmojiImages.Ready -= OnPicturesReady;
     }
+
+    /// <summary>
+    /// Shown at last: the pictures must match this window's scale, and text cells take pictures that are
+    /// there (they were picked before the panel had its window: d12 retest, one open after a start drew
+    /// text though the pictures were loaded 3 s before; the log now gives both scales for such an open).
+    /// </summary>
+    private void CheckPictures()
+    {
+        if (XamlRoot is not { } root) return;
+        if (_images is null || Math.Abs(_images.Scale - root.RasterizationScale) > 0.001) UsePictures(EmojiImages.For(root));
+    }
+
+    /// <summary>For the log when the cells are text: the panel's scale and the loaded pictures', in per cent.</summary>
+    public string Scales => $"panel at {Percent(XamlRoot?.RasterizationScale)}, pictures for {Percent(EmojiImages.For(null)?.Scale)}";
+
+    private static string Percent(double? scale) => scale is { } value ? $"{Math.Round(value * 100)} %" : "none";
 
     private void OnPicturesReady(object? sender, EventArgs e)
     {
@@ -134,6 +149,7 @@ public sealed partial class EmojiReactionPicker : UserControl
     public void Opened()
     {
         FindScroller();
+        CheckPictures();
         if (_catalog is null || _searching) return;
         _jumpingTo = null;
         if (_scroller is { VerticalOffset: > 0 } scroller) scroller.ChangeView(null, 0, null, true);

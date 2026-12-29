@@ -33,8 +33,8 @@ public sealed class ComposerFilesTests
         /// <summary>The panel's frame of a video, when set; none by default.</summary>
         public string? Frame { get; set; }
 
-        public Task<(string Frame, long DurationMs)?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
-            Task.FromResult<(string, long)?>(Frame is { } frame ? (frame, 4200) : null);
+        public Task<VideoPreview?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
+            Task.FromResult(Frame is { } frame ? new VideoPreview(frame, 4200, 700_000, 1_400_000) : null);
 
         public string NewPath(string extension) => $@"C:\made-up\new{extension}";
     }
@@ -132,6 +132,19 @@ public sealed class ComposerFilesTests
         Assert.AreEqual(engine.FilesStarted[0].File.Album, engine.FilesStarted[1].File.Album, "one album from the start");
         Assert.AreEqual(@"C:\made-up\one.jpg.standard.jpg", engine.FilesSent[0].File.Path, "then its copy goes");
         CollectionAssert.AreEqual(new[] { "one.jpg", "two.mp4" }, preparer.Prepared);
+    }
+
+    [TestMethod]
+    public async Task AttachAsync_AVideo_TakesTheSizeItsMessageWillHave()
+    {
+        var (_, composer, preparer) = Open();
+        preparer.Frame = @"C:\made-up\temp\two.frame.jpg";
+
+        await composer.AttachAsync([File("two.mp4", 4_600_000)]);
+
+        var video = composer.Attached.Files[0];
+        Assert.AreEqual((700_000L, 1_400_000L), video.SentBytes);
+        Assert.AreEqual(MessageText.Size(700_000), video.SizeText);
     }
 
     [TestMethod]

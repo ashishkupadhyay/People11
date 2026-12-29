@@ -345,7 +345,7 @@ public sealed partial class Composer
         if (prepared?.Hd is { Temporary: true } hd) Attachments.Drop(hd.Path, temporary: true);
         Attachments.Forget(file);
     }
-    /// <summary>A video's first frame and length for the panel, read in the background; a video Windows can't read keeps its glyph.</summary>
+    /// <summary>A video's first frame, length and size to be sent for the panel, read in the background; a video Windows can't read keeps its glyph.</summary>
     private async Task PreviewAsync(AttachedFile video)
     {
         if (Preparer is null) return;
@@ -360,6 +360,7 @@ public sealed partial class Composer
             }
             video.PicturePath = preview.Frame;
             video.Length = preview.DurationMs > 0 ? MessageText.Duration(preview.DurationMs) : string.Empty;
+            video.SentBytes = (preview.StandardBytes, preview.HdBytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {

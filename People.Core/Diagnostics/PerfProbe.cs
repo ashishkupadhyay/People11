@@ -104,7 +104,6 @@ public static partial class PerfProbe
         {
             Engine.VideoFrameWay.Kept => "kept from before",
             Engine.VideoFrameWay.SourceReader => "made by the source reader",
-            Engine.VideoFrameWay.Composition => "made by media composition",
             _ => "not made",
         };
         var memory = way == Engine.VideoFrameWay.Kept ? string.Empty : Invariant($", {Memory(before)} -> {Memory(after)}");

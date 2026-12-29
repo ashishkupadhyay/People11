@@ -70,14 +70,15 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
         _ => Task.FromResult<(int, int)?>(null),
     };
 
-    public Task<(string Frame, long DurationMs)?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
+    public Task<VideoPreview?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
         Task.Run(async () =>
         {
             var frame = NewPath(".jpg");
             var made = await frames.MakeAsync(video.Path, frame, PreviewFrameWidth, ct).ConfigureAwait(false);
-            if (made.Way == VideoFrameWay.None) return ((string, long)?)null;
+            if (made.Way == VideoFrameWay.None) return null;
             var properties = await VideoPropertiesAsync(video.Path).ConfigureAwait(false);
-            return (frame, (long)(properties?.Duration.TotalMilliseconds ?? 0));
+            var (standard, hd) = properties is null ? (video.Size, video.Size) : await VideoCopy.EstimateAsync(video.Path, properties, video.Size, ct).ConfigureAwait(false);
+            return new VideoPreview(frame, (long)(properties?.Duration.TotalMilliseconds ?? 0), standard, hd);
         }, ct);
 
     /// <summary>

@@ -2,8 +2,8 @@ using System.Runtime.InteropServices;
 
 namespace People.Interop.Media;
 
-/// <summary>A video's first frame: top-down 32-bit BGRX rows, <c>Width * 4</c> bytes each.</summary>
-public sealed record VideoFrame(byte[] Pixels, int Width, int Height, int Rotation);
+/// <summary>A video's first frame as it shows, turned as the video is marked: top-down 32-bit BGRX rows, <c>Width * 4</c> bytes each.</summary>
+public sealed record VideoFrame(byte[] Pixels, int Width, int Height);
 
 /// <summary>
 /// Reads a downloaded video's first frame with Media Foundation's Source Reader, decoded in software
@@ -24,6 +24,14 @@ public sealed record VideoFrame(byte[] Pixels, int Width, int Height, int Rotati
 /// 42 MB to 6 to 18 MB and the JPEG came out byte for byte the same. The first frame took about as long
 /// (244 to 351 ms), later ones 150 ms instead of 55 to 85 ms; this runs off the UI thread.
 /// About 11 MB stays once in the process either way: Media Foundation's own libraries.
+/// </para>
+/// <para>
+/// A phone's portrait video is stored on its side with a turn mark (<c>MF_MT_VIDEO_ROTATION</c>), which
+/// the frame is turned by here, clockwise, as Windows' own player shows it (d12, checked against
+/// <c>MediaComposition</c> with made-up videos turned by 90, 180 and 270). <c>MediaComposition</c> made
+/// those frames before: for an HEVC video turned by 90 it leaves every row under the video's stored
+/// height unfilled, which shows green, when the picture is taller than that (29 Dec retest: the send
+/// screen's frame and the small picture sent with the message).
 /// </para>
 /// </remarks>
 public static unsafe partial class VideoFirstFrame
@@ -75,6 +83,7 @@ public static unsafe partial class VideoFirstFrame
             var getNative = (delegate* unmanaged[Stdcall]<nint, uint, uint, nint*, int>)Slot(reader, GetNativeMediaType);
             if (getNative(reader, FirstVideoStream, 0, &native) < 0) return null;
             var rotation = (int)UInt32Of(native, Rotation, 0);
+            if (rotation is not (0 or 90 or 180 or 270)) return null;
 
             if (MFCreateMediaType(out wanted) < 0) return null;
             var (major, sub, video, rgb) = (MajorType, SubType, VideoType, Rgb32);
@@ -112,7 +121,11 @@ public static unsafe partial class VideoFirstFrame
         }
     }
 
-    /// <summary>The frame's visible area, top-down, from the decoder's buffer, which may be taller (16-row padding).</summary>
+    /// <summary>
+    /// The frame's visible area, top-down and turned by <paramref name="rotation"/> clockwise, from the
+    /// decoder's buffer, which may be taller (16-row padding). Each pixel goes straight to its turned place:
+    /// no second buffer.
+    /// </summary>
     private static VideoFrame? Copy(nint type, nint buffer, int rotation)
     {
         var size = UInt64Of(type, FrameSize);
@@ -137,16 +150,32 @@ public static unsafe partial class VideoFirstFrame
         try
         {
             if ((long)length < (long)Math.Abs(stride) * height) return null;
-            var pixels = new byte[shownWidth * 4 * shownHeight];
-            var rowBytes = shownWidth * 4;
-            for (var y = 0; y < shownHeight; y++)
+            var (w, h) = (shownWidth, shownHeight);
+            var pixels = new byte[w * 4 * h];
+            var (outWidth, outHeight) = rotation is 90 or 270 ? (h, w) : (w, h);
+            var output = MemoryMarshal.Cast<byte, uint>(pixels.AsSpan());
+            for (var y = 0; y < h; y++)
             {
                 // A negative stride is a bottom-up image: its first row in memory is the last one shown.
                 var row = stride > 0 ? top + y : height - 1 - (top + y);
-                var from = data + (long)row * Math.Abs(stride) + left * 4;
-                new ReadOnlySpan<byte>(from, rowBytes).CopyTo(pixels.AsSpan(y * rowBytes, rowBytes));
+                var from = new ReadOnlySpan<uint>(data + (long)row * Math.Abs(stride) + left * 4, w);
+                if (rotation == 0)
+                {
+                    from.CopyTo(output.Slice(y * w, w));
+                    continue;
+                }
+                for (var x = 0; x < w; x++)
+                {
+                    var at = rotation switch
+                    {
+                        90 => x * outWidth + (h - 1 - y),
+                        180 => (h - 1 - y) * outWidth + (w - 1 - x),
+                        _ => (w - 1 - x) * outWidth + y,
+                    };
+                    output[at] = from[x];
+                }
             }
-            return new VideoFrame(pixels, shownWidth, shownHeight, rotation);
+            return new VideoFrame(pixels, outWidth, outHeight);
         }
         finally
         {

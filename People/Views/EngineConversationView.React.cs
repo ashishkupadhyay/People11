@@ -238,7 +238,7 @@ public sealed partial class EngineConversationView
         var now = People.Core.Diagnostics.PerfLog.Now;
         var asked = _panelAsked != 0 ? _panelAsked : _panelOpening;
         var open = People.Core.Diagnostics.PerfProbe.EmojiPanelShown(_panelMadeMs, _panelOpening - asked, picker.DataWaitedMs,
-            _panelOpened - asked, now - asked, picker.ShowsPictures ? "pictures" : "text", EmojiImages.LastResult);
+            _panelOpened - asked, now - asked, picker.ShowsPictures ? "pictures" : $"text ({picker.Scales})", EmojiImages.LastResult);
         _panelAsked = 0;
         _panelMadeMs = 0;
         var queue = DispatcherQueue;

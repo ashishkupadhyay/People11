@@ -249,6 +249,10 @@ public sealed class EmojiImages
             _making = null;
             LastResult = $"made from {from} of {making.Entries.Length}";
             Ready?.Invoke(null, EventArgs.Empty);
+            // The make's strip and capture hold native memory until .NET collects them, which a small
+            // managed heap makes rare (PERF-MEM-03): one background collection, once per PC, off the UI
+            // thread (d12 test window: 109 MB stayed 106 MB for two minutes without it).
+            _ = Task.Run(() => GC.Collect(2, GCCollectionMode.Forced, blocking: false));
         }
         catch (Exception ex)
         {
@@ -315,52 +319,38 @@ public sealed class EmojiImages
     /// their pixels go into the picture. The UI thread is free between steps, and each step waits behind
     /// input and layout (low priority). False when it paused (the panel opened, the window was hidden);
     /// the longest step in milliseconds.
+    /// <para>
+    /// One strip and one capture serve the whole make, their texts changed at each step (d12 retest: a
+    /// new strip and capture per step left about 60 of each for .NET to collect, and private bytes were
+    /// 245 MB right after the make; d12 test window, 125 %: 145 MB at the make's end before, 109 MB with
+    /// one of each, from 31 MB before the make).
+    /// </para>
     /// </summary>
     private static async Task<(bool Finished, double LongestStep)> DrawAsync(Canvas host, Making making)
     {
-        var emojiFont = new FontFamily("Segoe UI Emoji");
-        // A clear background gives each square its full size in the capture (else it is cut to the text).
-        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var (strip, texts) = Strip();
+        var target = new RenderTargetBitmap();
         var cell = making.Cell;
         var longest = 0.0;
-        while (making.Done < making.Entries.Length)
+        host.Children.Add(strip);
+        try
         {
-            if (Paused || host.XamlRoot is not { IsHostVisible: true }) return (false, longest);
-            var step = Stopwatch.GetTimestamp();
-            var first = making.Done;
-            var count = Math.Min(PerStep, making.Entries.Length - first);
-            var strip = new StackPanel
+            while (making.Done < making.Entries.Length)
             {
-                Orientation = Orientation.Horizontal,
-                // The emoji keep their own colours in either theme; one picture serves both.
-                RequestedTheme = ElementTheme.Dark,
-                HorizontalAlignment = HorizontalAlignment.Left,
-                VerticalAlignment = VerticalAlignment.Top,
-            };
-            for (var i = 0; i < count; i++)
-            {
-                var entry = making.Entries[first + i];
-                var icon = entry.StartsWith(IconMark, StringComparison.Ordinal);
-                var box = new Grid { Width = Box, Height = Box, Background = clear };
-                box.Children.Add(new TextBlock
+                if (Paused || host.XamlRoot is not { IsHostVisible: true }) return (false, longest);
+                var step = Stopwatch.GetTimestamp();
+                var first = making.Done;
+                var count = Math.Min(PerStep, making.Entries.Length - first);
+                for (var i = 0; i < PerStep; i++)
                 {
-                    Text = icon ? entry[IconMark.Length..] : entry,
-                    FontFamily = emojiFont,
-                    FontSize = icon ? IconSize : EmojiSize,
-                    IsTextScaleFactorEnabled = false,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                });
-                strip.Children.Add(box);
-            }
-            // Off screen, in the window's tree: RenderTargetBitmap draws it there.
-            Canvas.SetLeft(strip, -4 * Box * PerStep);
-            Canvas.SetTop(strip, -4 * Box);
-            host.Children.Add(strip);
-            try
-            {
+                    strip.Children[i].Visibility = i < count ? Visibility.Visible : Visibility.Collapsed;
+                    if (i >= count) continue;
+                    var entry = making.Entries[first + i];
+                    var icon = entry.StartsWith(IconMark, StringComparison.Ordinal);
+                    texts[i].Text = icon ? entry[IconMark.Length..] : entry;
+                    texts[i].FontSize = icon ? IconSize : EmojiSize;
+                }
                 strip.UpdateLayout();
-                var target = new RenderTargetBitmap();
                 // At its own size: a size given here would stretch the capture to it.
                 await target.RenderAsync(strip);
                 var width = target.PixelWidth;
@@ -383,22 +373,55 @@ public sealed class EmojiImages
                     }
                 }
                 making.Done = first + count;
+                longest = Math.Max(longest, Stopwatch.GetElapsedTime(step).TotalMilliseconds);
+                if (making.Done % SaveEvery < PerStep && making.Done < making.Entries.Length)
+                {
+                    var snapshot = (byte[])making.Pixels.Clone();
+                    var done = making.Done;
+                    _ = Task.Run(() => SavePart(making.Key, snapshot, making.Width, making.Height, done));
+                }
+                await Task.Delay(StepPauseMs);
+                await AfterInputAsync(host.DispatcherQueue);
             }
-            finally
-            {
-                host.Children.Remove(strip);
-            }
-            longest = Math.Max(longest, Stopwatch.GetElapsedTime(step).TotalMilliseconds);
-            if (making.Done % SaveEvery < PerStep && making.Done < making.Entries.Length)
-            {
-                var snapshot = (byte[])making.Pixels.Clone();
-                var done = making.Done;
-                _ = Task.Run(() => SavePart(making.Key, snapshot, making.Width, making.Height, done));
-            }
-            await Task.Delay(StepPauseMs);
-            await AfterInputAsync(host.DispatcherQueue);
+            return (true, longest);
         }
-        return (true, longest);
+        finally
+        {
+            host.Children.Remove(strip);
+        }
+    }
+
+    /// <summary>The make's strip: <see cref="PerStep"/> squares of <see cref="Box"/> epx, each with its TextBlock, off screen.</summary>
+    private static (StackPanel Strip, TextBlock[] Texts) Strip()
+    {
+        var emojiFont = new FontFamily("Segoe UI Emoji");
+        // A clear background gives each square its full size in the capture (else it is cut to the text).
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        var strip = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            // The emoji keep their own colours in either theme; one picture serves both.
+            RequestedTheme = ElementTheme.Dark,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+        var texts = new TextBlock[PerStep];
+        for (var i = 0; i < PerStep; i++)
+        {
+            var box = new Grid { Width = Box, Height = Box, Background = clear };
+            box.Children.Add(texts[i] = new TextBlock
+            {
+                FontFamily = emojiFont,
+                IsTextScaleFactorEnabled = false,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            strip.Children.Add(box);
+        }
+        // Off screen, in the window's tree: RenderTargetBitmap draws it there.
+        Canvas.SetLeft(strip, -4 * Box * PerStep);
+        Canvas.SetTop(strip, -4 * Box);
+        return (strip, texts);
     }
     /// <summary>Resumes on the UI thread once the queue's normal work (input, layout, rendering) is done.</summary>
     private static Task AfterInputAsync(DispatcherQueue queue)

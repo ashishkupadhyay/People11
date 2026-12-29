@@ -41,8 +41,28 @@ public sealed partial class AttachedFile : ObservableObject
     /// <summary>A document or an audio file: its glyph and name stand for it.</summary>
     public bool IsFile => !IsVisual;
 
-    /// <summary>"2.4 MB", as a bubble says it (<see cref="MessageText.Size"/>).</summary>
-    public string SizeText => MessageText.Size(Size);
+    /// <summary>
+    /// What the panel says of the size that goes (d12, 29 Dec retest: a video showed its own 4.6 MB, and
+    /// 2.7 MB went): a document's and a sound's own; a video's estimated copy (<see cref="SentBytes"/>),
+    /// with <see cref="Hd"/> its HD copy's, nothing until it is read; nothing for a photo, whose copy is
+    /// made only when it goes (UX-CHAT-127). "2.4 MB", as a bubble says it (<see cref="MessageText.Size"/>).
+    /// </summary>
+    public string SizeText => Kind switch
+    {
+        OutgoingKind.Image => string.Empty,
+        OutgoingKind.Video => SentBytes is { } sent ? MessageText.Size(Hd ? sent.Hd : sent.Standard) : string.Empty,
+        _ => MessageText.Size(Size),
+    };
+
+    /// <summary>A video's message size, standard and HD, estimated by the preparer with its preview (<see cref="VideoPreview"/>).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SizeText))]
+    public partial (long Standard, long Hd)? SentBytes { get; set; }
+
+    /// <summary>The panel's HD button (<see cref="Attachments.Hd"/>), which the size follows.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SizeText))]
+    public partial bool Hd { get; set; }
 
     [ObservableProperty] public partial string Caption { get; set; } = string.Empty;
 
@@ -109,6 +129,11 @@ public sealed partial class Attachments : ObservableObject
     /// </summary>
     [ObservableProperty] public partial bool Hd { get; set; }
 
+    partial void OnHdChanged(bool value)
+    {
+        foreach (var file in Files) file.Hd = value;
+    }
+
     /// <summary>The HD button shows while there is a photo or video.</summary>
     public bool HasVisual => Files.Any(file => file.IsVisual);
 
@@ -163,7 +188,7 @@ public sealed partial class Attachments : ObservableObject
                 asDocument.Add(file.Name);
                 kind = OutgoingKind.Document;
             }
-            var attached = new AttachedFile(file, kind);
+            var attached = new AttachedFile(file, kind) { Hd = Hd };
             Files.Add(attached);
             if (asDocument.Count > downgraded.Count) downgraded.Add(attached);
             first ??= attached;

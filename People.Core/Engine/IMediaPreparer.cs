@@ -19,6 +19,14 @@ public sealed record PreparedMedia(string Path, int Width, int Height, long Dura
 /// </summary>
 public sealed record HdCopy(string Path, int Width, int Height, bool Temporary);
 
+/// <summary>
+/// A video's panel preview: its first frame (a JPEG beside the app's temporary files), its length, and
+/// the size its message will have, standard and HD (d12): estimated from its length and the bits its
+/// copy is made with, never more than the file, the file's own when it goes as it is. Nothing is encoded
+/// for it.
+/// </summary>
+public sealed record VideoPreview(string Frame, long DurationMs, long StandardBytes, long HdBytes);
+
 /// <summary>Makes what <see cref="PreparedMedia"/> holds. The app's is Windows'; the tests have their own.</summary>
 public interface IMediaPreparer
 {
@@ -31,11 +39,8 @@ public interface IMediaPreparer
     /// </summary>
     Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd = false, CancellationToken ct = default);
 
-    /// <summary>
-    /// A video's first frame for the preview, as a JPEG beside the app's temporary files, and its
-    /// length; null when Windows can't read it. Off the UI thread.
-    /// </summary>
-    Task<(string Frame, long DurationMs)?> PreviewAsync(AttachedFile video, CancellationToken ct = default);
+    /// <summary>A video's <see cref="VideoPreview"/>; null when Windows can't read it. Off the UI thread.</summary>
+    Task<VideoPreview?> PreviewAsync(AttachedFile video, CancellationToken ct = default);
 
     /// <summary>
     /// The sides a photo's or video's bubble takes before its copies are made (d9 retest): a photo's

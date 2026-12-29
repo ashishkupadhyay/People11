@@ -119,6 +119,7 @@ public sealed partial class EngineSendPanel : UserControl
     {
         if (file is null || file.IsVideo) return string.Empty;
         var extension = System.IO.Path.GetExtension(file.Name).TrimStart('.').ToUpperInvariant();
+        if (file.SizeText.Length == 0) return extension.Length is > 0 and <= 6 ? extension : string.Empty;
         return extension.Length is > 0 and <= 6 ? $"{extension} · {file.SizeText}" : file.SizeText;
     }
 

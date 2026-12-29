@@ -9,8 +9,6 @@ public enum VideoFrameWay
     Kept,
     /// <summary>Media Foundation's Source Reader, in software.</summary>
     SourceReader,
-    /// <summary><c>Windows.Media.Editing</c>, for what the Source Reader can't do (a turned video).</summary>
-    Composition,
 }
 
 /// <summary>What making a frame gave: how, and the video's size in pixels (0 when unknown).</summary>

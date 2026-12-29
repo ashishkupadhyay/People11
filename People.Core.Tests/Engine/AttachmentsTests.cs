@@ -55,6 +55,25 @@ public sealed class AttachmentsTests
     }
 
     [TestMethod]
+    public void SizeText_SaysWhatGoes_ADocumentsOwnAVideosCopyAndNothingForAPhoto()
+    {
+        var attached = new Attachments();
+        attached.Add([File("one.pdf", 2_400_000), File("two.mp4", 4_600_000), File("three.jpg", 3_000_000)], MediaLimits.Fallback);
+        var (document, video, photo) = (attached.Files[0], attached.Files[1], attached.Files[2]);
+
+        Assert.AreEqual(MessageText.Size(2_400_000), document.SizeText);
+        Assert.AreEqual(string.Empty, photo.SizeText, "its copy is made only when it goes");
+        Assert.AreEqual(string.Empty, video.SizeText, "not its own size before the estimate comes");
+
+        video.SentBytes = (2_700_000, 3_800_000);
+        Assert.AreEqual(MessageText.Size(2_700_000), video.SizeText);
+        attached.Hd = true;
+        Assert.AreEqual(MessageText.Size(3_800_000), video.SizeText, "the HD button changes it");
+        attached.Add([File("four.mp4")], MediaLimits.Fallback);
+        Assert.IsTrue(attached.Files[3].Hd, "a file added later follows the button too");
+    }
+
+    [TestMethod]
     public void Add_SkipsEmptyFiles()
     {
         var attached = new Attachments();
