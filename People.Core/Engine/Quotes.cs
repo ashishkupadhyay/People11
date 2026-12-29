@@ -34,12 +34,14 @@ public static class Quotes
     {
         var kind = quote.Kind ?? MessageKind.Text;
         var words = ChatRowText.Named(quote.Preview, names);
-        var picture = quote is { MsgId: > 0, HasThumbnail: true } && ShowsPicture(kind) ? quote.MsgId.Value : 0;
+        // A whole grid shows its icon and count without a picture, sent or received, as on the phone (d9 retest).
+        var picture = quote is { MsgId: > 0, HasThumbnail: true, Album: null } && ShowsPicture(kind) ? quote.MsgId.Value : 0;
         return new(
             quote.Sender is { } sender ? MessageText.SenderName(sender, text) : string.Empty,
             Seed(quote.Sender, group, mine),
             PeopleIcons.Preview(kind),
-            Words(kind, words, quote.DurationMs, text),
+            // A whole grid: "6 photos", as the phone's quote of one says (d9 retest).
+            quote.Album is { } album ? ChatRowText.AlbumCount(album.Photos, album.Videos, text) : Words(kind, words, quote.DurationMs, text),
             picture,
             group ? ChatRowText.SideNumber(quote.Sender) : null);
     }
@@ -56,6 +58,18 @@ public static class Quotes
             row.HasThumbnail && ShowsPicture(row.Kind) ? row.Id : 0,
             group && !row.IsMine ? ChatRowText.SideNumber(row.Sender) : null);
     }
+
+    /// <summary>
+    /// The reply bar for a whole grid, which the reply answers (UX-CHAT-125): the photo or video icon and
+    /// "6 photos", without a picture, as the quote the reply will show.
+    /// </summary>
+    public static QuoteShown OfAlbum(MessageRow first, int photos, int videos, bool group, Func<string, string> text) => new(
+        MessageText.SenderName(first.Sender, text),
+        Seed(first.Sender, group, mine: false),
+        PeopleIcons.Preview(photos == 0 ? MessageKind.Video : MessageKind.Image),
+        ChatRowText.AlbumCount(photos, videos, text),
+        0,
+        group && !first.IsMine ? ChatRowText.SideNumber(first.Sender) : null);
 
     /// <summary>
     /// Someone else in a group has their own colour, in either bubble, as the group's bubbles name them;

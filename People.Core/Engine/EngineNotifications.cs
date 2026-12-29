@@ -94,7 +94,9 @@ public sealed class EngineNotifications
             if (IsShown(newest.Chat)) continue;
             try
             {
-                if (await _engine.ReadChatAsync(newest.Chat) is not { } row) continue;
+                // An archived chat stays quiet, messages and reactions, as on the phone (d9 retest). A
+                // message that takes the chat out of the archive (Keep chats archived off) finds it in Chats.
+                if (await _engine.ReadChatAsync(newest.Chat) is not { Folder: not ChatFolder.Archived } row) continue;
                 _notifier.Show(Word(row, newest));
                 if (!newest.IsReaction) _showing[newest.Chat] = 0;
             }

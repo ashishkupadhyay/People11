@@ -81,6 +81,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
             Links = links,
             Preparer = files,
             MediaFolder = media.Folder,
+            Media = media,
             Microphone = microphone,
             Player = voice,
         };
@@ -255,8 +256,8 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
 
     Task<byte[]?> IMessageItemHost.ReadPictureAsync(long message) => _engine.ReadThumbnailAsync(message);
 
-    bool IMessageItemHost.DownloadsBySelf(MessageKind kind) =>
-        _settings is { } settings ? EngineMedia.DownloadsBySelf(kind, (key, fallback) => settings.GetValue(key, fallback)) : EngineMedia.DownloadsBySelf(kind);
+    bool IMessageItemHost.DownloadsBySelf(MessageRow row) =>
+        _settings is { } settings ? EngineMedia.DownloadsBySelf(row, (key, fallback) => settings.GetValue(key, fallback)) : EngineMedia.DownloadsBySelf(row.Kind);
 
     string? IMessageItemHost.VoicePicture(bool mine) => mine ? _avatars?.OwnPath : IsGroup ? null : PicturePath;
 

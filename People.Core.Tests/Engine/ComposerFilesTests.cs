@@ -30,8 +30,11 @@ public sealed class ComposerFilesTests
                     : new PreparedMedia(file.Path, 1280, 720, file.IsVideo ? 4200 : 0, null, Temporary: false));
         }
 
+        /// <summary>The panel's frame of a video, when set; none by default.</summary>
+        public string? Frame { get; set; }
+
         public Task<(string Frame, long DurationMs)?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
-            Task.FromResult<(string, long)?>(null);
+            Task.FromResult<(string, long)?>(Frame is { } frame ? (frame, 4200) : null);
 
         public string NewPath(string extension) => $@"C:\made-up\new{extension}";
     }
@@ -92,7 +95,7 @@ public sealed class ComposerFilesTests
 
         Assert.AreEqual((Ana, 1, 1), engine.Albums.Single());
         Assert.HasCount(3, engine.FilesSent);
-        var (photo, video, document) = (engine.FilesSent[0].File, engine.FilesSent[1].File, engine.FilesSent[2].File);
+        var (photo, video, document) = (Sent(engine, OutgoingKind.Image), Sent(engine, OutgoingKind.Video), Sent(engine, OutgoingKind.Document));
         Assert.AreEqual(OutgoingKind.Image, photo.Kind);
         Assert.AreEqual(@"C:\made-up\one.jpg.standard.jpg", photo.Path, "the standard copy goes (choice A)");
         Assert.AreEqual((1600, 1200), (photo.Width, photo.Height));
@@ -104,7 +107,67 @@ public sealed class ComposerFilesTests
         Assert.IsNull(document.Album, "a document isn't in an album");
         Assert.AreEqual("notes.pdf", document.FileName);
         Assert.HasCount(3, sent, "each bubble shows as it is stored");
+        CollectionAssert.AreEqual(new[] { engine.FilesStarted[0].Id, engine.FilesStarted[1].Id }, sent.Take(2).ToArray(), "in the panel's order");
         Assert.IsFalse(composer.Attached.IsOpen);
+    }
+
+    private static OutgoingFile Sent(FakeEngine engine, OutgoingKind kind) => engine.FilesSent.Single(sent => sent.File.Kind == kind).File;
+
+    [TestMethod]
+    public async Task SendFilesAsync_PhotosAndVideos_ShowBeforeTheirCopiesAreMade()
+    {
+        var (engine, composer, preparer) = Open();
+        var media = new EngineMedia(engine, Folder);
+        composer = new Composer(engine) { Preparer = preparer, MediaFolder = Folder, Media = media };
+        composer.Show(Ana, ChatWriting.Yes);
+        await composer.AttachAsync([File("one.jpg"), File("two.mp4")]);
+        var preparedAtFirstBubble = -1;
+        composer.Sent += (_, _) => preparedAtFirstBubble = preparedAtFirstBubble < 0 ? preparer.Prepared.Count : preparedAtFirstBubble;
+
+        await composer.SendFilesAsync();
+
+        Assert.AreEqual(0, preparedAtFirstBubble, "the bubble shows before Windows makes the copy (d9 retest)");
+        Assert.AreEqual(@"C:\made-up\one.jpg", engine.FilesStarted[0].File.Path, "the user's own file meanwhile");
+        Assert.AreEqual(@"C:\made-up\one.jpg", media.PreparingPath(engine.FilesStarted[0].Id));
+        Assert.AreEqual(engine.FilesStarted[0].File.Album, engine.FilesStarted[1].File.Album, "one album from the start");
+        Assert.AreEqual(@"C:\made-up\one.jpg.standard.jpg", engine.FilesSent[0].File.Path, "then its copy goes");
+        CollectionAssert.AreEqual(new[] { "one.jpg", "two.mp4" }, preparer.Prepared);
+    }
+
+    [TestMethod]
+    public async Task SendFilesAsync_AVideo_ShowsThePanelsFrameMeanwhile()
+    {
+        var (engine, composer, preparer) = Open();
+        preparer.Frame = @"C:\made-up\temp\two.frame.jpg";
+        var media = new EngineMedia(engine, Folder);
+        composer = new Composer(engine) { Preparer = preparer, MediaFolder = Folder, Media = media };
+        composer.Show(Ana, ChatWriting.Yes);
+        await composer.AttachAsync([File("one.jpg"), File("two.mp4")]);
+        string? frameAtBubble = null, photoFrameAtBubble = "unset";
+        composer.Sent += (_, id) =>
+        {
+            if (id == engine.FilesStarted[0].Id) photoFrameAtBubble = media.PreparingFrame(id);
+            else frameAtBubble = media.PreparingFrame(id);
+        };
+
+        await composer.SendFilesAsync();
+
+        Assert.AreEqual(@"C:\made-up\temp\two.frame.jpg", frameAtBubble, "the video's bubble shows the panel's frame, not one made beside the user's file");
+        Assert.IsNull(photoFrameAtBubble, "a photo shows itself");
+    }
+
+    [TestMethod]
+    public async Task SendFilesAsync_ACopyNotStored_IsCounted()
+    {
+        var (engine, composer, _) = Open();
+        await composer.AttachAsync([File("one.jpg")]);
+        engine.FailNextFile = EngineError.Io;
+
+        await composer.SendFilesAsync();
+
+        Assert.HasCount(1, engine.FilesStarted, "its bubble showed");
+        Assert.IsEmpty(engine.FilesSent);
+        Assert.AreEqual(1, composer.FilesNotSent, "the line under the box says so; the core took the message away");
     }
 
     [TestMethod]

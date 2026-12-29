@@ -21,5 +21,8 @@ public static class EngineTicks
     /// <summary>Message info's mark: beside a title's words, which sit low in their row, or in a line's middle.</summary>
     public static VerticalAlignment InfoMarkAlignment(bool header) => header ? VerticalAlignment.Bottom : VerticalAlignment.Center;
 
-    public static Thickness InfoMarkMargin(bool header) => header ? new Thickness(0, 12, 8, 8) : new Thickness(0, 0, 8, 0);
+    public static Thickness InfoMarkMargin(bool header) => header ? new Thickness(12, 12, 0, 8) : new Thickness(0, 0, 8, 0);
+
+    /// <summary>A title's mark at the row's right edge, as on the phone (d9 retest); a line's before its words.</summary>
+    public static int InfoMarkColumn(bool header) => header ? 2 : 0;
 }

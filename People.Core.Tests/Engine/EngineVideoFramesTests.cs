@@ -55,6 +55,28 @@ public sealed class EngineVideoFramesTests : IDisposable
     }
 
     [TestMethod]
+    public async Task AVideoOutsideTheMediaFolder_GetsNoFrameBesideIt()
+    {
+        // The user's own video while its copy is made (d10 send test): nothing is written in their folder.
+        var theirs = Path.Combine(Path.GetTempPath(), "people-frames-theirs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(theirs);
+        try
+        {
+            var video = Path.Combine(theirs, "made-up.mp4");
+            File.WriteAllBytes(video, [1, 2, 3]);
+
+            Assert.AreEqual((null, false), await _frames.GetAsync(7, video));
+            Assert.IsFalse(File.Exists(EngineVideoFrames.PathFor(video)));
+            Assert.AreEqual(0, _maker.Made);
+            Assert.IsEmpty(_engine.FramesKept);
+        }
+        finally
+        {
+            Directory.Delete(theirs, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task AVideoFreedMeanwhile_LeavesNoFrame()
     {
         _engine.VideoGone = true;

@@ -43,6 +43,33 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
         _ => Task.FromResult<PreparedMedia?>(new PreparedMedia(file.Path, 0, 0, 0, null, Temporary: false)),
     };
 
+    public Task<(int Width, int Height)?> SidesAsync(AttachedFile file, CancellationToken ct = default) => file.Kind switch
+    {
+        OutgoingKind.Image => Task.Run(async () =>
+        {
+            try
+            {
+                using var input = File.OpenRead(file.Path).AsRandomAccessStream();
+                var decoder = await BitmapDecoder.CreateAsync(input).AsTask(ct).ConfigureAwait(false);
+                if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0 || (long)decoder.PixelWidth * decoder.PixelHeight > MaxPixels) return null;
+                var (width, height) = Fit(decoder.OrientedPixelWidth, decoder.OrientedPixelHeight, StandardSide);
+                return ((int, int)?)((int)width, (int)height);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException or InvalidOperationException)
+            {
+                return null;
+            }
+        }, ct),
+        OutgoingKind.Video => Task.Run(async () =>
+        {
+            var properties = await VideoPropertiesAsync(file.Path).ConfigureAwait(false);
+            return properties is null || properties.Width == 0 || properties.Height == 0
+                ? ((int, int)?)null
+                : VideoCopy.Shown((int)properties.Width, (int)properties.Height, properties.Orientation);
+        }, ct),
+        _ => Task.FromResult<(int, int)?>(null),
+    };
+
     public Task<(string Frame, long DurationMs)?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
         Task.Run(async () =>
         {
@@ -51,6 +78,51 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
             if (made.Way == VideoFrameWay.None) return ((string, long)?)null;
             var properties = await VideoPropertiesAsync(video.Path).ConfigureAwait(false);
             return (frame, (long)(properties?.Duration.TotalMilliseconds ?? 0));
+        }, ct);
+
+    /// <summary>
+    /// A document's picture for the panel (d9 retest): a PDF's first page, drawn by Windows.Data.Pdf at
+    /// the panel's size; else what the shell shows for the file (an Office file's first page and the
+    /// like), but not a mere icon. The user's own file, read only; the picture is a temporary file the
+    /// panel deletes once the file is sent or removed.
+    /// </summary>
+    public Task<string?> DocumentPreviewAsync(AttachedFile document, CancellationToken ct = default) =>
+        Task.Run(async () =>
+        {
+            var page = NewPath(".png");
+            try
+            {
+                var file = await StorageFile.GetFileFromPathAsync(document.Path).AsTask(ct).ConfigureAwait(false);
+                if (string.Equals(Path.GetExtension(document.Path), ".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    var pdf = await Windows.Data.Pdf.PdfDocument.LoadFromFileAsync(file).AsTask(ct).ConfigureAwait(false);
+                    if (pdf.PageCount > 0 && !pdf.IsPasswordProtected)
+                    {
+                        using var first = pdf.GetPage(0);
+                        using var output = File.Create(page).AsRandomAccessStream();
+                        await first.RenderToStreamAsync(output, new Windows.Data.Pdf.PdfPageRenderOptions { DestinationWidth = PreviewFrameWidth })
+                            .AsTask(ct).ConfigureAwait(false);
+                        return page;
+                    }
+                }
+                using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.SingleItem, PreviewFrameWidth, ThumbnailOptions.ResizeThumbnail)
+                    .AsTask(ct).ConfigureAwait(false);
+                if (thumbnail is null || thumbnail.Type != ThumbnailType.Image || thumbnail.Size == 0) return null;
+                using (var output = File.Create(page))
+                {
+                    await thumbnail.AsStreamForRead().CopyToAsync(output, ct).ConfigureAwait(false);
+                }
+                return page;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException or InvalidOperationException)
+            {
+                Attachments.Drop(page, temporary: true);
+                return null;
+            }
+            finally
+            {
+                if (ct.IsCancellationRequested) Attachments.Drop(page, temporary: true);
+            }
         }, ct);
 
     private async Task<PreparedMedia?> PhotoAsync(string path, bool hd, CancellationToken ct)
@@ -131,27 +203,43 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
             if (made is not null) Attachments.Drop(made, temporary: true);
         }
         var length = (long)(properties?.Duration.TotalMilliseconds ?? 0);
-        if (hd && properties is not null)
+        if (properties is null) return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
+        // The standard copy, as the phone's (VideoCopy.Standard); a video that already fits goes as it is.
+        var standard = await CopyAsync(video.Path, properties, VideoCopy.Standard, ct).ConfigureAwait(false);
+        if (standard is null) return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
+        HdCopy? hdCopy = null;
+        if (hd)
         {
-            var copy = NewPath(".mp4");
-            (int Width, int Height)? standard = null;
+            // HD: the 720p copy, or the video itself when it is no larger (d9 retest: HD made no difference).
             try
             {
-                standard = await VideoCopy.MakeAsync(video.Path, copy, properties, ct).ConfigureAwait(false);
+                hdCopy = await CopyAsync(video.Path, properties, VideoCopy.Hd, ct).ConfigureAwait(false) is { } hdMade
+                    ? new HdCopy(hdMade.Path, hdMade.Width, hdMade.Height, Temporary: true)
+                    : new HdCopy(video.Path, width, height, Temporary: false);
             }
-            finally
+            catch
             {
-                if (standard is null) Attachments.Drop(copy, temporary: true);
-            }
-            if (standard is { } sides)
-            {
-                return new PreparedMedia(copy, sides.Width, sides.Height, length, thumbnail, Temporary: true)
-                {
-                    Hd = new HdCopy(video.Path, width, height, Temporary: false),
-                };
+                Attachments.Drop(standard.Value.Path, temporary: true);
+                throw;
             }
         }
-        return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
+        return new PreparedMedia(standard.Value.Path, standard.Value.Width, standard.Value.Height, length, thumbnail, Temporary: true) { Hd = hdCopy };
+    }
+
+    /// <summary>A copy of the video at <paramref name="size"/>, or null when it fits already or Windows couldn't make one.</summary>
+    private async Task<(string Path, int Width, int Height)?> CopyAsync(string source, VideoProperties properties, VideoCopy.Size size, CancellationToken ct)
+    {
+        var copy = NewPath(".mp4");
+        (int Width, int Height)? sides = null;
+        try
+        {
+            sides = await VideoCopy.MakeAsync(source, copy, properties, size, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (sides is null) Attachments.Drop(copy, temporary: true);
+        }
+        return sides is { } made ? (copy, made.Width, made.Height) : null;
     }
 
     private static async Task<PreparedMedia?> SoundAsync(string path)

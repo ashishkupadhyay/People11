@@ -49,8 +49,16 @@ public sealed partial class EmojiReactionPicker : UserControl
         {
             FindScroller();
             // Shown at last: the pictures must match this window's scale (they were picked before it).
-            if (_images is not null && XamlRoot is not null && Math.Abs(_images.Scale - XamlRoot.RasterizationScale) > 0.001) UsePictures(EmojiImages.For(XamlRoot, ActualTheme));
+            if (_images is not null && XamlRoot is not null && Math.Abs(_images.Scale - XamlRoot.RasterizationScale) > 0.001) UsePictures(EmojiImages.For(XamlRoot));
         };
+        // Pictures that become ready while the panel is open replace its text cells.
+        Loaded += (_, _) => EmojiImages.Ready += OnPicturesReady;
+        Unloaded += (_, _) => EmojiImages.Ready -= OnPicturesReady;
+    }
+
+    private void OnPicturesReady(object? sender, EventArgs e)
+    {
+        if (_images is null && EmojiImages.For(XamlRoot) is { } images) UsePictures(images);
     }
 
     public void ApplySurfaceBrushes(Brush? background, Brush? border)
@@ -61,7 +69,10 @@ public sealed partial class EmojiReactionPicker : UserControl
         else ContainerBorder.ClearValue(Border.BorderBrushProperty);
     }
 
-    /// <summary>How long the last <see cref="Reset"/> waited for the data, for the log (only the first open waits).</summary>
+    /// <summary>The longest wait for pictures still loading when the panel opens.</summary>
+    private const int PictureWaitMs = 400;
+
+    /// <summary>How long the last <see cref="Reset"/> waited for the data or the pictures, for the log (only the first open waits).</summary>
     public long DataWaitedMs { get; private set; }
 
     /// <summary>
@@ -98,7 +109,15 @@ public sealed partial class EmojiReactionPicker : UserControl
         }
         if (CategorySelectorBar.Items.Count == 0) BuildCategoryTabs(_catalog.Groups);
         _groups ??= new CollectionViewSource { IsSourceGrouped = true, ItemsPath = new PropertyPath(nameof(EmojiGroup.Items)), Source = _catalog.Groups };
-        UsePictures(EmojiImages.For(XamlRoot, ActualTheme));
+        // "+" right after a start: the saved pictures are still loading (about 0.2 s, at most 1.7 s in the
+        // d9 test); a short wait for them beats drawing every emoji as text (d9 study: the cold-start race).
+        if (_images is null && EmojiImages.Loading is { } pictures)
+        {
+            var waited = System.Diagnostics.Stopwatch.GetTimestamp();
+            await System.Threading.Tasks.Task.WhenAny(pictures, System.Threading.Tasks.Task.Delay(PictureWaitMs));
+            DataWaitedMs += (long)System.Diagnostics.Stopwatch.GetElapsedTime(waited).TotalMilliseconds;
+        }
+        UsePictures(EmojiImages.For(XamlRoot));
         _jumpingTo = null;
         if (SearchBox.Text.Length > 0) SearchBox.Text = string.Empty;
         ShowCategories();

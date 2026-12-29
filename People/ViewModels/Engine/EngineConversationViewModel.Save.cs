@@ -25,6 +25,7 @@ public sealed partial class EngineConversationViewModel
     {
         if (!CanSaveAll(item)) return;
         int photos = 0, videos = 0, notDownloaded = 0, notWritten = 0;
+        string? saved = null;
         foreach (var member in item.Members.ToList())
         {
             if (member.Row is not { } row) continue;
@@ -48,6 +49,7 @@ public sealed partial class EngineConversationViewModel
             {
                 target = await CopyAsync(path, folder, SavedFiles.NameOf(row, path, Text), made => target = made);
                 MarkOfTheWeb.Apply(target);
+                saved ??= target;
                 if (row.Kind is MessageKind.Video or MessageKind.Gif) videos++;
                 else photos++;
             }
@@ -60,7 +62,7 @@ public sealed partial class EngineConversationViewModel
             }
         }
         var failed = notDownloaded + notWritten > 0;
-        ChangeNoticed?.Invoke(this, new ChangeNotice(SavedFiles.Notice(photos, videos, notDownloaded, notWritten, Text), IsError: failed));
+        ChangeNoticed?.Invoke(this, new ChangeNotice(SavedFiles.Notice(photos, videos, notDownloaded, notWritten, Text), IsError: failed, Saved: saved));
     }
 
     /// <summary>Copies <paramref name="path"/> into a new file there; <paramref name="made"/> hears its path as soon as it exists.</summary>

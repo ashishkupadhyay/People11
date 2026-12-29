@@ -43,6 +43,8 @@ public sealed class EngineVideoFrames(EngineMedia media, IVideoFrameMaker maker)
     public async Task<(string? Path, bool Made)> GetAsync(long message, string video, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(video);
+        // Never beside a file of the user's own, such as a video being sent: only in the media folder.
+        if (!media.Holds(video)) return (null, false);
         var frame = PathFor(video);
         var asked = Stopwatch.GetTimestamp();
         if (await Task.Run(() => IsWhole(frame), ct).ConfigureAwait(false))

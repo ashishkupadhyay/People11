@@ -12,6 +12,7 @@ public sealed class MessageInfoTextTests
     private static string Text(string key) => key switch
     {
         MessageInfoText.When => "{0} at {1}",
+        MessageInfoText.Remaining => "{0} remaining",
         _ => key,
     };
 
@@ -33,8 +34,9 @@ public sealed class MessageInfoTextTests
 
         var sections = MessageInfoText.Sections(info, voice: false, Today, TimeZoneInfo.Utc, Text);
 
-        Assert.AreEqual("EngineInfoReadBy: Dee, Ana Silva | EngineInfoDeliveredTo: Ben | EngineInfoWaiting: Cy", Shape(sections), "earliest first");
-        Assert.AreEqual(string.Empty, sections[2].Lines[0].When, "no time for who hasn't got it");
+        Assert.AreEqual("EngineInfoReadBy: Dee, Ana Silva, 2 remaining | EngineInfoDeliveredTo: Ben, 1 remaining", Shape(sections),
+            "earliest first; how many haven't got that far, as on the phone (d9 retest)");
+        Assert.AreEqual(string.Empty, sections[1].Lines[^1].When, "no time on the remaining line");
         StringAssert.StartsWith(sections[0].Lines[0].When, "EngineMsgToday at ");
     }
 
@@ -43,7 +45,7 @@ public sealed class MessageInfoTextTests
     {
         var info = new MessageInfo(true, Noon, [Got(1, "Ana Silva", Noon, Noon, Noon + 9000), Got(2, "Ben", Noon, Noon)]);
 
-        Assert.AreEqual("EngineInfoPlayedBy: Ana Silva | EngineInfoReadBy: Ben", Shape(MessageInfoText.Sections(info, voice: true, Today, TimeZoneInfo.Utc, Text)));
+        Assert.AreEqual("EngineInfoPlayedBy: Ana Silva, 1 remaining | EngineInfoReadBy: Ben", Shape(MessageInfoText.Sections(info, voice: true, Today, TimeZoneInfo.Utc, Text)));
         Assert.AreEqual("EngineInfoReadBy: Ana Silva, Ben", Shape(MessageInfoText.Sections(info, voice: false, Today, TimeZoneInfo.Utc, Text)), "not a voice note");
     }
 
@@ -68,9 +70,22 @@ public sealed class MessageInfoTextTests
         var marks = MessageInfoText.Sections(group, voice: true, Today, TimeZoneInfo.Utc, Text).Select(s => s.Mark).ToArray();
         var lines = MessageInfoText.Sections(two, voice: true, Today, TimeZoneInfo.Utc, Text).Single();
 
-        CollectionAssert.AreEqual(new[] { InfoMark.Played, InfoMark.Read, InfoMark.Delivered, InfoMark.Waiting }, marks, "a group: on the titles");
+        CollectionAssert.AreEqual(new[] { InfoMark.Played, InfoMark.Read, InfoMark.Delivered }, marks, "a group: on the titles");
         Assert.AreEqual(InfoMark.None, lines.Mark);
         CollectionAssert.AreEqual(new[] { InfoMark.Played, InfoMark.Read, InfoMark.Delivered }, lines.Lines.Select(l => l.Mark).ToArray(), "a chat of two: on the lines");
+    }
+
+    [TestMethod]
+    public void Sections_APhotoOrVideoIsSeen()
+    {
+        var group = new MessageInfo(true, Noon, [Got(1, "Ana Silva", Noon, Noon), Got(2, "Ben", null)]);
+        var two = new MessageInfo(false, Noon, [Got(1, "Ana Silva", Noon, Noon)]);
+
+        Assert.AreEqual("EngineInfoSeenBy: Ana Silva, 1 remaining | EngineInfoDeliveredTo: 1 remaining",
+            Shape(MessageInfoText.Sections(group, voice: false, Today, TimeZoneInfo.Utc, Text, seen: true)));
+        Assert.AreEqual("EngineInfoSeen", MessageInfoText.Sections(two, voice: false, Today, TimeZoneInfo.Utc, Text, seen: true).Single().Lines[0].Name);
+        Assert.IsTrue(MessageInfoText.IsSeen(MessageKind.Video));
+        Assert.IsFalse(MessageInfoText.IsSeen(MessageKind.Text));
     }
 
     [TestMethod]
@@ -89,6 +104,21 @@ public sealed class MessageInfoTextTests
         Assert.AreEqual("EngineInfoFileType=JPEG | EngineInfoFileSize=2.4 MB | EngineInfoFileSides=EngineInfoFileSidesValue | EngineInfoFileQuality=EngineInfoFileHd | EngineInfoFileHere=EngineInfoYes", Shape(photo));
         Assert.AreEqual("EngineInfoFileName=made-up.pdf | EngineInfoFileType=PDF | EngineInfoFileSize=138 kB | EngineInfoFileHere=EngineInfoNo", Shape(document));
         Assert.AreEqual(string.Empty, Shape(FakeEngine.Msg(3, Noon, sender: 0, text: "hello")), "no file, no facts");
+    }
+
+    [TestMethod]
+    public void FileFacts_SentWithItsHdCopy_TellTheHdCopys()
+    {
+        var photo = FakeEngine.Msg(1, Noon, sender: 0, kind: MessageKind.Image) with
+        {
+            Media = new MediaRow(MediaState.Here, false, "image/jpeg", null, 300_000, 1600, 1200, null, null, "made-up.jpg"),
+        };
+        var facts = MessageInfoText.FileFacts(photo, key => key == MessageInfoText.FileSidesValue ? "{0} × {1}" : key,
+            System.Globalization.CultureInfo.InvariantCulture, new HdCopyInfo(4000, 3000, 2_400_000));
+
+        Assert.AreEqual("2.4 MB", facts.Single(f => f.Label == MessageInfoText.FileSize).Value, "the HD copy's size (d9 retest)");
+        Assert.AreEqual("4000 × 3000", facts.Single(f => f.Label == MessageInfoText.FileSides).Value);
+        Assert.IsTrue(facts.Any(f => f.Label == MessageInfoText.FileQuality));
     }
 
     [TestMethod]

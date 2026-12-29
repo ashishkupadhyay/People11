@@ -645,6 +645,7 @@
   <data name="SettingsLinkPreviews.Description" xml:space="preserve"><value>Show a preview of a link you type or paste, and send it with the message. People fetches the page to make it.</value></data>
   <data name="SettingsLinkPreviewsToggle.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Link previews</value></data>
   <data name="EngineMenuCopy.Text" xml:space="preserve"><value>Copy</value><comment>A message's menu: copies its words, or the part selected (UX-CHAT-18, D2 test)</comment></data>
+  <data name="EngineMenuTryAgain.Text" xml:space="preserve"><value>Try again</value><comment>A message's menu, on one that wasn't sent: a cancelled or failed upload too (UX-CHAT-29, d9 retest)</comment></data>
   <data name="EngineMenuReply.Text" xml:space="preserve"><value>Reply</value><comment>A message's menu (UX-CHAT-18, D2)</comment></data>
   <data name="EngineMenuReply.KeyboardAcceleratorTextOverride" xml:space="preserve"><value>Ctrl+R</value><comment>The shortcut of Reply (UX-KBD-04); localise where the key differs (UX-KBD-06)</comment></data>
   <data name="EngineReplyBarName" xml:space="preserve"><value>Replying to {0}: {1}</value><comment>Read by Narrator for the reply bar: the sender, then the words</comment></data>
@@ -662,6 +663,9 @@
   <data name="EngineInfoRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Reading message info</value></data>
   <data name="EngineInfoPlayedBy" xml:space="preserve"><value>Played by</value><comment>Message info, a group's voice note (UX-CHAT-115)</comment></data>
   <data name="EngineInfoReadBy" xml:space="preserve"><value>Read by</value></data>
+  <data name="EngineInfoSeenBy" xml:space="preserve"><value>Seen by</value><comment>Message info of a photo or video in a group, as the phone has it (d9 retest)</comment></data>
+  <data name="EngineInfoSeen" xml:space="preserve"><value>Seen</value><comment>Message info of a photo or video in a chat of two</comment></data>
+  <data name="EngineInfoRemaining" xml:space="preserve"><value>{0} remaining</value><comment>Message info, under Read by or Delivered to: how many members haven't got that far ({0} a number), as the phone has it</comment></data>
   <data name="EngineInfoDeliveredTo" xml:space="preserve"><value>Delivered to</value></data>
   <data name="EngineInfoWaiting" xml:space="preserve"><value>Not delivered yet</value><comment>Message info: the members who haven't got it</comment></data>
   <data name="EngineInfoPlayed" xml:space="preserve"><value>Played</value><comment>Message info in a chat of two (UX-CHAT-115)</comment></data>
@@ -776,6 +780,8 @@
   <data name="EngineMenuSave.Text" xml:space="preserve"><value>Save all</value><comment>A grid's menu: saves every photo and video of the album into a folder the user picks (UX-CHAT-44)</comment></data>
   <data name="EngineSavedPhotoName" xml:space="preserve"><value>Photo {0}</value><comment>A saved photo's file name when it was sent without one; {0} is its date and time, as 2026-12-27 10.15.32</comment></data>
   <data name="EngineSavedVideoName" xml:space="preserve"><value>Video {0}</value><comment>A saved video's file name when it was sent without one; {0} is its date and time</comment></data>
+  <data name="EngineOpenFolder" xml:space="preserve"><value>Open folder</value><comment>The bar's button after Save all or Save as: File Explorer on the folder, the saved file selected (d9 retest)</comment></data>
+  <data name="EngineViewerSaved" xml:space="preserve"><value>Saved</value><comment>The viewer's bar after Save as, beside Open folder</comment></data>
   <data name="EngineSavedAll" xml:space="preserve"><value>Saved {0}</value><comment>The conversation bar after Save all; {0} is what, as "8 photos" or "2 photos, 1 video" (UX-CHAT-44)</comment></data>
   <data name="EngineSavedNotDownloaded" xml:space="preserve"><value>Saved {0} of {1}. {2} couldn't be downloaded.</value><comment>The conversation bar after Save all when some files weren't on this PC and couldn't be downloaded</comment></data>
   <data name="EngineSavedNotWritten" xml:space="preserve"><value>Saved {0} of {1}. {2} couldn't be saved in that folder.</value><comment>The conversation bar after Save all when some files couldn't be written to the folder picked</comment></data>

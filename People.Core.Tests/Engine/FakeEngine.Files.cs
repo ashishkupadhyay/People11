@@ -60,6 +60,46 @@ internal sealed partial class FakeEngine
         return Task.FromResult(id);
     }
 
+    /// <summary>Photos and videos stored before their copies, in order: their chat, message and what the app gave.</summary>
+    public List<(long Chat, long Id, OutgoingFile File)> FilesStarted { get; } = [];
+
+    /// <summary>What the next <see cref="MediaReadyAsync"/> answers: false as if the user deleted it meanwhile.</summary>
+    public bool ReadyAnswer { get; set; } = true;
+
+    public Task<long> StartMediaAsync(long chat, OutgoingFile file, string folder, CancellationToken ct = default)
+    {
+        long id;
+        lock (_chats)
+        {
+            id = ++_nextSent;
+            FilesStarted.Add((chat, id, file));
+        }
+        var media = new MediaRow(MediaState.Here, false, "application/octet-stream", null, null, file.Width, file.Height,
+            null, null, $"{id}.bin", Uploading: true);
+        var row = Msg(id, SendTsMs, sender: 0, kind: file.Kind == OutgoingKind.Video ? MessageKind.Video : MessageKind.Image) with
+        {
+            Text = null, Caption = file.Caption, Media = media, Ack = MessageAck.Pending, TsSource = TimeSource.ThisPc,
+        };
+        PutMessages(chat, tell: true, row);
+        return Task.FromResult(id);
+    }
+
+    /// <summary>The file comes as <see cref="SendMediaAsync"/>'s would: in <see cref="FilesSent"/>, under the started message's chat.</summary>
+    public Task<bool> MediaReadyAsync(long message, OutgoingFile file, string folder, CancellationToken ct = default)
+    {
+        if (FailNextFile is { } error)
+        {
+            FailNextFile = null;
+            throw new EngineException(error, "file ready");
+        }
+        lock (_chats)
+        {
+            var started = FilesStarted.Single(start => start.Id == message);
+            FilesSent.Add((started.Chat, file with { Album = started.File.Album, Quoted = started.File.Quoted }));
+        }
+        return Task.FromResult(ReadyAnswer);
+    }
+
     public Task<string> NewAlbumAsync(long chat, int images, int videos, CancellationToken ct = default)
     {
         lock (_chats) Albums.Add((chat, images, videos));

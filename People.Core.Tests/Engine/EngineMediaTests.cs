@@ -91,8 +91,35 @@ public sealed class EngineMediaTests
         Assert.IsTrue(EngineMedia.DownloadsBySelf(MessageKind.Image, (_, fallback) => fallback), "photos on by default");
         Assert.IsFalse(EngineMedia.DownloadsBySelf(MessageKind.Video, (_, fallback) => fallback), "videos off by default");
         Assert.IsTrue(EngineMedia.DownloadsBySelf(MessageKind.Voice, Settings(photos: false, videos: false)), "voice notes always come");
-        Assert.IsFalse(EngineMedia.DownloadsBySelf(MessageKind.Document, Settings(photos: true, videos: true)), "documents wait for a click");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(MessageKind.Document, Settings(photos: true, videos: true)), "by kind alone, documents wait for a click");
         CollectionAssert.AreEqual(new[] { EngineMedia.AutoPhotosSetting, EngineMedia.AutoVideosSetting }, asked.ToArray());
+    }
+
+    [TestMethod]
+    public void Policy_DocumentsFollowTheirSwitchUpToTheLimitAndNeverARiskyType()
+    {
+        static MessageRow Document(string? name, long? size) => FakeEngine.Msg(1, 1_000) with
+        {
+            Kind = MessageKind.Document,
+            Text = null,
+            Media = new MediaRow(MediaState.Remote, false, "application/pdf", name, size, null, null, null, null, null),
+        };
+        Func<string, bool, bool> Documents(bool on) => (key, fallback) => key == EngineMedia.AutoDocumentsSetting ? on : fallback;
+
+        Assert.IsTrue(EngineMedia.DownloadsBySelf(Document("made-up.pdf", 300_000), (_, fallback) => fallback), "Documents is ticked by default");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(Document("made-up.pdf", 300_000), Documents(on: false)), "Documents unticked");
+        Assert.IsTrue(EngineMedia.DownloadsBySelf(Document("made-up.pdf", EngineMedia.MaxAutoDocumentBytes), Documents(on: true)), "at the limit");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(Document("made-up.pdf", EngineMedia.MaxAutoDocumentBytes + 1), Documents(on: true)), "over the limit");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(Document("made-up.pdf", null), Documents(on: true)), "no size given");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(Document("made-up.exe", 300_000), Documents(on: true)), "a type People never opens (SEC-FILE-03)");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(Document("made-up.exe. ", 300_000), Documents(on: true)), "nor one hidden behind a trailing dot");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(Document("made-up.pdf", 300_000) with { Media = null }, Documents(on: true)), "no file");
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(Document("made-up.pdf", 300_000).Kind), "by kind alone, as in tests, a document waits");
+
+        // The other kinds keep their own switches.
+        var photo = Document(null, 300_000) with { Kind = MessageKind.Image };
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(photo, (key, fallback) => key == EngineMedia.AutoPhotosSetting ? false : fallback));
+        Assert.IsFalse(EngineMedia.DownloadsBySelf(photo with { Kind = MessageKind.Audio }, Documents(on: true)), "audio files wait");
     }
 
     [TestMethod]

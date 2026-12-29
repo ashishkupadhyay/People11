@@ -28,8 +28,7 @@ public sealed partial class EngineConversationView
     private Flyout? _allFlyout;
     private QuickReactionPicker? _quickPicker;
     private EmojiReactionPicker? _allPicker;
-    /// <summary>Where the full panel's emoji pictures are drawn, off screen (EmojiImages).</summary>
-    private Canvas? _emojiHost;
+
     /// <summary>The message the picker reacts to, and its bubble's place in the list when it opened.</summary>
     private MessageItemViewModel? _reactTo;
     private Rect _reactAt;
@@ -126,25 +125,9 @@ public sealed partial class EngineConversationView
         _reactTo = item;
         _reactAt = at;
         ShowPicker(QuickFlyout(), _quickPicker!, item.IsMine);
-        // The full panel's pictures load meanwhile (about 0.1 s, off the UI thread), if they were made.
-        PrepareEmojiPictures(make: false);
-    }
-
-    /// <summary>
-    /// Loads the full panel's emoji pictures, or makes them (after the panel was used without them: a
-    /// one-time cost of about 30 s in the background, the emoji drawn two at a time between frames).
-    /// </summary>
-    private void PrepareEmojiPictures(bool make)
-    {
-        if (_emojiHost is null)
-        {
-            if (Content is not Panel root) return;
-            _emojiHost = new Canvas { IsHitTestVisible = false };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_emojiHost, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
-            root.Children.Add(_emojiHost);
-        }
-        var theme = _allPicker?.ActualTheme ?? ActualTheme;
-        _ = EmojiImages.PrepareAsync(_emojiHost, theme, make);
+        // The full panel's pictures load meanwhile (about 0.2 s, off the UI thread), if the shell hasn't
+        // loaded them yet; they are made in the shell (EmojiImages.MakeInBackground), one picture for both themes.
+        _ = EmojiImages.LoadAsync(XamlRoot);
     }
 
     /// <summary>
@@ -306,6 +289,8 @@ public sealed partial class EngineConversationView
                 _panelOpened = People.Core.Diagnostics.PerfLog.Now;
                 picker.Opened();
                 _panelOpen = true;
+                // The pictures' make waits while the panel is open, so the panel has the UI thread.
+                EmojiImages.Paused = true;
                 CompositionTarget.Rendering += PanelFirstFrame;
             };
             _allFlyout.Closed += (_, _) =>
@@ -313,8 +298,9 @@ public sealed partial class EngineConversationView
                 _panelOpen = false;
                 CompositionTarget.Rendering -= PanelFirstFrame;
                 PickerClosed();
-                // Shown without pictures: they are made now, for the next opens and starts.
-                if (!picker.ShowsPictures) PrepareEmojiPictures(make: true);
+                // The make carries on (or starts, if the panel was opened before the shell began it).
+                EmojiImages.Paused = false;
+                if (!picker.ShowsPictures) EmojiImages.Resume();
             };
         }
         ThemePicker(_allPicker!);

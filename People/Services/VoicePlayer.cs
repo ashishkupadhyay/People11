@@ -194,13 +194,42 @@ public sealed partial class VoicePlayer(IDispatcherService dispatcher, ILogger<V
         var old = _source;
         // The file is already checked and marked by the core (SEC-FILE-01); Windows decodes it. The
         // stretched copy is in memory only.
-        _source = wav is null
-            ? MediaSource.CreateFromUri(new Uri(path))
-            : MediaSource.CreateFromStream(new MemoryStream(wav, writable: false).AsRandomAccessStream(), "audio/wav");
+        _source = wav is not null
+            ? MediaSource.CreateFromStream(new MemoryStream(wav, writable: false).AsRandomAccessStream(), "audio/wav")
+            : Mended(path) is { } ogg
+                ? MediaSource.CreateFromStream(new MemoryStream(ogg, writable: false).AsRandomAccessStream(), "audio/ogg")
+                : MediaSource.CreateFromUri(new Uri(path));
         _sourceSpeed = sourceSpeed;
         player.Source = _source;
         player.PlaybackSession.Position = at / sourceSpeed;
         old?.Dispose();
+    }
+
+    /// <summary>
+    /// A note People sent before d10 ends with an empty packet, and Windows stopped it about 4 s early
+    /// (<see cref="OggEnd"/>): such a note plays from a mended copy in memory, the file as it is. Only
+    /// its last 4 KB are read to tell; a note is about 180 KB a minute.
+    /// </summary>
+    private byte[]? Mended(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096);
+            if (file.Length is < 28 or > 32 * 1024 * 1024) return null;
+            var tail = new byte[(int)Math.Min(4096, file.Length)];
+            file.Seek(-tail.Length, SeekOrigin.End);
+            file.ReadExactly(tail);
+            if (!OggEnd.NeedsFix(tail)) return null;
+            var whole = new byte[file.Length];
+            file.Seek(0, SeekOrigin.Begin);
+            file.ReadExactly(whole);
+            return OggEnd.Fix(whole);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger?.LogInformation("A voice note's end couldn't be read: {Kind}", ex.GetType().Name);
+            return null;
+        }
     }
 
     /// <summary>The note stretched to <paramref name="speed"/>, once its samples are here; null at 1×.</summary>

@@ -15,6 +15,19 @@ public static class ConversationAlbums
     /// </summary>
     public const int Smallest = 2;
 
+    /// <summary>The grid shows at most this many tiles; the rest are behind the fourth one's "+N".</summary>
+    public const int ShownTiles = 4;
+
+    /// <summary>
+    /// An album seen in the chat: its shown tiles count as in view (their pictures, their files marked
+    /// shown), and the items behind "+N" download too where their kind does, without being decoded. Ashish
+    /// wants a grid read in the chat to come whole with auto-download on (d9 test of 2026-12-29: "I read
+    /// the grid in conversations view and auto download is enabled"), so the viewer needs no download of
+    /// its own ahead of the user.
+    /// </summary>
+    public static (IReadOnlyList<T> Shown, IReadOnlyList<T> Behind) SeenTiles<T>(IReadOnlyList<T> items) =>
+        (items.Take(ShownTiles).ToList(), items.Skip(ShownTiles).ToList());
+
     /// <summary>
     /// The phone's rule for captions (Ashish's tests, 27 Dec, three photos each time): with no caption or
     /// a caption on exactly one item the album is one grid, the caption under it (<see cref="CaptionOf"/>);
@@ -23,6 +36,17 @@ public static class ConversationAlbums
     /// </summary>
     public static bool IsOneGrid(IReadOnlyList<MessageRow> album) =>
         album.Count(row => !string.IsNullOrWhiteSpace(row.Caption)) <= 1;
+
+    /// <summary>
+    /// The reactions on the whole grid (d9 retest): the phone reacts to a grid on its album's header,
+    /// and every item carries them, so they are taken once, from the newest copy.
+    /// </summary>
+    public static IReadOnlyList<ReactionRow> GridReactions(IReadOnlyList<MessageRow> album) =>
+        album.LastOrDefault(row => row.AlbumReactions is { Count: > 0 })?.AlbumReactions ?? [];
+
+    /// <summary>The user's own reaction on the whole grid, if any: React again with it takes it away.</summary>
+    public static string? OwnGridReaction(IReadOnlyList<MessageRow> album) =>
+        GridReactions(album).FirstOrDefault(reaction => reaction.Sender.IsMe)?.Emoji;
 
     /// <summary>The album a photo or video belongs to: WhatsApp's album message, which the core keeps in its details.</summary>
     public static string? AlbumOf(MessageRow row) =>

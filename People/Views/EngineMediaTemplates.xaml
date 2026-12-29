@@ -158,18 +158,19 @@
                         Background="{ThemeResource EnginePictureShadeSolidBrush}">
                     <FontIcon Glyph="&#xE72C;" FontSize="16" Foreground="{ThemeResource EnginePictureTextBrush}" />
                 </Button>
-                <!-- On the picture: a video's length and "HD" at the left (UX-CHAT-35); without words, also the
-                     time and ticks at the right (UX-CHAT-39), on a shade that a contrast theme makes solid. -->
+                <!-- On the picture, at the left: "HD" first, as on the phone, then a video's glyph and length (UX-CHAT-35;
+                     Ashish, 29 Dec: HD before everything else, the video glyph kept); without words, also the time and ticks
+                     at the right (UX-CHAT-39), on a shade that a contrast theme makes solid. -->
                 <Grid VerticalAlignment="Bottom" Padding="4,10,4,4" IsHitTestVisible="False"
                       Visibility="{x:Bind ShowShade, Mode=OneWay}">
                     <Border Margin="-4,-10,-4,-4" Background="{ThemeResource EnginePictureShadeBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="4,0">
+                        <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                   Visibility="{x:Bind IsHd, Mode=OneWay}" />
                         <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
                                   Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
                                    Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
-                        <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                   Visibility="{x:Bind IsHd, Mode=OneWay}" />
                     </StackPanel>
                     <!-- A sticker has no picture under its time: a small pill instead of the shade, as the phone has. -->
                     <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom" Visibility="{x:Bind IsFrameless, Mode=OneWay}">
@@ -254,13 +255,13 @@
                     </Border>
                     <Border Height="{x:Bind TilePinLift, Mode=OneWay}" />
                 </StackPanel>
-                <!-- At the bottom left, as on the phone: a video's length, and "HD" on an item that has its HD copy. -->
+                <!-- At the bottom left, as on the phone: "HD" first on an item that has its HD copy, then a video's glyph and length. -->
                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="6,0,6,4"
                             IsHitTestVisible="False">
-                    <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                     <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
                                Visibility="{x:Bind IsHd, Mode=OneWay}" />
+                    <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                 </StackPanel>
             </Grid>
         </DataTemplate>

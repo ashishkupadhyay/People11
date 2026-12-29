@@ -11,8 +11,8 @@ public interface IMessageItemHost
 
     EngineMedia Media { get; }
 
-    /// <summary>Whether a file of <paramref name="kind"/> downloads by itself here, as Settings has it; by kind alone where there are no settings, as in tests.</summary>
-    bool DownloadsBySelf(MessageKind kind) => EngineMedia.DownloadsBySelf(kind);
+    /// <summary>Whether <paramref name="row"/>'s file downloads by itself here, as Settings has it; by kind alone where there are no settings, as in tests.</summary>
+    bool DownloadsBySelf(MessageRow row) => EngineMedia.DownloadsBySelf(row.Kind);
 
     /// <summary>Videos' first frames, made once and kept (plan-09 performance); null where there are none, as in tests.</summary>
     EngineVideoFrames? Frames { get; }

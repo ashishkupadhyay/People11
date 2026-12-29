@@ -28,14 +28,22 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// </summary>
     public static bool DownloadsBySelf(MessageKind kind) => kind is MessageKind.Image or MessageKind.Sticker or MessageKind.Voice;
 
-    /// <summary>Settings' "Auto-download media" switches for photos and videos (the keys the Settings page writes).</summary>
+    /// <summary>Settings' "Auto-download media" switches (the keys the Settings page writes).</summary>
     public const string AutoPhotosSetting = "WhatsAppAutoDownloadPhotos";
     public const string AutoVideosSetting = "WhatsAppAutoDownloadVideos";
+    public const string AutoDocumentsSetting = "WhatsAppAutoDownloadDocuments";
+
+    /// <summary>
+    /// A document larger than this waits for a click even with Documents ticked: 25 MB, our number
+    /// (the phone publishes none). It holds most PDFs and Office files, and twenty of them are a
+    /// hundredth of the 5 GB folder. A document whose size the message doesn't give waits too.
+    /// </summary>
+    public const long MaxAutoDocumentBytes = 25L * 1024 * 1024;
 
     /// <summary>
     /// <see cref="DownloadsBySelf(MessageKind)"/> as the user set it: photos while "Auto-download
     /// photos" is on (on by default), videos while "Auto-download videos" is (off by default, plan C3
-    /// decision 1). Stickers and voice notes always come; documents and audio wait for a click (d8
+    /// decision 1). Stickers and voice notes always come; by kind alone, documents and audio wait for a click (d8
     /// retest, Ashish: download "if auto download for photos is on in settings").
     /// </summary>
     public static bool DownloadsBySelf(MessageKind kind, Func<string, bool, bool> setting) => kind switch
@@ -45,6 +53,21 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
         _ => DownloadsBySelf(kind),
     };
 
+    /// <summary>
+    /// <see cref="DownloadsBySelf(MessageKind, Func{string, bool, bool})"/> for one message: a document
+    /// also comes by itself while Documents is ticked (on by default), when its size is known and at most
+    /// <see cref="MaxAutoDocumentBytes"/> and it isn't a type People never opens (SEC-FILE-03). It is only
+    /// downloaded: a document opens on the user's click alone. Audio files still wait (Settings has no
+    /// switch for them).
+    /// </summary>
+    public static bool DownloadsBySelf(MessageRow row, Func<string, bool, bool> setting) => row.Kind == MessageKind.Document
+        ? setting(AutoDocumentsSetting, true) && MayAutoDownloadDocument(row.Media)
+        : DownloadsBySelf(row.Kind, setting);
+
+    /// <summary>A document's size and type let it come by itself (see <see cref="DownloadsBySelf(MessageRow, Func{string, bool, bool})"/>).</summary>
+    public static bool MayAutoDownloadDocument(MediaRow? media) =>
+        media is { Size: > 0 and <= MaxAutoDocumentBytes } && !ReceivedFilePolicy.IsDangerous(media.FileName);
+
     /// <summary>Voice notes and audio files play in the bubble (C3b, F-MED-03); voice notes have a waveform.</summary>
     public static bool PlaysInBubble(MessageKind kind) => kind is MessageKind.Voice or MessageKind.Audio;
 
@@ -52,6 +75,44 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     public static bool OpensInViewer(MessageKind kind) => kind is MessageKind.Image or MessageKind.Video or MessageKind.Gif or MessageKind.VideoNote;
 
     public static bool IsVideo(MessageKind kind) => kind is MessageKind.Video or MessageKind.Gif or MessageKind.VideoNote;
+
+    /// <summary>
+    /// The user's own files of photos and videos whose copies are being made (d9 retest: the bubble took
+    /// about 3 s): the bubble shows them meanwhile, in their place with the ring, as the send panel did.
+    /// The bubble drops one once the core has its copy. Only paths the user picked, pasted or dropped. A
+    /// video shows the first frame the send panel made, in the app's own temporary folder: no frame is
+    /// ever written beside the user's file (d10 send test: one was, as "&lt;video&gt;.frame.jpg").
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, (string Path, string? Frame)> _preparing = new();
+
+    /// <summary>
+    /// Message <paramref name="message"/> shows <paramref name="path"/> until its copy is here; a video
+    /// shows <paramref name="frame"/>, the panel's frame of it, when there is one.
+    /// </summary>
+    public void Preparing(long message, string path, string? frame = null) => _preparing[message] = (path, frame);
+
+    /// <summary>The file the bubble shows while message <paramref name="message"/>'s copy is made; null when none.</summary>
+    public string? PreparingPath(long message) => _preparing.TryGetValue(message, out var file) ? file.Path : null;
+
+    /// <summary>The panel's frame of a video whose copy is being made; null when none.</summary>
+    public string? PreparingFrame(long message) => _preparing.TryGetValue(message, out var file) ? file.Frame : null;
+
+    /// <summary>The copy of message <paramref name="message"/> is here, or it went: its own file shows.</summary>
+    public void Prepared(long message) => _preparing.TryRemove(message, out _);
+
+    /// <summary>Whether <paramref name="path"/> is in the media folder: only files there get a kept frame beside them.</summary>
+    public bool Holds(string path)
+    {
+        try
+        {
+            var folder = Path.GetFullPath(Folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(path).StartsWith(folder, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>The file's full path when the core has it; the core stores only its plain name (SEC-FILE-04).</summary>
     public string? PathOf(MediaRow? media) =>

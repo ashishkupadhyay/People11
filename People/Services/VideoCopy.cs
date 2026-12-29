@@ -11,24 +11,36 @@ using Windows.Storage.FileProperties;
 namespace People.Services;
 
 /// <summary>
-/// A video's standard copy for HD (plan-09 D4b, choice B, UX-CHAT-35): 720p H.264 in MP4, as the phone
-/// sends a video's standard copy beside its HD one. Windows' own transcoder reads and writes the file in
-/// pieces (Media Foundation), so a long video costs no more memory than a short one; it runs off the UI
-/// thread, with the hardware encoder where there is one.
+/// A video's copies (plan-09 D4b, UX-CHAT-35), H.264 in MP4, after what the phone sent of Ashish's 12 s
+/// camera video on 29 Dec (14 MB, numbers from the store): "Standard" at 478 by 850 and 1.7 Mbit/s,
+/// "HD" at 720 by 1280. Windows' own transcoder reads and writes the file in pieces (Media Foundation),
+/// so a long video costs no more memory than a short one; it runs off the UI thread, with the hardware
+/// encoder where there is one.
 /// </summary>
 internal static class VideoCopy
 {
-    /// <summary>The copy's shorter side: 720p.</summary>
+    /// <summary>What a copy may be: its longer side and its most bits a second.</summary>
+    public readonly record struct Size(int LongSide, uint MostBits);
+
+    /// <summary>The standard copy: the phone's was 478 by 850 at 1.69 Mbit/s for the picture.</summary>
+    public static readonly Size Standard = new(850, 1_700_000);
+
+    /// <summary>
+    /// The HD copy: 720p, as the phone's. Its picture had 0.56 Mbit/s, less than its standard copy; Windows'
+    /// encoder at that rate looks worse than the standard copy, so the HD copy keeps 2.5 Mbit/s at most, and
+    /// never more than the video's own.
+    /// </summary>
+    public static readonly Size Hd = new(1280, 2_500_000);
+
+    /// <summary>The 720p HD copy's shorter side.</summary>
     public const int ShortSide = 720;
 
     /// <summary>At most 30 frames a second, as <see cref="VideoEncodingQuality.HD720p"/> has.</summary>
     private const uint MostFrames = 30;
 
-    /// <summary>
-    /// At most 2.5 Mbit/s, about what a phone's standard copy has: Windows' 720p profile asks for
-    /// several times that, which made the "smaller" copy half the size of a 1080p original.
-    /// </summary>
-    private const uint MostBits = 2_500_000;
+    /// <summary>Whether a video already fits <paramref name="size"/>, with some room in its bits: then it goes as it is.</summary>
+    public static bool Fits(VideoProperties properties, Size size) =>
+        Math.Max(properties.Width, properties.Height) <= size.LongSide && (properties.Bitrate == 0 || properties.Bitrate <= size.MostBits * 5 / 4);
 
     /// <summary>
     /// Media Foundation's <c>MF_MT_VIDEO_ROTATION</c>: a phone's portrait video is stored on its side with
@@ -37,16 +49,16 @@ internal static class VideoCopy
     private static readonly Guid VideoRotation = new("C380465D-2271-428C-9B83-ECEA3B4A85C1");
 
     /// <summary>
-    /// Writes the copy of <paramref name="source"/> to <paramref name="destination"/> and returns its sides
-    /// as it shows; null when the video is 720p or smaller, or Windows can't make a copy that shows as
-    /// the video does (then it goes as it is, without HD). A cancelled copy throws.
+    /// Writes the copy of <paramref name="source"/> at <paramref name="size"/> to <paramref name="destination"/>
+    /// and returns its sides as it shows; null when the video already fits, or Windows can't make a copy that
+    /// shows as the video does (then it goes as it is). A cancelled copy throws.
     /// </summary>
-    public static async Task<(int Width, int Height)?> MakeAsync(string source, string destination, VideoProperties properties, CancellationToken ct)
+    public static async Task<(int Width, int Height)?> MakeAsync(string source, string destination, VideoProperties properties, Size size, CancellationToken ct)
     {
         var (width, height) = ((int)properties.Width, (int)properties.Height);
-        if (width <= 0 || height <= 0 || Math.Min(width, height) <= ShortSide) return null;
+        if (width <= 0 || height <= 0 || Fits(properties, size)) return null;
         var turn = Turn(properties.Orientation);
-        var (copyWidth, copyHeight) = Fit(width, height);
+        var (copyWidth, copyHeight) = Fit(width, height, size.LongSide);
         try
         {
             var input = await StorageFile.GetFileFromPathAsync(source).AsTask(ct).ConfigureAwait(false);
@@ -54,7 +66,7 @@ internal static class VideoCopy
             var profile = MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p);
             profile.Video.Width = (uint)copyWidth;
             profile.Video.Height = (uint)copyHeight;
-            profile.Video.Bitrate = Math.Min(profile.Video.Bitrate, MostBits);
+            profile.Video.Bitrate = Math.Min(profile.Video.Bitrate, size.MostBits);
             if (theirs.Video is { Bitrate: > 0 } video) profile.Video.Bitrate = Math.Min(profile.Video.Bitrate, video.Bitrate);
             if (theirs.Video?.FrameRate is { Numerator: > 0, Denominator: > 0 } rate && rate.Numerator / rate.Denominator < MostFrames)
             {
@@ -94,10 +106,10 @@ internal static class VideoCopy
         _ => 0,
     };
 
-    /// <summary>The stored sides scaled to a shorter side of 720, even, as H.264 needs.</summary>
-    private static (int Width, int Height) Fit(int width, int height)
+    /// <summary>The stored sides scaled to a longer side of at most <paramref name="longSide"/>, even, as H.264 needs.</summary>
+    internal static (int Width, int Height) Fit(int width, int height, int longSide)
     {
-        var scale = (double)ShortSide / Math.Min(width, height);
+        var scale = Math.Min(1, (double)longSide / Math.Max(width, height));
         static int Even(double side) => Math.Max(2, (int)Math.Round(side / 2) * 2);
         return (Even(width * scale), Even(height * scale));
     }

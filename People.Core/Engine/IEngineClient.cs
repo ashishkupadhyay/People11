@@ -167,6 +167,21 @@ public interface IEngineClient
     Task<long> SendMediaAsync(long chat, OutgoingFile file, string folder, CancellationToken ct = default);
 
     /// <summary>
+    /// A photo or video the user sent in chat <paramref name="chat"/>, stored at once while the app makes
+    /// its copies (d9 retest: its bubble took about 3 s): its bubble shows with the ring, in its place, and
+    /// Cancel and Delete work meanwhile. <see cref="OutgoingFile.Path"/> is the user's own file, only named
+    /// for its type. Answers the message's ID; the file follows with <see cref="MediaReadyAsync"/>.
+    /// </summary>
+    Task<long> StartMediaAsync(long chat, OutgoingFile file, string folder, CancellationToken ct = default);
+
+    /// <summary>
+    /// The file of message <paramref name="message"/> that <see cref="StartMediaAsync"/> stored: copied,
+    /// encrypted and stored as <see cref="SendMediaAsync"/> does, then uploaded. False: the user deleted it
+    /// meanwhile. When it throws, the message is gone again, as a file that was never stored.
+    /// </summary>
+    Task<bool> MediaReadyAsync(long message, OutgoingFile file, string folder, CancellationToken ct = default);
+
+    /// <summary>
     /// A new album of <paramref name="images"/> photos and <paramref name="videos"/> videos in chat
     /// <paramref name="chat"/>, two to 30 (UX-CHAT-44): its ID, which each of its files carries in
     /// <see cref="OutgoingFile.Album"/>. Its header goes before them.
@@ -207,6 +222,9 @@ public interface IEngineClient
     /// (<see cref="ChangeRefused"/>). False when the message can't take one.
     /// </summary>
     Task<bool> ReactAsync(long message, string emoji, CancellationToken ct = default);
+
+    /// <summary>The user's reaction to the whole album photo or video <paramref name="item"/> is in, as the phone reacts to a grid (d9 retest).</summary>
+    Task<bool> ReactAlbumAsync(long item, string emoji, CancellationToken ct = default);
 
     /// <summary>
     /// The user's new words for their own text <paramref name="message"/> (UX-CHAT-43): they show with

@@ -74,6 +74,80 @@ public sealed class VoiceNoteTests
         Assert.AreEqual(2.0, writer.Length.TotalSeconds, 0.01, "nothing is taken after the end");
     }
 
+    /// <summary>The Ogg pages of <paramref name="ogg"/>: each one's flags and granule position.</summary>
+    /// <summary>The note's pages; each page's CRC must hold, and no packet may be empty (d9 retest: Windows stopped on one).</summary>
+    private static List<(byte Flags, long Granule)> Pages(byte[] ogg)
+    {
+        var pages = new List<(byte, long)>();
+        var packet = 0;
+        for (var at = 0; at + 27 <= ogg.Length;)
+        {
+            Assert.IsTrue(ogg.AsSpan(at, 4).SequenceEqual("OggS"u8), $"a page at {at}");
+            var segments = ogg[at + 26];
+            var body = 0;
+            for (var i = 0; i < segments; i++)
+            {
+                var lace = ogg[at + 27 + i];
+                body += lace;
+                packet += lace;
+                if (lace == 255) continue;
+                Assert.AreNotEqual(0, packet, $"an empty packet on page {pages.Count}");
+                packet = 0;
+            }
+            Assert.IsTrue(OggEnd.CrcHolds(ogg.AsSpan(at, 27 + segments + body)), $"page {pages.Count}'s CRC");
+            pages.Add((ogg[at + 5], BitConverter.ToInt64(ogg, at + 6)));
+            at += 27 + segments + body;
+        }
+        return pages;
+    }
+
+    [TestMethod]
+    public void OggEnd_ANoteWithAnEmptyLastPage_EndsOnThePageBefore()
+    {
+        using var writer = new VoiceNoteWriter();
+        writer.Write(Tone(2, 16_000, 0.4f), 16_000);
+        var ogg = writer.Finish();
+        // As Concentus ended a note before the fix: one more page, only an empty packet, the stream's end.
+        var plain = ogg.ToArray();
+        var lastAt = plain.AsSpan().LastIndexOf("OggS"u8);
+        plain[lastAt + 5] &= 0xFB;
+        var empty = new byte[28];
+        "OggS"u8.CopyTo(empty);
+        empty[5] = 4;
+        plain.AsSpan(lastAt + 6, 16).CopyTo(empty.AsSpan(6));
+        empty[26] = 1;
+        var broken = plain.Concat(empty).ToArray();
+
+        Assert.IsTrue(OggEnd.NeedsFix(broken.AsSpan(Math.Max(0, broken.Length - 4096))));
+        var fixedOgg = OggEnd.Fix(broken);
+        Assert.IsFalse(OggEnd.NeedsFix(fixedOgg));
+        Assert.AreEqual(4, Pages(fixedOgg)[^1].Flags & 4, "the page before ends the stream now");
+        CollectionAssert.AreEqual(ogg, OggEnd.Fix(ogg), "a note without one stays as it is");
+    }
+
+    [TestMethod]
+    [DataRow(7.0)]
+    [DataRow(31.5)]
+    [DataRow(95.0)]
+    public void Writer_TheLastPageEndsTheNoteAtItsWholeLength(double seconds)
+    {
+        using var writer = new VoiceNoteWriter();
+        // In 10 ms pieces, as the microphone gives them.
+        var tone = Tone(seconds, 48_000, 0.4f);
+        for (var at = 0; at < tone.Length; at += 480) writer.Write(tone.AsSpan(at, Math.Min(480, tone.Length - at)), 48_000);
+        var ogg = writer.Finish();
+
+        var pages = Pages(ogg);
+        var head = ogg.AsSpan().IndexOf("OpusHead"u8);
+        var preSkip = BitConverter.ToUInt16(ogg, head + 10);
+        var last = pages[^1];
+        Assert.AreEqual(4, last.Flags & 4, "the last page says the stream ends");
+        // Ogg Opus counts at 48 kHz (RFC 7845); the player's length is the last granule less the pre-skip.
+        var played = (last.Granule - preSkip) / 48_000.0;
+        Assert.AreEqual(writer.Length.TotalSeconds, played, 0.05, $"granule {last.Granule}, pre-skip {preSkip}, {pages.Count} pages");
+        for (var i = 3; i < pages.Count; i++) Assert.IsGreaterThanOrEqualTo(pages[i - 1].Granule, pages[i].Granule, $"page {i} goes on from the one before");
+    }
+
     [TestMethod]
     public void Writer_GivesOneLevelPer100msAnd64Bars()
     {

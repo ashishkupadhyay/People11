@@ -62,7 +62,10 @@ public enum TimeSource
 /// <param name="DurationMs">A voice note's or a video's length, from the store.</param>
 /// <param name="TsMs">The message's own time, with <paramref name="MsgId"/> its place: a click on the quote goes there.</param>
 public sealed record QuoteRow(string WaId, MessageKind? Kind, string? Preview, PersonRow? Sender,
-    long? MsgId = null, bool? HasThumbnail = null, long? DurationMs = null, long? TsMs = null);
+    long? MsgId = null, bool? HasThumbnail = null, long? DurationMs = null, long? TsMs = null, QuotedAlbumRow? Album = null);
+
+/// <summary>A quote of a whole grid (d9 retest): its album's photos and videos here; MsgId is the first one.</summary>
+public sealed record QuotedAlbumRow(int Photos, int Videos);
 
 /// <summary>A message's file.</summary>
 /// <param name="Waveform">A voice note's bars, one byte each.</param>
@@ -101,6 +104,7 @@ public sealed record MentionRow(PersonRow Person, long? Chat);
 /// <param name="Numbers">The phone numbers in the words that have a chat here, by their digits as written.</param>
 /// <param name="Kept">Someone kept it in the chat ("Keep in chat"): it stays when its time is up.</param>
 /// <param name="Pending">The user's changes to it that wait for WhatsApp (D2b).</param>
+/// <param name="AlbumReactions">A photo or video of an album: the reactions on the whole grid, which the phone puts on the album's header (d9 retest).</param>
 public sealed record MessageRow(
     long Id,
     string WaId,
@@ -128,7 +132,8 @@ public sealed record MessageRow(
     IReadOnlyDictionary<string, long>? Numbers = null,
     long ShownMs = 0,
     bool Kept = false,
-    PendingChange Pending = PendingChange.None)
+    PendingChange Pending = PendingChange.None,
+    IReadOnlyList<ReactionRow>? AlbumReactions = null)
 {
     public MessagePlace Place => new(TsMs, Id);
 

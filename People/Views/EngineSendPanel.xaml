@@ -53,23 +53,37 @@
             </Button>
         </Grid>
 
-        <!-- The one picked: a photo or a video's first frame, fitted; a document or sound as its card. -->
+        <!-- The one picked: a photo, a video's first frame with its play button, or a document's first page, fitted;
+             a sound, or a document without a picture, as its card. The functions take the picture itself, so they
+             run again when a frame or page comes after the file was picked (d9 retest: a video kept "No preview").
+             Play plays the video here, with the player's own controls, as the viewer does (UX-CHAT-124). -->
         <Grid Grid.Row="1" Padding="24">
-            <Image x:Name="Large" Stretch="Uniform" helpers:EnginePicture.DecodeWidth="-1600"
-                   helpers:EnginePicture.Path="{x:Bind Attached.Selected.PicturePath, Mode=OneWay, FallbackValue={x:Null}}"
-                   AutomationProperties.AccessibilityView="Raw" />
-            <Border Width="56" Height="56" CornerRadius="28" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
-                    Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind IsVideo(Attached.Selected), Mode=OneWay}">
-                <FontIcon Glyph="&#xE768;" FontSize="22" Foreground="{ThemeResource EnginePictureTextBrush}" />
-            </Border>
+            <Grid x:Name="Still">
+                <Image x:Name="Large" Stretch="Uniform" helpers:EnginePicture.DecodeWidth="-1600"
+                       helpers:EnginePicture.Path="{x:Bind Attached.Selected.PicturePath, Mode=OneWay, FallbackValue={x:Null}}"
+                       AutomationProperties.AccessibilityView="Raw" />
+                <Button x:Uid="EngineViewerPlay" Width="64" Height="64" CornerRadius="32" HorizontalAlignment="Center"
+                        VerticalAlignment="Center" Style="{ThemeResource AccentButtonStyle}" Click="Play_Click"
+                        Visibility="{x:Bind IsVideo(Attached.Selected, Attached.Selected.PicturePath), Mode=OneWay, FallbackValue=Collapsed}"
+                        AutomationProperties.AutomationId="EngineSendPanelPlay">
+                    <FontIcon Glyph="&#xE768;" FontSize="24" />
+                </Button>
+            </Grid>
+            <!-- Made on the first Play; no AutoPlay here: it would make the element's own player first. -->
+            <MediaPlayerElement x:Name="Player" x:Load="False" AreTransportControlsEnabled="True" Visibility="Collapsed"
+                                AutomationProperties.AutomationId="EngineSendPanelPlayer" />
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8" MaxWidth="360"
-                        Visibility="{x:Bind ShowsCard(Attached.Selected), Mode=OneWay}">
+                        Visibility="{x:Bind ShowsCard(Attached.Selected, Attached.Selected.PicturePath), Mode=OneWay, FallbackValue=Collapsed}">
                 <FontIcon Glyph="{x:Bind Glyph(Attached.Selected), Mode=OneWay}" FontSize="64" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                           AutomationProperties.AccessibilityView="Raw" />
                 <TextBlock Text="{x:Bind Attached.Selected.Name, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource BodyStrongTextBlockStyle}"
                            TextAlignment="Center" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
+                <!-- A document or sound: its type and size (d9 retest); a video Windows can't read: no preview. -->
+                <TextBlock Text="{x:Bind TypeAndSize(Attached.Selected), Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}"
+                           TextAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 <TextBlock x:Uid="EngineSendPanelNoPreview" Style="{ThemeResource CaptionTextBlockStyle}" TextAlignment="Center"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                           Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                           Visibility="{x:Bind VideoWithoutFrame(Attached.Selected), Mode=OneWay, FallbackValue=Collapsed}" />
             </StackPanel>
         </Grid>
 

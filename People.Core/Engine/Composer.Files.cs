@@ -21,14 +21,17 @@ public sealed partial class Composer
     /// <summary>The media folder the core copies sent files into (<see cref="EngineMedia.Folder"/>).</summary>
     public string? MediaFolder { get; init; }
 
+    /// <summary>Where a photo's or video's bubble finds the user's file while its copies are made; null in tests.</summary>
+    public EngineMedia? Media { get; init; }
+
     /// <summary>How many of the last files sent couldn't be read or stored: the line under the box says so (UX-CTRL-08).</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasProblem))]
     public partial int FilesNotSent { get; private set; }
 
     /// <summary>
-    /// How many videos are being copied at 720p for HD (choice B), which can take a while: the line under
-    /// the box says so meanwhile. Photos are ready in about a second and show no line.
+    /// How many videos are being copied (the phone's standard size, and 720p for HD), which can take a
+    /// while: the line under the box says so meanwhile. Photos are ready in about a second and show no line.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPreparing))]
@@ -59,6 +62,7 @@ public sealed partial class Composer
         var before = Attached.Files.Count;
         var added = Attached.Add(files, limits, asDocuments);
         foreach (var video in Attached.Files.Skip(before).Where(file => file.IsVideo).ToList()) _ = PreviewAsync(video);
+        foreach (var document in Attached.Files.Skip(before).Where(file => file.Kind == OutgoingKind.Document).ToList()) _ = DocumentPreviewAsync(document);
         if (opening && Attached.Files.Count > 0)
         {
             // The text goes with the files, as on WhatsApp's desktop app; Esc brings it back.
@@ -108,51 +112,41 @@ public sealed partial class Composer
     }
 
     /// <summary>
-    /// Sends the panel's files in their chat: the panel closes at once, each file is read (off the UI
-    /// thread), then they are stored in order and each bubble shows. A text sent while a video is
-    /// copied goes before it. The reply bar's message is answered by the first.
+    /// Sends the panel's files in their chat: the panel closes at once, and every bubble shows at once in
+    /// the panel's order (d9 retest: a photo's or video's took about 3 s, the time Windows took to make its
+    /// copies). A photo or video is stored first, showing the user's own file with the ring, and its copies
+    /// are made after, one at a time (off the UI thread), then uploaded; Cancel and Delete work meanwhile. A
+    /// document or audio file is stored with its file at once, as before. The reply bar's message is
+    /// answered by the first. The log says how long each stage took, without names (SEC-LOG-01).
     /// </summary>
     public async Task SendFilesAsync()
     {
         if (!Attached.IsOpen || !CanWrite || MediaFolder is not { } folder) return;
+        var clicked = System.Diagnostics.Stopwatch.GetTimestamp();
         var chat = Chat;
         var hd = Attached.Hd;
         var files = Attached.TakeAll();
         var quoted = Replying?.Id ?? 0;
         if (Replying is not null) CancelReply();
-        var ready = new List<(AttachedFile File, PreparedMedia? Prepared)>(files.Count);
-        VideosPreparing += hd ? files.Count(file => file.IsVideo) : 0;
-        try
-        {
-            foreach (var file in files)
-            {
-                ready.Add((file, await PrepareAsync(file, hd)));
-                if (hd && file.IsVideo) VideosPreparing--;
-            }
-        }
-        catch
-        {
-            VideosPreparing -= hd ? files.Skip(ready.Count).Count(file => file.IsVideo) : 0;
-            foreach (var (file, prepared) in ready) Forget(file, prepared);
-            foreach (var file in files.Skip(ready.Count)) Attachments.Forget(file);
-            throw;
-        }
         var failed = 0;
+        var later = new List<(AttachedFile File, long Id)>(files.Count);
         await _sending.WaitAsync();
         try
         {
             var album = await AlbumAsync(chat, files);
-            foreach (var (file, prepared) in ready)
+            foreach (var file in files)
             {
-                if (await StoreFileAsync(chat, file, prepared, folder, quoted, file.IsVisual ? album : null) is { } id)
-                {
-                    quoted = 0;
-                    Sent?.Invoke(this, id);
-                }
-                else
+                var id = file.IsVisual
+                    ? await StartFileAsync(chat, file, folder, quoted, album)
+                    : await StoreFileAsync(chat, file, await PrepareAsync(file, hd), folder, quoted, null);
+                if (id is not { } sent)
                 {
                     failed++;
+                    continue;
                 }
+                quoted = 0;
+                if (file.IsVisual) later.Add((file, sent));
+                Sent?.Invoke(this, sent);
             }
         }
         finally
@@ -160,8 +154,127 @@ public sealed partial class Composer
             _sending.Release();
         }
         FilesNotSent = failed;
+        logger?.LogInformation("Sending files: {Count} shown in their chat {Ms} ms after Send", files.Count - failed,
+            (long)System.Diagnostics.Stopwatch.GetElapsedTime(clicked).TotalMilliseconds);
+        // Every video is copied now, as the phone does (d9 retest), HD or not.
+        VideosPreparing += later.Count(item => item.File.IsVideo);
+        for (var at = 0; at < later.Count; at++)
+        {
+            var (file, id) = later[at];
+            var preparing = System.Diagnostics.Stopwatch.GetTimestamp();
+            PreparedMedia? prepared;
+            try
+            {
+                prepared = await PrepareAsync(file, hd);
+            }
+            catch
+            {
+                VideosPreparing -= later.Skip(at + 1).Count(item => item.File.IsVideo);
+                foreach (var (left, leftId) in later.Skip(at))
+                {
+                    Attachments.Forget(left);
+                    await DropStartedAsync(leftId);
+                }
+                throw;
+            }
+            finally
+            {
+                if (file.IsVideo && VideosPreparing > 0) VideosPreparing--;
+            }
+            var prepareMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(preparing).TotalMilliseconds;
+            var storing = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (!await ReadyFileAsync(id, file, prepared, folder)) failed++;
+            logger?.LogInformation("Sending files: a {Kind} was prepared in {PrepareMs} ms{Hd} and stored in {StoreMs} ms", file.Kind, prepareMs,
+                prepared?.Hd is not null ? " with its HD copy" : string.Empty, (long)System.Diagnostics.Stopwatch.GetElapsedTime(storing).TotalMilliseconds);
+        }
+        FilesNotSent = failed;
     }
 
+    /// <summary>
+    /// Stores a photo or video before its copies are made: its bubble shows the user's file meanwhile
+    /// (<see cref="EngineMedia.Preparing"/>), at the sides its copy will have. Its message's ID, or null
+    /// when it couldn't be stored.
+    /// </summary>
+    private async Task<long?> StartFileAsync(long chat, AttachedFile file, string folder, long quoted, string? album)
+    {
+        try
+        {
+            (int Width, int Height)? sides = null;
+            if (Preparer is not null)
+            {
+                try
+                {
+                    sides = await Preparer.SidesAsync(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // The bubble takes its sides with the copy.
+                }
+            }
+            var outgoing = new OutgoingFile(file.Path, file.Kind)
+            {
+                Caption = file.Caption.Trim(),
+                Quoted = quoted,
+                Width = sides?.Width ?? 0,
+                Height = sides?.Height ?? 0,
+                Album = album,
+            };
+            var id = await engine.StartMediaAsync(chat, outgoing, folder);
+            Media?.Preparing(id, file.Path, file.IsVideo ? file.PicturePath : null);
+            return id;
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException or IOException)
+        {
+            logger?.LogWarning("A file wasn't stored for sending: {Kind}", (ex as EngineException)?.Error.ToString() ?? ex.GetType().Name);
+            Attachments.Forget(file);
+            return null;
+        }
+    }
+
+    /// <summary>The copies of photo or video <paramref name="id"/> go with its message; false when they couldn't, and it went.</summary>
+    private async Task<bool> ReadyFileAsync(long id, AttachedFile file, PreparedMedia? prepared, string folder)
+    {
+        try
+        {
+            // A photo Windows can't read goes as it is, as a document (SEC-FILE-08); a video as it is.
+            var kind = file.IsPicture && prepared is null ? OutgoingKind.Document : file.Kind;
+            var outgoing = new OutgoingFile(prepared?.Path ?? file.Path, kind)
+            {
+                Caption = file.Caption.Trim(),
+                FileName = file.Name,
+                Width = prepared?.Width ?? 0,
+                Height = prepared?.Height ?? 0,
+                DurationMs = prepared?.DurationMs ?? 0,
+                Thumbnail = prepared?.Thumbnail,
+                Hd = kind == OutgoingKind.Document ? null : prepared?.Hd,
+            };
+            await engine.MediaReadyAsync(id, outgoing, folder);
+            return true;
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException or IOException)
+        {
+            logger?.LogWarning("A file wasn't stored for sending: {Kind}", (ex as EngineException)?.Error.ToString() ?? ex.GetType().Name);
+            return false;
+        }
+        finally
+        {
+            Forget(file, prepared);
+        }
+    }
+
+    /// <summary>A photo or video stored before its copies that won't get them: it goes, as one never stored.</summary>
+    private async Task DropStartedAsync(long id)
+    {
+        try
+        {
+            await engine.CancelUploadAsync(id);
+            await engine.UnsentAsync(id, again: false);
+        }
+        catch (Exception ex) when (ex is EngineException or ObjectDisposedException)
+        {
+            logger?.LogWarning("A file whose copies weren't made stays: {Kind}", (ex as EngineException)?.Error.ToString() ?? ex.GetType().Name);
+        }
+    }
     /// <summary>An album's ID for two or more photos and videos; none when the core couldn't make one: they go one by one.</summary>
     private async Task<string?> AlbumAsync(long chat, IReadOnlyList<AttachedFile> files)
     {
@@ -251,6 +364,26 @@ public sealed partial class Composer
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
             logger?.LogInformation("A video's preview wasn't made: {Kind}", ex.GetType().Name);
+        }
+    }
+
+    /// <summary>A document's first page or shell picture for the panel (d9 retest), in the background; without one it keeps its card.</summary>
+    private async Task DocumentPreviewAsync(AttachedFile document)
+    {
+        if (Preparer is null) return;
+        try
+        {
+            if (await Preparer.DocumentPreviewAsync(document) is not { } page) return;
+            if (!Attached.Files.Contains(document))
+            {
+                Attachments.Drop(page, temporary: true);
+                return;
+            }
+            document.PicturePath = page;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
+        {
+            logger?.LogInformation("A document's preview wasn't made: {Kind}", ex.GetType().Name);
         }
     }
 

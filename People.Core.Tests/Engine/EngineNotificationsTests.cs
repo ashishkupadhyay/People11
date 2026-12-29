@@ -83,6 +83,17 @@ public sealed class EngineNotificationsTests
     }
 
     [TestMethod]
+    public async Task ArrivedAsync_AnArchivedChat_StaysQuiet()
+    {
+        var (engine, notifier, notifications) = Open();
+        engine.Put(Person(5, Said(Ana, "made up")) with { Folder = ChatFolder.Archived }, Person(6, Said(Ana, "made up")));
+
+        await notifications.ArrivedAsync([new(5, 11, 2_000, false), new(5, 12, 2_100, false, Reactor: 3, Emoji: "x"), new(6, 13, 2_200, false)]);
+
+        Assert.AreEqual(6, notifier.Shown.Single().Chat, "no message or reaction from the archived chat (d9 retest)");
+    }
+
+    [TestMethod]
     public async Task ArrivedAsync_NothingForTheChatOnScreenOrWhileOff()
     {
         var (engine, notifier, notifications) = Open();

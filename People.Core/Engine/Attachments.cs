@@ -46,7 +46,7 @@ public sealed partial class AttachedFile : ObservableObject
 
     [ObservableProperty] public partial string Caption { get; set; } = string.Empty;
 
-    /// <summary>What the preview shows: a photo itself, a video's first frame once it is made; none for a file.</summary>
+    /// <summary>What the preview shows: a photo itself, a video's first frame or a document's first page once made; none for a sound.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPicture))]
     public partial string? PicturePath { get; set; }
@@ -209,11 +209,11 @@ public sealed partial class Attachments : ObservableObject
 
     private static void Drop(CandidateFile file) => Drop(file.Path, file.Temporary);
 
-    /// <summary>A file done with: a pasted picture, and a video's preview frame, which the app made, are deleted.</summary>
+    /// <summary>A file done with: a pasted picture, and a video's frame or a document's page, which the app made, are deleted.</summary>
     public static void Forget(AttachedFile file)
     {
         Drop(file.Path, file.Temporary);
-        if (file.IsVideo && file.PicturePath is { } frame) Drop(frame, temporary: true);
+        if (!file.IsPicture && file.PicturePath is { } frame && frame != file.Path) Drop(frame, temporary: true);
     }
 
     /// <summary>Only a file the app wrote is deleted; the user's own are never touched (SEC-IPC-08).</summary>

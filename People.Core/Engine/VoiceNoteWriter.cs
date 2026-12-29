@@ -168,7 +168,8 @@ public sealed class VoiceNoteWriter : IAudioSink, IDisposable
         {
             if (_finished is not null) return _finished;
             _ogg.Finish();
-            _finished = _stream.ToArray();
+            // Without Concentus's empty last packet, which stopped Windows' player early (OggEnd).
+            _finished = OggEnd.Fix(_stream.ToArray());
             _stream.SetLength(0);
             return _finished;
         }

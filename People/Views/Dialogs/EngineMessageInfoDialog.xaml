@@ -7,11 +7,16 @@
     xmlns:engine="using:People.ViewModels.Engine"
     xmlns:core="using:People.Core.Engine"
     xmlns:helpers="using:People.Helpers"
+    xmlns:converters="using:People.Converters"
     mc:Ignorable="d"
     x:Uid="EngineInfoDialog"
     Style="{ThemeResource DefaultContentDialogStyle}"
     DefaultButton="Close"
     AutomationProperties.AutomationId="EngineInfoDialog">
+
+    <ContentDialog.Resources>
+        <converters:ByteArrayToImageSourceConverter x:Key="ByteArrayToImageSourceConverter" />
+    </ContentDialog.Resources>
 
     <!-- Message info (UX-CHAT-115, joined-build test): a simple dialog, as it holds little. The user's message as
          words and its time, what is known of its file, then who played, read and got it, each part with its mark
@@ -23,12 +28,29 @@
         <Border Padding="12" CornerRadius="{ThemeResource OverlayCornerRadius}"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-            <StackPanel Spacing="4">
-                <TextBlock Text="{x:Bind Info.Words, Mode=OneWay}" Style="{ThemeResource BodyTextBlockStyle}"
-                           TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
-                <TextBlock Text="{x:Bind Info.Sent, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
-                           TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            </StackPanel>
+            <!-- A photo or video: its picture at the card's left, beside the caption, as on the phone (d9 retest). -->
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="InfoPicture" x:Load="{x:Bind Info.HasPicture, Mode=OneWay}" Width="56" Height="56"
+                        CornerRadius="{ThemeResource ControlCornerRadius}" VerticalAlignment="Top"
+                        Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}">
+                    <Grid>
+                        <Image Source="{x:Bind Info.Item.Picture, Mode=OneWay, Converter={StaticResource ByteArrayToImageSourceConverter}}"
+                               Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                        <Image helpers:EnginePicture.DecodeWidth="112" helpers:EnginePicture.Path="{x:Bind Info.PicturePath, Mode=OneWay}"
+                               Stretch="UniformToFill" AutomationProperties.AccessibilityView="Raw" />
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="4">
+                    <TextBlock Text="{x:Bind Info.Words, Mode=OneWay}" Style="{ThemeResource BodyTextBlockStyle}"
+                               TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" />
+                    <TextBlock Text="{x:Bind Info.Sent, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
+                               TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                </StackPanel>
+            </Grid>
         </Border>
         <!-- The file: its name, type, size, sides, length, HD, pages and whether it is on this PC; only what the
              message carries (MessageInfoText.FileFacts). A long name wraps beside its label. -->
@@ -72,9 +94,9 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <!-- The mark: a group's on its titles, a chat of two's on its lines; glyphs that differ, never
-                             colour alone (UX-CHAT-16). The double tick is the bubble's own. -->
-                        <Grid x:Name="InfoMark" x:Load="{x:Bind HasMark}"
+                        <!-- The mark: a group's on its titles, at the right edge (d9 retest, as the phone), a chat of two's
+                             before its lines' words; glyphs that differ, never colour alone (UX-CHAT-16). The double tick is the bubble's own. -->
+                        <Grid x:Name="InfoMark" x:Load="{x:Bind HasMark}" Grid.Column="{x:Bind helpers:EngineTicks.InfoMarkColumn(IsHeader)}"
                               VerticalAlignment="{x:Bind helpers:EngineTicks.InfoMarkAlignment(IsHeader)}"
                               Margin="{x:Bind helpers:EngineTicks.InfoMarkMargin(IsHeader)}"
                               AutomationProperties.AccessibilityView="Raw">
@@ -91,7 +113,7 @@
                             <FontIcon Glyph="&#xE002;" FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="14"
                                       Foreground="{ThemeResource ReadTickBrush}" Visibility="{x:Bind ShowsPlayedMark}" />
                         </Grid>
-                        <TextBlock x:Name="InfoHeader" x:Load="{x:Bind IsHeader}" Grid.Column="1" Grid.ColumnSpan="2" Text="{x:Bind Header}"
+                        <TextBlock x:Name="InfoHeader" x:Load="{x:Bind IsHeader}" Grid.Column="0" Grid.ColumnSpan="2" Text="{x:Bind Header}"
                                    Margin="0,12,0,4" TextWrapping="Wrap"
                                    Style="{ThemeResource BodyStrongTextBlockStyle}" VerticalAlignment="Bottom"
                                    AutomationProperties.HeadingLevel="Level2" />

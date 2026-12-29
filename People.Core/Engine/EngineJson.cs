@@ -391,6 +391,7 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(SendOptions))]
 [JsonSerializable(typeof(AlbumAnswer))]
 [JsonSerializable(typeof(StoppedAnswer))]
+[JsonSerializable(typeof(StoredAnswer))]
 [JsonSerializable(typeof(MediaLimits))]
 [JsonSerializable(typeof(ForwardAnswer))]
 [JsonSerializable(typeof(MemberAnswer))]

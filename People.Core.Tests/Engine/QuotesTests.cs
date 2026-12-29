@@ -35,6 +35,41 @@ public sealed class QuotesTests
     }
 
     [TestMethod]
+    public void Of_AWholeGrid_SaysItsPhotosWithoutAPicture()
+    {
+        string Count(string key) => key == ChatRowText.AlbumPhotoMany ? "{0} photos" : Text(key);
+        var quote = new QuoteRow("H1", MessageKind.Image, null, Ben, MsgId: 51, HasThumbnail: true, Album: new QuotedAlbumRow(6, 0));
+
+        var shown = Quotes.Of(quote, null, group: false, mine: false, Count);
+
+        Assert.AreEqual("6 photos", shown.Words, "as the phone's quote of a grid (d9 retest)");
+        Assert.AreEqual(PeopleIcons.Preview(MessageKind.Image), shown.Icon);
+        Assert.IsFalse(shown.HasPicture, "the icon and the count only, as on the phone");
+    }
+
+    [TestMethod]
+    public void OfAlbum_TheReplyBarForAGrid_SaysItsCountWithoutAPicture()
+    {
+        string Count(string key) => key switch
+        {
+            ChatRowText.AlbumPhotoMany => "{0} photos",
+            ChatRowText.AlbumVideoMany => "{0} videos",
+            ChatRowText.AlbumBoth => "{0}, {1}",
+            _ => Text(key),
+        };
+        var first = FakeEngine.Msg(51, 1_000, kind: MessageKind.Image) with { HasThumbnail = true };
+
+        var photos = Quotes.OfAlbum(first, 6, 0, group: false, Count);
+        var videos = Quotes.OfAlbum(first, 0, 3, group: false, Count);
+
+        Assert.AreEqual("6 photos", photos.Words);
+        Assert.AreEqual(PeopleIcons.Preview(MessageKind.Image), photos.Icon);
+        Assert.IsFalse(photos.HasPicture);
+        Assert.AreEqual("3 videos", videos.Words);
+        Assert.AreEqual(PeopleIcons.Preview(MessageKind.Video), videos.Icon, "a grid of videos only");
+    }
+
+    [TestMethod]
     public void Of_ShowsNoPictureWithoutAThumbnailOrForWords()
     {
         Assert.IsFalse(Quotes.Of(new QuoteRow("W1", MessageKind.Image, "a caption", Ben, MsgId: 41, HasThumbnail: false), null, true, false, Text).HasPicture);

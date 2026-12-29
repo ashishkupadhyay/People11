@@ -219,7 +219,15 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>Words that say what happened rather than what was written: deleted, waiting, can't show.</summary>
     [ObservableProperty] public partial bool IsBodyNote { get; private set; }
 
-    [ObservableProperty] public partial bool IsRevoked { get; private set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowsTicks))]
+    public partial bool IsRevoked { get; private set; }
+
+    /// <summary>
+    /// The ticks by the time: none on "You deleted this message", as on the phone (d9 retest); the chat
+    /// list keeps its own (UX-CHAT-16).
+    /// </summary>
+    public bool ShowsTicks => !IsRevoked;
 
     [ObservableProperty] public partial double BodySize { get; private set; } = 14;
 
@@ -430,8 +438,10 @@ public sealed partial class MessageItemViewModel : ObservableObject
     {
         if (Album is { } album)
         {
-            // The grid's tiles are in view; the others come with the viewer.
-            foreach (var tile in album.Items.Take(4)) tile.CameIntoView();
+            // The grid's tiles are in view; those behind "+N" download too, undecoded (ConversationAlbums.SeenTiles).
+            var (shown, behind) = ConversationAlbums.SeenTiles(album.Items);
+            foreach (var tile in shown) tile.CameIntoView();
+            foreach (var tile in behind) tile.AutoDownload();
             return;
         }
         _inView = true;
@@ -446,13 +456,13 @@ public sealed partial class MessageItemViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Downloads it by itself if its kind does, as Settings has it (photos on, videos off by default;
-    /// stickers and voice notes always), once. The viewer also asks this of the item after the one it shows,
-    /// so the next photo is ready; never of a kind that waits (d8 retest: an album's fifth photo).
+    /// Downloads it by itself if its kind does, as Settings has it (photos on, videos off by default,
+    /// documents of up to 25 MB on; stickers and voice notes always), once. A document is never opened
+    /// by it. An album asks it of the items behind its "+N" as the grid comes into view.
     /// </summary>
     public void AutoDownload()
     {
-        if (_autoAsked || !ShowPill || Row is not { } row || !_host.DownloadsBySelf(row.Kind) || EngineMedia.FailedForGood(row.Media)) return;
+        if (_autoAsked || !ShowPill || Row is not { } row || !_host.DownloadsBySelf(row) || EngineMedia.FailedForGood(row.Media)) return;
         _autoAsked = true;
         _ = DownloadAsync(asked: false);
     }
@@ -545,6 +555,15 @@ public sealed partial class MessageItemViewModel : ObservableObject
         }
         var path = _host.Media.PathOf(media) ?? (media.State == MediaState.Here ? null : _downloadedPath);
         if (path is not null && !System.IO.File.Exists(path)) path = null;
+        // The user's own photo or video while its copy is made (d9 retest): their file shows, with the ring;
+        // a video shows the panel's frame of it, never one made beside their file.
+        var preparing = false;
+        if (IsMine && path is null && media.Uploading && _host.Media.PreparingPath(row.Id) is { } own && System.IO.File.Exists(own))
+        {
+            path = own;
+            preparing = true;
+        }
+        else if (IsMine && path is not null) _host.Media.Prepared(row.Id);
         FilePath = path;
         File = _downloading ? FileShow.Downloading
             : path is not null && IsMine && media.Uploading ? FileShow.Uploading
@@ -553,8 +572,15 @@ public sealed partial class MessageItemViewModel : ObservableObject
         if (File != FileShow.Uploading) _uploadPhase = null;
         SharpPath = path is not null && HasPicture && !IsVideo && EngineMedia.MayDecode(media) ? path : null;
         IsTooLarge = path is not null && HasPicture && !IsVideo && SharpPath is null;
-        VideoFramePath = KeptFrame(path);
-        if (path is not null && IsVideo && _inView) ShowFrame();
+        if (preparing)
+        {
+            VideoFramePath = IsVideo && _host.Media.PreparingFrame(row.Id) is { } frame && System.IO.File.Exists(frame) ? frame : null;
+        }
+        else
+        {
+            VideoFramePath = KeptFrame(path);
+            if (path is not null && IsVideo && _inView) ShowFrame();
+        }
         ViewerPath = _near ? SharpPath : null;
         if (media is { Width: > 0, Height: > 0 })
         {
@@ -610,7 +636,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     {
         if (Album is { } album)
         {
-            foreach (var tile in album.Items.Take(4)) tile.ShowPicture();
+            foreach (var tile in ConversationAlbums.SeenTiles(album.Items).Shown) tile.ShowPicture();
             return;
         }
         _shown = true;
@@ -737,7 +763,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
         // UX-CHAT-37: a picture alone is its own bubble; with words, a name, a quote or "Forwarded" it has a frame.
         IsFrameless = HasPicture && Body.Length == 0 && !HasQuote && !HasForwarded && !ShowSender;
-        IsHd = HasPicture && row.Media?.Hd == true;
+        IsHd = HasPicture && row.Media is { } hdMedia && MediaQuality.ShowsHd(row.Kind, hdMedia.Hd, hdMedia.Width, hdMedia.Height);
         ShowShade = HasPicture && (IsFrameless || HasVideoLength || IsHd);
 
         Time = MessageText.Time(row.ShownTsMs, context.Zone);

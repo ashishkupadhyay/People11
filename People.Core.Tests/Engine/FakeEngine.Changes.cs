@@ -38,6 +38,8 @@ internal sealed partial class FakeEngine
 
     public Task<bool> ReactAsync(long message, string emoji, CancellationToken ct = default) => Noted("react", message, emoji);
 
+    public Task<bool> ReactAlbumAsync(long item, string emoji, CancellationToken ct = default) => Noted("react-album", item, emoji);
+
     public async Task<EditResult> EditAsync(long message, string text, CancellationToken ct = default)
     {
         await Noted("edit", message, text);

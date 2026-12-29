@@ -578,8 +578,8 @@
                                       x:Name="ChangeClockOut" x:Load="{x:Bind ShowChangeClock, Mode=OneWay}" />
                             <TextBlock Text="{x:Bind Time, Mode=OneWay}" Style="{ThemeResource CaptionTextBlockStyle}"
                                        Foreground="{ThemeResource OutgoingBubbleSubtextBrush}" />
-                            <!-- Distinct glyphs per status, never colour alone (UX-CHAT-16). -->
-                            <Grid VerticalAlignment="Center">
+                            <!-- Distinct glyphs per status, never colour alone (UX-CHAT-16); none once deleted (d9 retest). -->
+                            <Grid VerticalAlignment="Center" Visibility="{x:Bind ShowsTicks, Mode=OneWay}">
                                 <FontIcon Glyph="&#xE121;" FontSize="9" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"
                                           Visibility="{x:Bind Status, Mode=OneWay, Converter={StaticResource MessageStatusSendingVisibilityConverter}}" />
                                 <FontIcon Glyph="&#xE73E;" FontSize="9" Foreground="{ThemeResource OutgoingBubbleSubtextBrush}"

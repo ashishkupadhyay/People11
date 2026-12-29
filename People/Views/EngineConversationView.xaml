@@ -62,6 +62,12 @@
              Star, Pin and Delete, UX-CHAT-18); Forward and Info come with their stages. A MenuFlyout, which opens with WinUI's menu slide; a
              CommandBarFlyout with AlwaysExpanded only fades in (UX-CHAT-18, D2 test). -->
         <MenuFlyout x:Key="MessageMenu">
+            <!-- A message that wasn't sent, a cancelled or failed upload too (d9 retest, UX-CHAT-29). -->
+            <MenuFlyoutItem x:Uid="EngineMenuTryAgain" Click="MenuTryAgain_Click" AutomationProperties.AutomationId="EngineMenuTryAgain">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE72C;" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
             <MenuFlyoutItem x:Uid="EngineMenuReply" Click="MenuReply_Click" AutomationProperties.AutomationId="EngineMenuReply">
                 <MenuFlyoutItem.Icon>
                     <FontIcon Glyph="&#xE97A;" />

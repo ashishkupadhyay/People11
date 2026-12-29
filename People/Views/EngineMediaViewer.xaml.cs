@@ -147,6 +147,8 @@ public sealed partial class EngineMediaViewer : UserControl
         _pinWatched = null;
         Pictures.ItemsSource = null;
         _items = [];
+        SavedBar.IsOpen = false;
+        _savedFile = null;
         Visibility = Visibility.Collapsed;
         _returnFocus?.Focus(FocusState.Programmatic);
         _returnFocus = null;
@@ -177,9 +179,8 @@ public sealed partial class EngineMediaViewer : UserControl
             now.ShowPicture();
         }
         _near = near;
+        // The one shown counts as seen; an album's items came with its grid in the chat.
         item?.CameIntoView();
-        // The next one too, if its kind downloads by itself, so it is ready when the user gets there.
-        if (index >= 0 && index + 1 < _items.Count) _items[index + 1].AutoDownload();
         SenderText.Text = item?.SenderName ?? string.Empty;
         // In an album, its place too ("2 of 3"), and the item's own caption under the picture: only the
         // item that has one shows it, as on the phone (UX-CHAT-44).
@@ -302,6 +303,14 @@ public sealed partial class EngineMediaViewer : UserControl
         SaveCopy();
     }
 
+    private string? _savedFile;
+
+    /// <summary>The saved bar's "Open folder": File Explorer on the copy's folder, the copy selected.</summary>
+    private async void SavedOpenFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (_savedFile is { } file) await Helpers.ReceivedFileLauncher.ShowInFolderAsync(file, null);
+    }
+
     /// <summary>"Save as": a copy where the user picks, marked as from the internet (SEC-FILE-11).</summary>
     private async void SaveCopy()
     {
@@ -330,6 +339,12 @@ public sealed partial class EngineMediaViewer : UserControl
                 await input.CopyToAsync(output);
             }
             MarkOfTheWeb.Apply(target.Path);
+            _savedFile = target.Path;
+            SavedBar.Message = Helpers.AppStrings.Get("EngineViewerSaved");
+            SavedOpenFolder.Content = Helpers.AppStrings.Get("EngineOpenFolder");
+            // Closed and opened again, so Narrator reads it each time.
+            SavedBar.IsOpen = false;
+            SavedBar.IsOpen = true;
         }
         catch (IOException)
         {

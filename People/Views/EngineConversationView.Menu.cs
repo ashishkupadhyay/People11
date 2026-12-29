@@ -48,9 +48,12 @@ public sealed partial class EngineConversationView
         var starred = EngineConversationViewModel.IsStarred(item);
         var canPin = ViewModel.CanPin(item);
         var pinned = ViewModel.IsPinned(item);
-        var canDelete = ViewModel.CanDeleteForEveryone(item) || ViewModel.CanDeleteForMe(item);
+        // Not sent (a cancelled or failed upload too, d9 retest): Try again and Delete, no Reply (UX-CHAT-29).
+        var notSent = EngineConversationViewModel.NotSent(item).Count > 0;
+        var canDelete = notSent || ViewModel.CanDeleteForEveryone(item) || ViewModel.CanDeleteForMe(item);
         var shown = new Dictionary<string, bool>
         {
+            ["EngineMenuTryAgain"] = notSent,
             ["EngineMenuReply"] = canReply,
             ["EngineMenuReact"] = !grid && ViewModel.CanReactTo(item),
             ["EngineMenuForward"] = ViewModel.CanForward(item),

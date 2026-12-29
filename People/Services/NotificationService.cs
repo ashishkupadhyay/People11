@@ -751,10 +751,14 @@ public sealed partial class NotificationService : INotificationService
                 "People",
                 "Avatars"));
             var tempFolder = Path.GetFullPath(Path.GetTempPath());
+            // The new core's photos are in the package's LocalCache (App: EngineAvatars). Without it every
+            // engine notification fell back to the initials (d9 retest: no photo for contacts or groups).
+            var localCache = Path.GetFullPath(ApplicationData.Current.LocalCacheFolder.Path);
             var baseDir = Path.GetFullPath(AppContext.BaseDirectory);
 
             bool isUnderAllowedRoot =
                 resolved.StartsWith(localFolder, StringComparison.OrdinalIgnoreCase) ||
+                resolved.StartsWith(localCache, StringComparison.OrdinalIgnoreCase) ||
                 resolved.StartsWith(avatarCacheDir, StringComparison.OrdinalIgnoreCase) ||
                 resolved.StartsWith(tempFolder, StringComparison.OrdinalIgnoreCase) ||
                 resolved.StartsWith(baseDir, StringComparison.OrdinalIgnoreCase);

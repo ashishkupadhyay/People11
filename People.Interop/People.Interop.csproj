@@ -38,13 +38,16 @@
       <BridgeRecorder>$(BridgeFolder)target\recorder\whatsapp_bridge.dll</BridgeRecorder>
       <BridgeKeepsRecorder Condition="'$(Configuration)' == 'Debug' and Exists('$(BridgeRecorder)') and (!Exists('$(BridgeDll)') or $([System.IO.File]::GetLastWriteTimeUtc('$(BridgeRecorder)').Ticks) &gt; $([System.IO.File]::GetLastWriteTimeUtc('$(BridgeDll)').Ticks))">true</BridgeKeepsRecorder>
       <BridgeMade Condition="Exists('$(BridgeFolder)target\release\whatsapp_bridge.d')">$([System.IO.File]::ReadAllText('$(BridgeFolder)target\release\whatsapp_bridge.d'))</BridgeMade>
+      <!-- A target folder copied from another working copy lists that copy's files (d9 retest build: people11-d10's listed people11-d9's, so nothing looked newer): build again. -->
+      <BridgeMadeAt Condition="'$(BridgeMade)' != '' and $(BridgeMade.IndexOf('.dll: ')) &gt; 0">$(BridgeMade.Substring(0, $([MSBuild]::Add($(BridgeMade.IndexOf('.dll: ')), 4))).Trim())</BridgeMadeAt>
+      <BridgeMadeElsewhere Condition="'$(BridgeMadeAt)' != '' and '$([System.IO.Path]::GetFullPath($(BridgeMadeAt)))' != '$([System.IO.Path]::GetFullPath($(BridgeDll)))'">true</BridgeMadeElsewhere>
       <BridgeMade Condition="'$(BridgeMade)' != ''">$(BridgeMade.Substring($([MSBuild]::Add($(BridgeMade.IndexOf('.dll: ')), 6))).Split($([System.Environment]::NewLine.ToCharArray()))[0].Trim())</BridgeMade>
     </PropertyGroup>
     <ItemGroup Condition="'$(BridgeMade)' != '' and Exists('$(BridgeDll)')">
       <_BridgeMadeFrom Include="$([MSBuild]::Unescape($(BridgeMade.Replace(' ', ';'))))" />
       <_BridgeStale Include="@(_BridgeMadeFrom)" Condition="Exists('%(FullPath)') and $([System.IO.File]::GetLastWriteTimeUtc('%(FullPath)').Ticks) &gt; $([System.IO.File]::GetLastWriteTimeUtc('$(BridgeDll)').Ticks)" />
     </ItemGroup>
-    <PropertyGroup Condition="'$(BridgeKeepsRecorder)' != 'true' and (!Exists('$(BridgeDll)') or '@(_BridgeStale)' != '')">
+    <PropertyGroup Condition="'$(BridgeKeepsRecorder)' != 'true' and (!Exists('$(BridgeDll)') or '@(_BridgeStale)' != '' or '$(BridgeMadeElsewhere)' == 'true')">
       <BridgeNeedsBuild>true</BridgeNeedsBuild>
     </PropertyGroup>
     <Error Condition="'$(BridgeNeedsBuild)' == 'true' and !Exists('$(BridgeFolder)build_rust.bat')" Code="PEOPLE004"

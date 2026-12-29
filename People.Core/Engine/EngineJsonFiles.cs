@@ -46,6 +46,9 @@ public static partial class EngineJson
     /// <summary>Cancel's answer: stopped, too late, or nothing on its way (null).</summary>
     public static bool? ReadStopped(string json) => Read(json, EngineJsonContext.Default.StoppedAnswer).Stopped;
 
+    /// <summary><c>pe_media_ready</c>'s answer: the file went with its message, or the user deleted it meanwhile (false).</summary>
+    public static bool ReadStored(string json) => Read(json, EngineJsonContext.Default.StoredAnswer).Stored;
+
     public static MediaLimits ReadLimits(string json) =>
         Read(json, EngineJsonContext.Default.MediaLimits) is { Image: > 0, Video: > 0, Audio: > 0, Document: > 0 } limits
             ? limits
@@ -86,3 +89,5 @@ internal sealed record SendOptions(
 internal sealed record AlbumAnswer(string Album);
 
 internal sealed record StoppedAnswer(bool? Stopped);
+
+internal sealed record StoredAnswer(bool Stored);

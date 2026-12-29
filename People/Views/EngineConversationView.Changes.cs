@@ -120,6 +120,12 @@ public sealed partial class EngineConversationView
         }
     }
 
+    /// <summary>The menu's Try again on a message, or a grid, that wasn't sent (UX-CHAT-29).</summary>
+    private async void MenuTryAgain_Click(object sender, RoutedEventArgs e)
+    {
+        if (TakeMenuItem() is { } item) await ViewModel.UnsentAllAsync(item, again: true);
+    }
+
     /// <summary>
     /// The scope dialog (UX-CTRL-04, Ashish's B1 exception): "Delete for everyone" chosen when it is
     /// offered, else only "Delete for me"; Delete is the default button, as WhatsApp has it.
@@ -127,6 +133,12 @@ public sealed partial class EngineConversationView
     private async void MenuDelete_Click(object sender, RoutedEventArgs e)
     {
         if (TakeMenuItem() is not { } item || _changeDialogOpen || XamlRoot is null) return;
+        // Not sent: off this PC at once, as the "Not sent" line's Delete for me (UX-CHAT-29).
+        if (ViewModels.Engine.EngineConversationViewModel.NotSent(item).Count > 0)
+        {
+            await ViewModel.UnsentAllAsync(item, again: false);
+            return;
+        }
         var everyone = ViewModel.CanDeleteForEveryone(item);
         var forMe = ViewModel.CanDeleteForMe(item);
         if (!everyone && !forMe) return;
@@ -215,9 +227,36 @@ public sealed partial class EngineConversationView
         ChangeBar.Severity = notice.IsError ? InfoBarSeverity.Error : InfoBarSeverity.Informational;
         ChangeBar.Message = notice.Text;
         UndoButton.Visibility = notice.CanUndo ? Visibility.Visible : Visibility.Collapsed;
+        // After Save all: "Open folder" at the bar's right, showing the first saved file (d9 retest).
+        _savedFile = notice.CanUndo ? null : notice.Saved;
+        ChangeBar.ActionButton = notice.CanUndo ? UndoButton : _savedFile is null ? null : OpenFolderButton;
         // Undo has exactly its 5 seconds, shown running down (UX-CTRL-06); other words the usual time.
         if (notice.CanUndo) _changeBar.Open(UndoTime, UndoTimeBar);
         else _changeBar.Open();
+    }
+
+    private string? _savedFile;
+    private Button? _openFolderButton;
+
+    /// <summary>"Open folder", in Undo's place at the bar's right; made the first time Save all needs it.</summary>
+    private Button OpenFolderButton
+    {
+        get
+        {
+            if (_openFolderButton is null)
+            {
+                _openFolderButton = new Button { Content = AppStrings.Get("EngineOpenFolder"), HorizontalAlignment = HorizontalAlignment.Right };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(_openFolderButton, "EngineOpenFolder");
+                _openFolderButton.Click += OnOpenFolderClick;
+            }
+            return _openFolderButton;
+        }
+    }
+
+    /// <summary>The bar's "Open folder" after Save all: File Explorer on the folder, the file selected.</summary>
+    private async void OnOpenFolderClick(object sender, RoutedEventArgs e)
+    {
+        if (_savedFile is { } file) await Helpers.ReceivedFileLauncher.ShowInFolderAsync(file, null);
     }
 
     private void OnUndoClick(object sender, RoutedEventArgs e)

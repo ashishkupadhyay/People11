@@ -64,7 +64,8 @@ public sealed partial class MessageItemViewModel
         FilePath = SharpPath = ViewerPath = VideoFramePath = null;
         IsFrameless = Body.Length == 0 && !HasQuote && !HasForwarded && !ShowSender;
         Album.LiftCornerPin(IsFrameless);
-        Reactions = MessageText.ReactionSummary(rows.SelectMany(row => row.Reactions).ToList());
+        // The items' own reactions and the whole grid's, which every item carries (d9 retest).
+        Reactions = MessageText.ReactionSummary(rows.SelectMany(row => row.Reactions).Concat(ConversationAlbums.GridReactions(rows)).ToList());
         OnPropertyChanged(nameof(HasReactions));
         AccessibleName = string.Format(CultureInfo.CurrentCulture, Text("EngineAlbumName"), Album.Count(Text), AccessibleName);
     }

@@ -282,6 +282,15 @@ public sealed partial class EngineClient : IEngineClient, IBridgeEventSink, IDis
         return EngineJson.ReadDone(Payload(result, "react"));
     }
 
+    public async Task<bool> ReactAlbumAsync(long item, string emoji, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(item);
+        ArgumentNullException.ThrowIfNull(emoji);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_react_album(handle, item, emoji, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "react"));
+    }
+
     public async Task<EditResult> EditAsync(long message, string text, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);

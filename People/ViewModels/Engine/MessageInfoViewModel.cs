@@ -36,6 +36,12 @@ public sealed partial class MessageInfoViewModel : ObservableObject
 
     public long MessageId => Row?.Id ?? 0;
 
+    /// <summary>A photo or video: its picture beside the caption, as on the phone (d9 retest).</summary>
+    public bool HasPicture => Item.HasPicture && (Item.Picture is not null || PicturePath is not null);
+
+    /// <summary>The sharp picture when it is on this PC: the photo, or a video's first frame.</summary>
+    public string? PicturePath => Item.SharpPath ?? Item.VideoFramePath;
+
     /// <summary>The message's words, or what it is ("Photo"), as a quote names it.</summary>
     [ObservableProperty] public partial string Words { get; private set; } = string.Empty;
 
@@ -91,7 +97,9 @@ public sealed partial class MessageInfoViewModel : ObservableObject
                 return;
             }
             Sent = MessageInfoText.Moment(info.SentMs, context.Today, context.Zone, _text);
-            Sections = MessageInfoText.Sections(info, row.Kind is MessageKind.Voice or MessageKind.VideoNote, context.Today, context.Zone, _text);
+            if (info.Hd is not null) Facts = MessageInfoText.FileFacts(row, _text, hd: info.Hd);
+            Sections = MessageInfoText.Sections(info, row.Kind is MessageKind.Voice or MessageKind.VideoNote, context.Today, context.Zone, _text,
+                seen: MessageInfoText.IsSeen(row.Kind));
             IsNobodyKnown = info.Group && info.People.Count == 0;
         }
         catch (EngineException ex)

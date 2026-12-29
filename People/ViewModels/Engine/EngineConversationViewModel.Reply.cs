@@ -23,7 +23,7 @@ public sealed partial class EngineConversationViewModel
 
     /// <summary>Whether a message can be answered: one that is there, not a notice, deleted or waiting for its copy, in a chat the user can write in.</summary>
     public bool CanReplyTo(MessageItemViewModel item) =>
-        Composer.CanWrite && !item.IsNotice && item.Row is { Revoked: false } row
+        Composer.CanWrite && !item.IsNotice && item.Row is { Revoked: false, SendError: null } row && !item.Members.Any(member => member.IsNotSent)
         && row.Kind is not (MessageKind.Missing or MessageKind.System or MessageKind.Unsupported or MessageKind.Undecryptable or MessageKind.ViewOnce);
 
     /// <summary>"Reply" in the message's menu, or Ctrl+R on it.</summary>
@@ -47,7 +47,10 @@ public sealed partial class EngineConversationViewModel
             ReplyName = string.Empty;
             return;
         }
-        var shown = Quotes.Of(row, IsGroup, Text);
+        // A grid's photo answers the whole grid (the core quotes its album): the bar says so.
+        var grid = Items.FirstOrDefault(item => item.IsAlbum && item.Shows(row.Id))?.Album?.Items;
+        var videos = grid?.Count(tile => tile.IsVideo) ?? 0;
+        var shown = grid is { Count: > 0 } ? Quotes.OfAlbum(row, grid.Count - videos, videos, IsGroup, Text) : Quotes.Of(row, IsGroup, Text);
         ReplyQuote.Show(shown);
         ReplyName = People.Helpers.AppStrings.Format("EngineReplyBarName", shown.Sender, shown.Words);
     }

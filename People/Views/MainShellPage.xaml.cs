@@ -90,12 +90,52 @@ public sealed partial class MainShellPage : Page
     private void UpdateBack() =>
         ViewModel.IsBackEnabled = ContentFrame.CanGoBack || ContentFrame.Content is EngineChatListPage { CanGoBack: true };
 
+    /// <summary>Where the reaction panel's emoji pictures are drawn, off screen, for as long as the window lives (EmojiImages).</summary>
+    private Canvas? _emojiHost;
+
+    /// <summary>
+    /// The reaction panel's emoji pictures (UX-CHAT-109): loaded soon after the start, so "+" finds them;
+    /// made in a quiet moment if there are none, in the shell, so leaving the chat page doesn't stop it,
+    /// and carried on when the window shows again after it was hidden (d9 test of 2026-12-29).
+    /// </summary>
+    private void StartEmojiPictures()
+    {
+        if (_emojiHost is not null) return;
+        _emojiHost = new Canvas { IsHitTestVisible = false };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_emojiHost, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+        Grid.SetRowSpan(_emojiHost, Math.Max(1, ShellRoot.RowDefinitions.Count));
+        ShellRoot.Children.Add(_emojiHost);
+        var load = DispatcherQueue.CreateTimer();
+        load.Interval = TimeSpan.FromSeconds(EmojiLoadAfterS);
+        load.IsRepeating = false;
+        load.Tick += (_, _) => _ = People.Controls.EmojiImages.LoadAsync(XamlRoot);
+        load.Start();
+        var make = DispatcherQueue.CreateTimer();
+        make.Interval = TimeSpan.FromSeconds(EmojiMakeAfterS);
+        make.IsRepeating = false;
+        make.Tick += (_, _) =>
+        {
+            if (_emojiHost is not { } host) return;
+            People.Controls.EmojiImages.MakeInBackground(host);
+            XamlRoot.Changed += (root, _) =>
+            {
+                if (root.IsHostVisible) People.Controls.EmojiImages.Resume();
+            };
+        };
+        make.Start();
+    }
+
+    /// <summary>Seconds after the shell loads: the pictures' load (about 0.2 s off the UI thread), and their make if missing.</summary>
+    private const int EmojiLoadAfterS = 2;
+    private const int EmojiMakeAfterS = 12;
+
     private void MainShellPage_Loaded(object sender, RoutedEventArgs e)
     {
         if (App.Current.MainWindow is MainWindow mw)
         {
             mw.SetTitleBar(AppTitleBar);
         }
+        StartEmojiPictures();
 
         if (ContentFrame.Content == null)
         {

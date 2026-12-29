@@ -181,7 +181,10 @@ public sealed record ChatMedia(long Files, long Bytes);
 /// that is the members when it was sent (or now, for one stored before People kept them), and anyone a
 /// receipt came from; in a chat of two, the other person.
 /// </summary>
-public sealed record MessageInfo(bool Group, long SentMs, IReadOnlyList<MessageInfoPerson> People);
+public sealed record MessageInfo(bool Group, long SentMs, IReadOnlyList<MessageInfoPerson> People, HdCopyInfo? Hd = null);
+
+/// <summary>The HD copy that went with the user's photo or video: its sides and size (d9 retest).</summary>
+public sealed record HdCopyInfo(long Width, long Height, long Size);
 
 /// <summary>When one person got, read and played the message: each null while it hasn't come. A read one was delivered too.</summary>
 public sealed record MessageInfoPerson(PersonRow Person, long? DeliveredMs, long? ReadMs, long? PlayedMs);

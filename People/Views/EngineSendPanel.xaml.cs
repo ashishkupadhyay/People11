@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using People.Core.Engine;
+using Windows.Media.Core;
+using Windows.Media.Playback;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -18,6 +20,9 @@ public sealed partial class EngineSendPanel : UserControl
 {
     private Composer? _composer;
     private bool _composing;
+
+    /// <summary>The picked video's player, made on Play and closed with it: none lives on after.</summary>
+    private MediaPlayer? _player;
 
     public EngineSendPanel() => InitializeComponent();
 
@@ -54,21 +59,70 @@ public sealed partial class EngineSendPanel : UserControl
         CaptionBox.Focus(FocusState.Programmatic);
     }
 
-    public void Hide() => Visibility = Visibility.Collapsed;
+    public void Hide()
+    {
+        StopVideo();
+        Visibility = Visibility.Collapsed;
+    }
 
-    /// <summary>Sent, closed, or the chat changed (the composer closes it then): the panel goes.</summary>
+    /// <summary>Sent, closed, or the chat changed (the composer closes it then): the panel goes. Another file picked: the video stops.</summary>
     private void OnAttachedChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(Attachments.IsOpen) && !Attached.IsOpen) Hide();
+        else if (e.PropertyName == nameof(Attachments.Selected)) StopVideo();
+    }
+
+    /// <summary>Play: the picked video plays in the panel, in place of its frame, until another file is picked or the panel goes.</summary>
+    private void Play_Click(object sender, RoutedEventArgs e)
+    {
+        if (Attached.Selected is not { IsVideo: true } file || !System.IO.File.Exists(file.Path)) return;
+        if (Player is null) FindName(nameof(Player));
+        if (Player is null) return;
+        StopVideo();
+        // Microsoft Learn ("Play audio and video with MediaPlayer"): a player set with SetMediaPlayer is the
+        // app's to close; StopVideo closes it, so its decoder and buffers go with it.
+        _player = new MediaPlayer { AutoPlay = true, Source = MediaSource.CreateFromUri(new Uri(file.Path)) };
+        Player.SetMediaPlayer(_player);
+        Player.Visibility = Visibility.Visible;
+        Still.Visibility = Visibility.Collapsed;
+    }
+
+    /// <summary>Learn's order: pause, drop the source, detach the player, then close both; the frame shows again.</summary>
+    private void StopVideo()
+    {
+        if (_player is { } player)
+        {
+            _player = null;
+            if (player.PlaybackSession.CanPause) player.Pause();
+            var source = player.Source as MediaSource;
+            player.Source = null;
+            Player?.SetMediaPlayer(null);
+            source?.Dispose();
+            player.Dispose();
+        }
+        if (Player is not null) Player.Visibility = Visibility.Collapsed;
+        Still.Visibility = Visibility.Visible;
     }
 
 
     // x:Bind calls these on the panel.
     public string Title(AttachedFile? file) => file?.Name ?? string.Empty;
 
-    public Visibility IsVideo(AttachedFile? file) => file is { IsVideo: true, HasPicture: true } ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The play button over a video's frame. <paramref name="picture"/> is there so x:Bind runs it again when the frame comes.</summary>
+    public Visibility IsVideo(AttachedFile? file, string? picture) => file is { IsVideo: true } && picture is not null ? Visibility.Visible : Visibility.Collapsed;
 
-    public Visibility ShowsCard(AttachedFile? file) => file is not null && !file.HasPicture ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>The card (glyph, name, "No preview available") while the file has no picture.</summary>
+    public Visibility ShowsCard(AttachedFile? file, string? picture) => file is not null && picture is null ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>"PDF · 2.4 MB": a file's type from its name, and its size; a video's says nothing here.</summary>
+    public string TypeAndSize(AttachedFile? file)
+    {
+        if (file is null || file.IsVideo) return string.Empty;
+        var extension = System.IO.Path.GetExtension(file.Name).TrimStart('.').ToUpperInvariant();
+        return extension.Length is > 0 and <= 6 ? $"{extension} · {file.SizeText}" : file.SizeText;
+    }
+
+    public Visibility VideoWithoutFrame(AttachedFile? file) => file is { IsVideo: true } ? Visibility.Visible : Visibility.Collapsed;
 
     public string Glyph(AttachedFile? file) => FileGlyph(file?.Kind ?? OutgoingKind.Document);
 

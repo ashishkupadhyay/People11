@@ -135,6 +135,15 @@
                        TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" HorizontalAlignment="Center" />
         </Border>
 
+        <!-- After Save as: "Saved" with "Open folder" at its right (d9 retest), over the top of the picture. -->
+        <InfoBar x:Name="SavedBar" Grid.Row="1" VerticalAlignment="Top" Margin="16,8" IsClosable="True" IsOpen="False"
+                 Severity="Success" Canvas.ZIndex="1" AutomationProperties.AutomationId="EngineViewerSavedBar">
+            <InfoBar.ActionButton>
+                <Button x:Name="SavedOpenFolder" Click="SavedOpenFolder_Click" HorizontalAlignment="Right"
+                        AutomationProperties.AutomationId="EngineViewerOpenFolder" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+
         <!-- No AutoPlay here: it would make the element's own player first; the viewer sets one per video. -->
         <MediaPlayerElement x:Name="Player" x:Load="False" Grid.Row="1" AreTransportControlsEnabled="True"
                             AutomationProperties.AutomationId="EngineViewerPlayer" />

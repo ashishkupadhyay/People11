@@ -67,21 +67,54 @@ public sealed partial class EngineConversationViewModel
     private PinnedRow? AlbumPinOf(MessageItemViewModel grid) =>
         Pins.FirstOrDefault(pin => pin.Album is not null && grid.Members.Any(member => member.Row is { } row && pin.Covers(row.Id)));
 
-    /// <summary>For everyone: the user's own, or anyone's for a group's admin. WhatsApp's refusal is the time limit.</summary>
-    public bool CanDeleteForEveryone(MessageItemViewModel item) => item.Members.All(member =>
-        InChat && Changeable(member) && member.Row is { } row && (row.IsMine || IsGroup && _store is { Admin: true }));
+    /// <summary>
+    /// For everyone: the user's own within <see cref="DeleteLimits.ForEveryoneMs"/> of being sent, as on the
+    /// phone (Ashish, 29 Dec), or anyone's for a group's admin (its limit wasn't tested: unchanged). A grid's
+    /// limit counts from the grid's own time. Asked when the menu opens and again when the dialog is confirmed.
+    /// </summary>
+    public bool CanDeleteForEveryone(MessageItemViewModel item)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var sentMs = item.Row?.TsMs ?? 0;
+        return item.Members.All(member =>
+            InChat && Changeable(member) && member.Row is { } row
+            && (row.IsMine && DeleteLimits.MayDeleteForEveryone(row.Ack, sentMs, now) || IsGroup && _store is { Admin: true } && !row.IsMine));
+    }
+
+    /// <summary>
+    /// The user's own message, or a grid's photos and videos, that wasn't sent: a cancelled or failed
+    /// upload too (d9 retest). Its menu has Try again and Delete, which takes it off this PC only with
+    /// the copies People made, and no Reply (UX-CHAT-29).
+    /// </summary>
+    public static IReadOnlyList<MessageItemViewModel> NotSent(MessageItemViewModel item) => item.Members.Where(member => member.IsNotSent).ToList();
+
+    /// <summary>Try again (<paramref name="again"/>) or Delete on every one of <see cref="NotSent"/>.</summary>
+    public async Task UnsentAllAsync(MessageItemViewModel item, bool again)
+    {
+        foreach (var member in NotSent(item)) await UnsentAsync(member, again);
+    }
 
     public bool CanDeleteForMe(MessageItemViewModel item) => !item.IsNotice && item.Members.All(member => member.Row is { IsDeleting: false, SendError: null });
 
-    /// <summary>The user's own reaction on the message, if any.</summary>
-    public static string? OwnReaction(MessageItemViewModel item) => item.Row?.Reactions.FirstOrDefault(reaction => reaction.Sender.IsMe)?.Emoji;
+    /// <summary>The user's own reaction on the message, or on the whole grid for an album bubble, if any.</summary>
+    public static string? OwnReaction(MessageItemViewModel item) =>
+        item.IsAlbum ? ConversationAlbums.OwnGridReaction(AlbumRows(item))
+        : item.Row?.Reactions.FirstOrDefault(reaction => reaction.Sender.IsMe)?.Emoji;
 
-    /// <summary>React with <paramref name="emoji"/>; the user's own reaction again takes it away, as on the phone.</summary>
+    private static List<MessageRow> AlbumRows(MessageItemViewModel item) =>
+        item.Members.Select(member => member.Row).OfType<MessageRow>().ToList();
+
+    /// <summary>
+    /// React with <paramref name="emoji"/>; the user's own reaction again takes it away, as on the phone.
+    /// A grid's reaction is the whole album's, on its header, as the phone reacts to a grid (d9 retest).
+    /// </summary>
     public Task ReactAsync(MessageItemViewModel item, string emoji)
     {
         if (!CanReactTo(item)) return Task.CompletedTask;
         var shown = OwnReaction(item) == emoji ? string.Empty : emoji;
-        return ChangeAsync(item, ChangeKind.React, id => _engine.ReactAsync(id, shown));
+        return item.IsAlbum
+            ? ChangeAsync(item, ChangeKind.React, id => _engine.ReactAlbumAsync(id, shown))
+            : ChangeAsync(item, ChangeKind.React, id => _engine.ReactAsync(id, shown));
     }
 
     /// <summary>The bubble being edited: a read-only copy shows above the blurred list, next to the box (UX-CHAT-43).</summary>
@@ -207,8 +240,12 @@ public sealed partial class EngineConversationViewModel
     });
 }
 
-/// <summary>The conversation bar's words after a change (UX-CTRL-08): with Undo for a delete for me (its messages, a grid's several), or an error.</summary>
-public sealed record ChangeNotice(string Text, IReadOnlyList<long>? Undo = null, bool IsError = false)
+/// <summary>
+/// The conversation bar's words after a change (UX-CTRL-08): with Undo for a delete for me (its
+/// messages, a grid's several), or an error. <paramref name="Saved"/>: a file Save all made, so the
+/// bar has "Open folder", which shows it in its folder (d9 retest).
+/// </summary>
+public sealed record ChangeNotice(string Text, IReadOnlyList<long>? Undo = null, bool IsError = false, string? Saved = null)
 {
     public bool CanUndo => Undo is { Count: > 0 };
 }

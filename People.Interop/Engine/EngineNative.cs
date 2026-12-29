@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 16;
+    public const uint ExpectedAbiVersion = 17;
 
     static EngineNative()
     {
@@ -142,6 +142,10 @@ internal static unsafe partial class EngineNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_react(EngineHandle engine, long message, string emoji, ulong requestId);
 
+    /// <summary>The user's reaction to the whole album <paramref name="item"/> is in, by its header (ABI 17, d9 retest).</summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_react_album(EngineHandle engine, long item, string emoji, ulong requestId);
+
     /// <summary>The user's new words for their own text (ABI 12). Answers <c>{"done": …, "why": …}</c>; TooLarge: too long.</summary>
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_edit(EngineHandle engine, long message, string text, ulong requestId);
@@ -177,6 +181,22 @@ internal static unsafe partial class EngineNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_send_media(
         EngineHandle engine, long chat, string path, string folder, string options, byte* thumbnail, nuint thumbnailLength, ulong requestId);
+
+    /// <summary>
+    /// A photo or video stored before its copies are made (ABI 17, d9 retest): <c>path</c> is the user's own
+    /// file, only named for its type. Answers <c>{"id": …}</c>; the file follows with <see cref="pe_media_ready"/>.
+    /// </summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_start_media(
+        EngineHandle engine, long chat, string path, string folder, string options, byte* thumbnail, nuint thumbnailLength, ulong requestId);
+
+    /// <summary>
+    /// The file of a message <see cref="pe_start_media"/> stored (ABI 17), with the arguments of
+    /// <see cref="pe_send_media"/>. Answers <c>{"stored": …}</c>: false when the user deleted it meanwhile.
+    /// </summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_media_ready(
+        EngineHandle engine, long message, string path, string folder, string options, byte* thumbnail, nuint thumbnailLength, ulong requestId);
 
     /// <summary>A new album of 2 to 30 photos and videos (ABI 14). Answers <c>{"album": …}</c>.</summary>
     [LibraryImport(DllName)]

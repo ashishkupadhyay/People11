@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using H.NotifyIcon;
 using Microsoft.UI.Xaml;
@@ -283,6 +284,12 @@ public class TrayIconService : ITrayIconService
             try
             {
                 window.BringToFront();
+                // Another dialog open (Message info, Forward): ShowAsync threw COMException 0x80000019 and the
+                // question never showed (d9 retest, 29 Dec 01:40). Quit was asked for, so that one closes
+                // first, as its Cancel would; the test window showed the question then comes at once.
+                var others = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+                    .Select(popup => popup.Child).OfType<ContentDialog>().ToList();
+                foreach (var other in others) other.Hide();
                 var dialog = new ContentDialog
                 {
                     XamlRoot = root,
@@ -293,12 +300,15 @@ public class TrayIconService : ITrayIconService
                     CloseButtonText = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.CancelButton),
                     DefaultButton = ContentDialogButton.Close,
                 };
-                if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+                var answer = await dialog.ShowAsync();
+                _logger.LogInformation("The quit question showed ({Others} other dialogs closed first): {Answer}", others.Count,
+                    answer == ContentDialogResult.Primary ? "quit" : "stay");
+                if (answer != ContentDialogResult.Primary) return;
             }
             catch (Exception ex)
             {
-                // Another dialog is open: the user is busy there, so People doesn't quit under it.
-                _logger.LogInformation("The quit question couldn't show: {Kind}", ex.GetType().Name);
+                // Something is still on its way and the question couldn't show: People never quits without it.
+                _logger.LogInformation("The quit question couldn't show: {Kind} 0x{Code:X8}; People stays", ex.GetType().Name, ex.HResult);
                 return;
             }
             finally

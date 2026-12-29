@@ -41,9 +41,10 @@ public static class EmojiData
         { "Flags", "🚩" }
     };
 
-    private static List<EmojiItem>? _allEmojis;
+    /// <summary>Built once, on whichever thread asks first (the catalogue's load runs off the UI thread).</summary>
+    private static readonly Lazy<List<EmojiItem>> _allEmojis = new(BuildEmojiCatalog);
 
-    public static IReadOnlyList<EmojiItem> AllEmojis => _allEmojis ??= BuildEmojiCatalog();
+    public static IReadOnlyList<EmojiItem> AllEmojis => _allEmojis.Value;
 
     private static List<EmojiItem> BuildEmojiCatalog()
     {

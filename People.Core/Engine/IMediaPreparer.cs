@@ -37,6 +37,20 @@ public interface IMediaPreparer
     /// </summary>
     Task<(string Frame, long DurationMs)?> PreviewAsync(AttachedFile video, CancellationToken ct = default);
 
+    /// <summary>
+    /// The sides a photo's or video's bubble takes before its copies are made (d9 retest): a photo's
+    /// standard copy's, read from the file's header only, a video's as it shows. Null when Windows can't
+    /// tell; the bubble then takes its sides with the copy. Off the UI thread, in a few milliseconds.
+    /// </summary>
+    Task<(int Width, int Height)?> SidesAsync(AttachedFile file, CancellationToken ct = default) => Task.FromResult<(int, int)?>(null);
+
+    /// <summary>
+    /// A document's picture for the panel (d9 retest): a PDF's first page, else the picture Windows'
+    /// shell has for the file (Word, PowerPoint and so on), as an image beside the app's temporary
+    /// files; null when there is none but the file type's icon. Off the UI thread.
+    /// </summary>
+    Task<string?> DocumentPreviewAsync(AttachedFile document, CancellationToken ct = default) => Task.FromResult<string?>(null);
+
     /// <summary>A new path in the app's own temporary folder for a file the app writes to send, such as a pasted picture.</summary>
     string NewPath(string extension);
 }

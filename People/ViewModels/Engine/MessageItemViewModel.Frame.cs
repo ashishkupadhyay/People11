@@ -29,6 +29,8 @@ public sealed partial class MessageItemViewModel
     private async void ShowFrame()
     {
         if (!IsVideo || FilePath is not { } video || _frameOf == video || _host.Frames is not { } frames || Row is not { } row) return;
+        // The user's own video while its copy is made: the panel's frame shows (EngineMedia.PreparingFrame).
+        if (!_host.Media.Holds(video)) return;
         _frameOf = video;
         try
         {

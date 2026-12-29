@@ -215,4 +215,27 @@ public sealed class ConversationLayoutTests
         Assert.AreEqual("| 1<> | 2<>", Shape(ConversationLayout.Build(rows, MessagePlace.Start, 0, true, india)));
         Assert.AreEqual("| 1<> 2<>", Shape(ConversationLayout.Build(rows, MessagePlace.Start, 0, true, Zone)));
     }
+
+    [TestMethod]
+    public void GridReactions_AreTheAlbumsOnceAndTheUsersOwnIsFound()
+    {
+        PersonRow me = new(0, null, null, true);
+        PersonRow ben = new(7, null, "Ben", true);
+        ReactionRow[] grid = [new("x", 5, ben), new("y", 6, me)];
+        var album = new[] { Photo(1, Day, "A") with { AlbumReactions = grid }, Photo(2, Day + 1, "A") with { AlbumReactions = grid }, Photo(3, Day + 2, "A") };
+
+        Assert.HasCount(2, ConversationAlbums.GridReactions(album), "every item carries them; taken once (d9 retest)");
+        Assert.AreEqual("y", ConversationAlbums.OwnGridReaction(album));
+        Assert.IsEmpty(ConversationAlbums.GridReactions([Photo(4, Day, "B")]));
+    }
+
+    [TestMethod]
+    public void SeenTiles_TheFirstFourShowTheRestAreBehindPlusN()
+    {
+        var (shown, behind) = ConversationAlbums.SeenTiles(new[] { 1, 2, 3, 4, 5, 6 });
+
+        CollectionAssert.AreEqual(new[] { 1, 2, 3, 4 }, shown.ToArray());
+        CollectionAssert.AreEqual(new[] { 5, 6 }, behind.ToArray(), "they download too when the grid is seen (G)");
+        Assert.IsEmpty(ConversationAlbums.SeenTiles(new[] { 1, 2 }).Behind);
+    }
 }
