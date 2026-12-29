@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using Concentus.Common;
 using Concentus.Enums;
 using Concentus.Oggfile;
@@ -168,11 +169,48 @@ public sealed class VoiceNoteWriter : IAudioSink, IDisposable
         {
             if (_finished is not null) return _finished;
             _ogg.Finish();
-            // Without Concentus's empty last packet, which stopped Windows' player early (OggEnd).
-            _finished = OggEnd.Fix(_stream.ToArray());
+            _finished = WithoutEmptyEnd(_stream.ToArray());
             _stream.SetLength(0);
             return _finished;
         }
+    }
+
+    /// <summary>
+    /// Concentus.Oggfile 1.0.7's <c>OpusOggWriteStream.Finish</c> ends the stream with one more page that
+    /// holds a single empty packet. An Opus packet has at least one byte (RFC 6716, 3.1), and Windows'
+    /// decoder stopped the note about 4 s early on it (d9 retest). So the note ends on the page before
+    /// instead: it has the same granule position, so the same length.
+    /// </summary>
+    private static byte[] WithoutEmptyEnd(byte[] ogg)
+    {
+        int before = -1, last = -1;
+        for (var at = 0; at + 27 <= ogg.Length;)
+        {
+            int segments = ogg[at + 26];
+            var next = at + 27 + segments;
+            for (var i = 0; i < segments && at + 27 + i < ogg.Length; i++) next += ogg[at + 27 + i];
+            (before, last) = (last, at);
+            at = next;
+        }
+        var emptyEnd = before >= 0 && ogg.Length - last == 28 && (ogg[last + 5] & 0x04) != 0 && ogg[last + 26] == 1 && ogg[last + 27] == 0;
+        if (!emptyEnd) return ogg;
+        var ended = ogg[..last];
+        ended[before + 5] |= 0x04; // the end of the stream
+        ended.AsSpan(before + 22, 4).Clear();
+        BinaryPrimitives.WriteUInt32LittleEndian(ended.AsSpan(before + 22), OggCrc(ended.AsSpan(before)));
+        return ended;
+    }
+
+    /// <summary>Ogg's page CRC: polynomial 0x04C11DB7, not reflected, over the page with its CRC field at 0.</summary>
+    private static uint OggCrc(ReadOnlySpan<byte> page)
+    {
+        uint crc = 0;
+        foreach (var b in page)
+        {
+            crc ^= (uint)b << 24;
+            for (var bit = 0; bit < 8; bit++) crc = (crc & 0x80000000) != 0 ? (crc << 1) ^ 0x04C11DB7 : crc << 1;
+        }
+        return crc;
     }
 
     /// <summary>

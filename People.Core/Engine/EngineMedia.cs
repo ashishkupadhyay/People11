@@ -91,11 +91,8 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// </summary>
     public void Preparing(long message, string path, string? frame = null) => _preparing[message] = (path, frame);
 
-    /// <summary>The file the bubble shows while message <paramref name="message"/>'s copy is made; null when none.</summary>
-    public string? PreparingPath(long message) => _preparing.TryGetValue(message, out var file) ? file.Path : null;
-
-    /// <summary>The panel's frame of a video whose copy is being made; null when none.</summary>
-    public string? PreparingFrame(long message) => _preparing.TryGetValue(message, out var file) ? file.Frame : null;
+    /// <summary>The file the bubble shows while message <paramref name="message"/>'s copy is made, and a video's frame of it; null when none.</summary>
+    public (string Path, string? Frame)? PreparingFile(long message) => _preparing.TryGetValue(message, out var file) ? file : null;
 
     /// <summary>The copy of message <paramref name="message"/> is here, or it went: its own file shows.</summary>
     public void Prepared(long message) => _preparing.TryRemove(message, out _);

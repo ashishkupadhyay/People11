@@ -233,9 +233,25 @@ public static class ChatRowText
         var line = ReactionLine(row, reaction, text, Mark);
         var at = line.IndexOf(Mark, StringComparison.Ordinal);
         if (at < 0) return (line, MessageKind.Text, string.Empty);
-        var target = Body(reaction.Kind, reaction.Text, reaction.FileName, reaction.DurationMs, text);
-        return (line[..at], reaction.Kind, target + line[(at + Mark.Length)..]);
+        return (line[..at], ReactedKind(reaction), Target(reaction, text) + line[(at + Mark.Length)..]);
     }
+
+    /// <summary>
+    /// What a reaction is to, for its icon: a whole grid has the photo's, or the video's when it holds
+    /// only videos, as the phone has it (d10 test of 2026-12-29: "🖼 6 photos").
+    /// </summary>
+    private static MessageKind ReactedKind(PreviewReaction reaction) => reaction.Album switch
+    {
+        { Photos: > 0 } => MessageKind.Image,
+        { Videos: > 0 } => MessageKind.Video,
+        _ => reaction.Kind,
+    };
+
+    /// <summary>The words of what a reaction is to: a grid counted ("6 photos"), else as it would read as the newest message.</summary>
+    private static string Target(PreviewReaction reaction, Func<string, string> text) =>
+        reaction.Album is { } album && album.Photos + album.Videos > 0
+            ? AlbumCount(album.Photos, album.Videos, text)
+            : Body(reaction.Kind, reaction.Text, reaction.FileName, reaction.DurationMs, text);
 
     /// <summary>
     /// The filled icon of the row's preview (<see cref="PeopleIcons"/>): of the newest message, or of
@@ -246,7 +262,7 @@ public static class ChatRowText
     public static string PreviewIcon(ChatRow row, Func<string, string> text)
     {
         if (row.Preview is not { } preview) return string.Empty;
-        if (preview.Reaction is { } reaction) return Icon(reaction.Kind, reaction.Text, mine: !reaction.ByMe, text);
+        if (preview.Reaction is { } reaction) return Icon(ReactedKind(reaction), reaction.Text, mine: !reaction.ByMe, text);
         if (preview.Revoked || NoticeLine(preview) is not null) return string.Empty;
         // An album with photos has the photo's icon, also when its newest item is a video (WhatsApp Web).
         return Icon(AlbumLine(preview, text) is not null && preview.Album!.Photos > 0 ? MessageKind.Image : preview.Kind, preview.Text, preview.Sender.IsMe, text);
@@ -272,7 +288,7 @@ public static class ChatRowText
     /// </summary>
     private static string ReactionLine(ChatRow row, PreviewReaction reaction, Func<string, string> text, string? target = null)
     {
-        target ??= Body(reaction.Kind, reaction.Text, reaction.FileName, reaction.DurationMs, text);
+        target ??= Target(reaction, text);
         var culture = CultureInfo.CurrentCulture;
         if (reaction.ByMe) return string.Format(culture, text(YouReacted), reaction.Emoji, target);
         if (row.Kind == ChatKind.Person) return string.Format(culture, text(SomeoneReacted), reaction.Emoji, target);

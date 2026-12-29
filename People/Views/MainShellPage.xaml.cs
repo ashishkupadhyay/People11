@@ -93,6 +93,7 @@ public sealed partial class MainShellPage : Page
     /// <summary>Where the reaction panel's emoji pictures are drawn, off screen, for as long as the window lives (EmojiImages).</summary>
     private Canvas? _emojiHost;
 
+
     /// <summary>
     /// The reaction panel's emoji pictures (UX-CHAT-109): loaded soon after the start, so "+" finds them;
     /// made in a quiet moment if there are none, in the shell, so leaving the chat page doesn't stop it,
@@ -105,24 +106,7 @@ public sealed partial class MainShellPage : Page
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_emojiHost, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
         Grid.SetRowSpan(_emojiHost, Math.Max(1, ShellRoot.RowDefinitions.Count));
         ShellRoot.Children.Add(_emojiHost);
-        var load = DispatcherQueue.CreateTimer();
-        load.Interval = TimeSpan.FromSeconds(EmojiLoadAfterS);
-        load.IsRepeating = false;
-        load.Tick += (_, _) => _ = People.Controls.EmojiImages.LoadAsync(XamlRoot);
-        load.Start();
-        var make = DispatcherQueue.CreateTimer();
-        make.Interval = TimeSpan.FromSeconds(EmojiMakeAfterS);
-        make.IsRepeating = false;
-        make.Tick += (_, _) =>
-        {
-            if (_emojiHost is not { } host) return;
-            People.Controls.EmojiImages.MakeInBackground(host);
-            XamlRoot.Changed += (root, _) =>
-            {
-                if (root.IsHostVisible) People.Controls.EmojiImages.Resume();
-            };
-        };
-        make.Start();
+        People.Controls.EmojiImages.Start(_emojiHost, TimeSpan.FromSeconds(EmojiLoadAfterS), TimeSpan.FromSeconds(EmojiMakeAfterS));
     }
 
     /// <summary>Seconds after the shell loads: the pictures' load (about 0.2 s off the UI thread), and their make if missing.</summary>

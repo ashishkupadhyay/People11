@@ -327,6 +327,22 @@ public sealed class ChatRowTextTests
         Assert.IsNull(ChatRowText.ReactionParts(Row(preview: last), Text));
     }
 
+    /// <summary>
+    /// d10 test of 2026-12-29: a reaction to a whole grid reads as the phone has it, with the photo's icon:
+    /// "You reacted 😮 to "🖼 6 photos""; a grid of videos only has the video's icon.
+    /// </summary>
+    [TestMethod]
+    public void ReactionParts_AGridIsCounted()
+    {
+        var last = Message(MessageKind.Text, Me, "see you");
+        var grid = last with { Reaction = new PreviewReaction("😮", true, null, MessageKind.Missing, null, Album: new PreviewAlbum(6, 0)) };
+        Assert.AreEqual(("You reacted 😮 to \"", MessageKind.Image, "6 photos\""), ChatRowText.ReactionParts(Row(preview: grid), Text));
+        Assert.AreEqual(PeopleIcons.ListPreview(MessageKind.Image), ChatRowText.PreviewIcon(Row(preview: grid), Text));
+        Assert.AreEqual("You reacted 😮 to \"6 photos\"", ChatRowText.PreviewLine(Row(preview: grid), Text));
+        var videos = last with { Reaction = new PreviewReaction("❤", false, "Ana", MessageKind.Missing, null, Album: new PreviewAlbum(0, 2)) };
+        Assert.AreEqual(("Ana reacted ❤ to \"", MessageKind.Video, "2 videos\""), ChatRowText.ReactionParts(Row(ChatKind.Group, preview: videos), Text));
+    }
+
     /// <summary>D2b test, look 7: a played voice note's microphone is blue in the list, as on the phone.</summary>
     [TestMethod]
     public void PreviewPlayed_OnlyForAPlayedVoiceNote()

@@ -67,6 +67,11 @@ public sealed class EmojiImages
     private static bool _drawing;
     private static Canvas? _host;
     private static string? _fixedPart;
+    /// <summary>
+    /// <see cref="Start"/>'s two timers. Kept here: a timer held only in a local is collected with its Tick
+    /// and never fires (d10 test of 2026-12-29: in the app the make never started; a test window proved it).
+    /// </summary>
+    private static DispatcherQueueTimer? _loadTimer, _makeTimer;
 
     private readonly Dictionary<string, int> _places;
     private readonly Dictionary<string, WriteableBitmap> _pictures = [];
@@ -174,6 +179,38 @@ public sealed class EmojiImages
         {
             Measured?.Invoke(LastResult, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds, SizeKb(file));
         }
+    }
+
+    /// <summary>
+    /// The shell's start of the pictures, once per process: their load <paramref name="loadAfter"/> after,
+    /// so "+" finds them, and their make <paramref name="makeAfter"/> after if they are missing, carried on
+    /// each time the window shows again after it was hidden.
+    /// </summary>
+    public static void Start(Canvas host, TimeSpan loadAfter, TimeSpan makeAfter)
+    {
+        if (_makeTimer is not null) return;
+        _loadTimer = Once(host.DispatcherQueue, loadAfter, () => _ = LoadAsync(host.XamlRoot));
+        _makeTimer = Once(host.DispatcherQueue, makeAfter, () =>
+        {
+            if (host.XamlRoot is not { } root) return;
+            // In the log too, so a make that never starts shows (d10 test: there was no line at all).
+            if (_ready is null) Measured?.Invoke("make starts", 0, 0);
+            MakeInBackground(host);
+            root.Changed += (changed, _) =>
+            {
+                if (changed.IsHostVisible) Resume();
+            };
+        });
+    }
+
+    private static DispatcherQueueTimer Once(DispatcherQueue queue, TimeSpan after, Action tick)
+    {
+        var timer = queue.CreateTimer();
+        timer.Interval = after;
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => tick();
+        timer.Start();
+        return timer;
     }
 
     /// <summary>

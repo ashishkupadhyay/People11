@@ -117,7 +117,9 @@ public sealed record PreviewNotice(long TsMs, JsonElement Details, IReadOnlyList
 /// </summary>
 /// <param name="Name">Who reacted, for someone else: the first name from the contacts, or their own.</param>
 /// <param name="Kind">The kind of the message reacted to; <paramref name="Text"/> its words, if any.</param>
-public sealed record PreviewReaction(string Emoji, bool ByMe, string? Name, MessageKind Kind, string? Text, string? FileName = null, long? DurationMs = null);
+/// <param name="Album">For a reaction to a whole grid, its photos and videos ("6 photos", d10 test of 2026-12-29).</param>
+public sealed record PreviewReaction(string Emoji, bool ByMe, string? Name, MessageKind Kind, string? Text, string? FileName = null, long? DurationMs = null,
+    PreviewAlbum? Album = null);
 
 /// <summary>One row of the chat list.</summary>
 /// <param name="LastTsMs">The preview's time; without one, the last time something happened.</param>

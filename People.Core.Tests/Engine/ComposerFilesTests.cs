@@ -128,7 +128,7 @@ public sealed class ComposerFilesTests
 
         Assert.AreEqual(0, preparedAtFirstBubble, "the bubble shows before Windows makes the copy (d9 retest)");
         Assert.AreEqual(@"C:\made-up\one.jpg", engine.FilesStarted[0].File.Path, "the user's own file meanwhile");
-        Assert.AreEqual(@"C:\made-up\one.jpg", media.PreparingPath(engine.FilesStarted[0].Id));
+        Assert.AreEqual(@"C:\made-up\one.jpg", media.PreparingFile(engine.FilesStarted[0].Id)?.Path);
         Assert.AreEqual(engine.FilesStarted[0].File.Album, engine.FilesStarted[1].File.Album, "one album from the start");
         Assert.AreEqual(@"C:\made-up\one.jpg.standard.jpg", engine.FilesSent[0].File.Path, "then its copy goes");
         CollectionAssert.AreEqual(new[] { "one.jpg", "two.mp4" }, preparer.Prepared);
@@ -146,8 +146,8 @@ public sealed class ComposerFilesTests
         string? frameAtBubble = null, photoFrameAtBubble = "unset";
         composer.Sent += (_, id) =>
         {
-            if (id == engine.FilesStarted[0].Id) photoFrameAtBubble = media.PreparingFrame(id);
-            else frameAtBubble = media.PreparingFrame(id);
+            if (id == engine.FilesStarted[0].Id) photoFrameAtBubble = media.PreparingFile(id)?.Frame;
+            else frameAtBubble = media.PreparingFile(id)?.Frame;
         };
 
         await composer.SendFilesAsync();

@@ -557,11 +557,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
         if (path is not null && !System.IO.File.Exists(path)) path = null;
         // The user's own photo or video while its copy is made (d9 retest): their file shows, with the ring;
         // a video shows the panel's frame of it, never one made beside their file.
-        var preparing = false;
-        if (IsMine && path is null && media.Uploading && _host.Media.PreparingPath(row.Id) is { } own && System.IO.File.Exists(own))
+        (string Path, string? Frame)? preparing = null;
+        if (IsMine && path is null && media.Uploading && _host.Media.PreparingFile(row.Id) is { } own && System.IO.File.Exists(own.Path))
         {
-            path = own;
-            preparing = true;
+            path = own.Path;
+            preparing = own;
         }
         else if (IsMine && path is not null) _host.Media.Prepared(row.Id);
         FilePath = path;
@@ -572,9 +572,9 @@ public sealed partial class MessageItemViewModel : ObservableObject
         if (File != FileShow.Uploading) _uploadPhase = null;
         SharpPath = path is not null && HasPicture && !IsVideo && EngineMedia.MayDecode(media) ? path : null;
         IsTooLarge = path is not null && HasPicture && !IsVideo && SharpPath is null;
-        if (preparing)
+        if (preparing is { } file)
         {
-            VideoFramePath = IsVideo && _host.Media.PreparingFrame(row.Id) is { } frame && System.IO.File.Exists(frame) ? frame : null;
+            VideoFramePath = IsVideo && file.Frame is { } frame && System.IO.File.Exists(frame) ? frame : null;
         }
         else
         {

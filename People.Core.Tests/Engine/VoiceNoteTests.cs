@@ -74,8 +74,11 @@ public sealed class VoiceNoteTests
         Assert.AreEqual(2.0, writer.Length.TotalSeconds, 0.01, "nothing is taken after the end");
     }
 
-    /// <summary>The Ogg pages of <paramref name="ogg"/>: each one's flags and granule position.</summary>
-    /// <summary>The note's pages; each page's CRC must hold, and no packet may be empty (d9 retest: Windows stopped on one).</summary>
+    /// <summary>
+    /// The Ogg pages of <paramref name="ogg"/>, each one's flags and granule position. Each page's CRC
+    /// must hold, and no packet may be empty: Concentus.Oggfile 1.0.7 ends a stream with an empty one,
+    /// and Windows stopped notes early on it (d9 retest).
+    /// </summary>
     private static List<(byte Flags, long Granule)> Pages(byte[] ogg)
     {
         var pages = new List<(byte, long)>();
@@ -94,37 +97,26 @@ public sealed class VoiceNoteTests
                 Assert.AreNotEqual(0, packet, $"an empty packet on page {pages.Count}");
                 packet = 0;
             }
-            Assert.IsTrue(OggEnd.CrcHolds(ogg.AsSpan(at, 27 + segments + body)), $"page {pages.Count}'s CRC");
+            Assert.IsTrue(CrcHolds(ogg.AsSpan(at, 27 + segments + body)), $"page {pages.Count}'s CRC");
             pages.Add((ogg[at + 5], BitConverter.ToInt64(ogg, at + 6)));
             at += 27 + segments + body;
         }
         return pages;
     }
 
-    [TestMethod]
-    public void OggEnd_ANoteWithAnEmptyLastPage_EndsOnThePageBefore()
+    /// <summary>Whether a page's CRC is right, by Ogg's own definition (RFC 3533: polynomial 0x04C11DB7, not reflected).</summary>
+    private static bool CrcHolds(ReadOnlySpan<byte> page)
     {
-        using var writer = new VoiceNoteWriter();
-        writer.Write(Tone(2, 16_000, 0.4f), 16_000);
-        var ogg = writer.Finish();
-        // As Concentus ended a note before the fix: one more page, only an empty packet, the stream's end.
-        var plain = ogg.ToArray();
-        var lastAt = plain.AsSpan().LastIndexOf("OggS"u8);
-        plain[lastAt + 5] &= 0xFB;
-        var empty = new byte[28];
-        "OggS"u8.CopyTo(empty);
-        empty[5] = 4;
-        plain.AsSpan(lastAt + 6, 16).CopyTo(empty.AsSpan(6));
-        empty[26] = 1;
-        var broken = plain.Concat(empty).ToArray();
-
-        Assert.IsTrue(OggEnd.NeedsFix(broken.AsSpan(Math.Max(0, broken.Length - 4096))));
-        var fixedOgg = OggEnd.Fix(broken);
-        Assert.IsFalse(OggEnd.NeedsFix(fixedOgg));
-        Assert.AreEqual(4, Pages(fixedOgg)[^1].Flags & 4, "the page before ends the stream now");
-        CollectionAssert.AreEqual(ogg, OggEnd.Fix(ogg), "a note without one stays as it is");
+        var copy = page.ToArray();
+        copy.AsSpan(22, 4).Clear();
+        uint crc = 0;
+        foreach (var b in copy)
+        {
+            crc ^= (uint)b << 24;
+            for (var bit = 0; bit < 8; bit++) crc = (crc & 0x80000000) != 0 ? (crc << 1) ^ 0x04C11DB7 : crc << 1;
+        }
+        return BitConverter.ToUInt32(page[22..26]) == crc;
     }
-
     [TestMethod]
     [DataRow(7.0)]
     [DataRow(31.5)]

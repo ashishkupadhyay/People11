@@ -144,8 +144,8 @@ public static class ReceivedFileLauncher
     }
 
     /// <summary>
-    /// Deletes every copy made for opening files (this session's and any left by a crash),
-    /// plus the old %TEMP%\People\Media copies from before SEC-FILE-06. Called at startup and exit.
+    /// Deletes every copy made for opening files (this session's and any left by a crash).
+    /// Called at startup and exit.
     /// Files still open in another app are skipped and removed next time.
     /// </summary>
     public static void CleanUp(ILogger? logger, bool keepCurrentSession = false)
@@ -168,8 +168,6 @@ public static class ReceivedFileLauncher
         {
             TryDeleteTree(OpenRoot, logger);
         }
-
-        TryDeleteTree(Path.Combine(Path.GetTempPath(), "People", "Media"), logger);
     }
 
     private static string CopyForLaunch(string sourcePath, string? name)
