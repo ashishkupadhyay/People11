@@ -384,7 +384,8 @@
   <data name="EngineRowUnread" xml:space="preserve"><value>{0} unread</value></data>
   <data name="EngineRowMarkedUnread" xml:space="preserve"><value>Marked unread</value></data>
   <data name="EngineRowPinned" xml:space="preserve"><value>Pinned</value></data>
-  <data name="EngineRowMuted" xml:space="preserve"><value>Muted</value></data>
+  <data name="EngineRowMutedAlways" xml:space="preserve"><value>Muted always</value><comment>A muted chat row: the bell's tooltip and part of Narrator's name (UX-CHAT-41)</comment></data>
+  <data name="EngineRowMutedUntil" xml:space="preserve"><value>Muted until {0}</value><comment>The same for a mute that ends: {0} the time, with the date when it isn't today</comment></data>
   <data name="EngineStartingRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Opening your chats</value></data>
   <data name="EngineLinkTitle.Text" xml:space="preserve"><value>Link this PC to WhatsApp</value></data>
   <data name="EngineLinkSteps.Text" xml:space="preserve"><value>On your phone, open WhatsApp, go to Settings, then Linked devices, then Link a device, and scan this code. The preview is a linked device of its own, next to the one People already uses.</value></data>
@@ -703,6 +704,24 @@
   <data name="EngineRefusedStar" xml:space="preserve"><value>Couldn&apos;t star this message.</value></data>
   <data name="EngineRefusedPin" xml:space="preserve"><value>Couldn&apos;t pin this message.</value></data>
   <data name="EngineRefusedUnpin" xml:space="preserve"><value>Couldn&apos;t unpin this message.</value></data>
+  <data name="EngineChatMenuMute.Text" xml:space="preserve"><value>Mute notifications</value><comment>The chat row's menu (UX-CHAT-41, plan-09 E1): opens the three lengths below</comment></data>
+  <data name="EngineChatMute8Hours.Text" xml:space="preserve"><value>8 hours</value></data>
+  <data name="EngineChatMuteWeek.Text" xml:space="preserve"><value>1 week</value></data>
+  <data name="EngineChatMuteAlways.Text" xml:space="preserve"><value>Always</value></data>
+  <data name="EngineChatMenuUnmute.Text" xml:space="preserve"><value>Unmute notifications</value><comment>The same menu on a muted chat</comment></data>
+  <data name="EngineChatMenuUnmute.KeyboardAcceleratorTextOverride" xml:space="preserve"><value>Ctrl+Shift+M</value><comment>The shortcut of Mute and Unmute in the chat list (UX-KBD-04); localise where the key differs (UX-KBD-06)</comment></data>
+  <data name="EngineChatMenuMute.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.AcceleratorKey" xml:space="preserve"><value>Ctrl+Shift+M</value><comment>What Narrator says for Mute's shortcut (UX-KBD-05)</comment></data>
+  <data name="EngineChatMenuUnmute.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.AcceleratorKey" xml:space="preserve"><value>Ctrl+Shift+M</value><comment>What Narrator says for Unmute's shortcut (UX-KBD-05)</comment></data>
+  <data name="EngineChatMuted8Hours" xml:space="preserve"><value>Chat muted for 8 hours</value><comment>The chat list's bar after a mute, with Undo (UX-CTRL-08 catalogue)</comment></data>
+  <data name="EngineChatMutedWeek" xml:space="preserve"><value>Chat muted for 1 week</value></data>
+  <data name="EngineChatMutedAlways" xml:space="preserve"><value>Chat muted (Always)</value></data>
+  <data name="EngineGroupMuted8Hours" xml:space="preserve"><value>Group muted for 8 hours</value><comment>The same for a group</comment></data>
+  <data name="EngineGroupMutedWeek" xml:space="preserve"><value>Group muted for 1 week</value></data>
+  <data name="EngineGroupMutedAlways" xml:space="preserve"><value>Group muted (Always)</value></data>
+  <data name="EngineChatUnmuted" xml:space="preserve"><value>Chat unmuted</value><comment>The chat list's bar after an unmute, with Undo</comment></data>
+  <data name="EngineGroupUnmuted" xml:space="preserve"><value>Group unmuted</value></data>
+  <data name="EngineRefusedMute" xml:space="preserve"><value>Couldn&apos;t mute this chat.</value><comment>The chat list's bar when the core gave up on a mute; the chat shows as it was (REL-SEND-05)</comment></data>
+  <data name="EngineRefusedUnmute" xml:space="preserve"><value>Couldn&apos;t unmute this chat.</value></data>
   <data name="EnginePinBarName" xml:space="preserve"><value>Pinned message, {0}: {1}</value><comment>Narrator&apos;s name for the pinned bar under the header: {0} the sender, {1} the words</comment></data>
   <data name="EnginePinBarNameOf" xml:space="preserve"><value>Pinned message {2} of {3}, {0}: {1}</value><comment>The same with two to four pins: {2} which one, {3} how many</comment></data>
   <data name="EngineAlbumName" xml:space="preserve"><value>Album, {0}. {1}</value><comment>Narrator's name for an album bubble (D4a): {0} its count, as "8 photos"; {1} its newest item as Narrator reads a photo</comment></data>

@@ -54,6 +54,7 @@
                 <Grid MinWidth="72" MaxWidth="{x:Bind BubbleMaxWidth, Mode=OneWay}">
                     <!-- The bubble; a picture without words is its own bubble (UX-CHAT-37). -->
                     <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="{x:Bind helpers:EngineBubbleShape.Corners(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}"
+                            BorderBrush="{ThemeResource EngineBubbleLineBrush}" BorderThickness="{ThemeResource EngineTheirBubbleLine}"
                             Visibility="{x:Bind IsFramed, Mode=OneWay}" />
                     <StackPanel Spacing="4" Margin="{x:Bind helpers:EngineBubbleShape.Inside(IsFrameless), Mode=OneWay}">
                         <!-- "~name" with the number at the right, as on the phone; the name gives way first (C3c retest). -->
@@ -353,6 +354,7 @@
                 <Grid MinWidth="72" MaxWidth="{x:Bind BubbleMaxWidth, Mode=OneWay}">
                     <!-- The bubble; a picture without words is its own bubble (UX-CHAT-37). -->
                     <Border Background="{ThemeResource OutgoingBubbleBrush}" CornerRadius="{x:Bind helpers:EngineBubbleShape.Corners(IsMine, StartsRun, EndsRun, IsFrameless), Mode=OneWay}"
+                            BorderBrush="{ThemeResource EngineBubbleLineBrush}" BorderThickness="{ThemeResource EngineMyBubbleLine}"
                             Visibility="{x:Bind IsFramed, Mode=OneWay}" />
                     <StackPanel Spacing="4" Margin="{x:Bind helpers:EngineBubbleShape.Inside(IsFrameless), Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="4" x:Name="ForwardedOut" x:Load="{x:Bind HasForwarded, Mode=OneWay}">

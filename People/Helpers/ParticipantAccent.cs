@@ -219,9 +219,15 @@ public static class ParticipantAccent
         }
     }
 
+    /// <summary>
+    /// In a contrast theme, names and pictures take Windows' colours from their control and their
+    /// bubble, as the rest of the text does (UX-COLOR-16): a colour per person isn't one of its pairs.
+    /// </summary>
+    private static bool Plain(string? seed) => string.IsNullOrWhiteSpace(seed) || People.Services.ThemeService.IsContrastOn;
+
     private static void ApplyAvatar(PersonPicture pp, string? seed, bool isDark)
     {
-        if (string.IsNullOrWhiteSpace(seed))
+        if (Plain(seed))
         {
             pp.ClearValue(Control.BackgroundProperty);
             pp.ClearValue(Control.ForegroundProperty);
@@ -235,7 +241,7 @@ public static class ParticipantAccent
 
     private static void ApplyText(TextBlock tb, string? seed, bool isDark)
     {
-        if (string.IsNullOrWhiteSpace(seed))
+        if (Plain(seed))
         {
             tb.ClearValue(TextBlock.ForegroundProperty);
             return;
@@ -268,7 +274,7 @@ public static class ParticipantAccent
             return;
         }
 
-        if (!isOutgoing && isGroup && !string.IsNullOrWhiteSpace(seed))
+        if (!isOutgoing && isGroup && !Plain(seed))
         {
             int idx = ParticipantColorHelper.GetColorIndex(seed);
             border.BorderBrush = (isDark ? DarkNameTextBrushes : LightNameTextBrushes)[idx];
@@ -287,7 +293,7 @@ public static class ParticipantAccent
             return;
         }
 
-        if (!isOutgoing && isGroup && !string.IsNullOrWhiteSpace(seed))
+        if (!isOutgoing && isGroup && !Plain(seed))
         {
             int idx = ParticipantColorHelper.GetColorIndex(seed);
             tb.Foreground = (isDark ? DarkNameTextBrushes : LightNameTextBrushes)[idx];

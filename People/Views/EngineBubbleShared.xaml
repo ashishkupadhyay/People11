@@ -20,6 +20,9 @@
                 <SolidColorBrush x:Key="EnginePictureTextBrush" Color="White" />
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="#99000000" />
                 <SolidColorBrush x:Key="CallCardStrokeBrush" Color="Transparent" />
+                <SolidColorBrush x:Key="EngineBubbleLineBrush" Color="Transparent" />
+                <Thickness x:Key="EngineTheirBubbleLine">0</Thickness>
+                <Thickness x:Key="EngineMyBubbleLine">0</Thickness>
             </ResourceDictionary>
             <ResourceDictionary x:Key="Light">
                 <LinearGradientBrush x:Key="EnginePictureShadeBrush" StartPoint="0,0" EndPoint="0,1">
@@ -29,6 +32,9 @@
                 <SolidColorBrush x:Key="EnginePictureTextBrush" Color="White" />
                 <SolidColorBrush x:Key="EnginePictureShadeSolidBrush" Color="#99000000" />
                 <SolidColorBrush x:Key="CallCardStrokeBrush" Color="Transparent" />
+                <SolidColorBrush x:Key="EngineBubbleLineBrush" Color="Transparent" />
+                <Thickness x:Key="EngineTheirBubbleLine">0</Thickness>
+                <Thickness x:Key="EngineMyBubbleLine">0</Thickness>
             </ResourceDictionary>
             <ResourceDictionary x:Key="HighContrast">
                 <SolidColorBrush x:Key="EnginePictureShadeBrush" Color="{ThemeResource SystemColorWindowColor}" />
@@ -38,6 +44,11 @@
                 <SolidColorBrush x:Key="ReadTickBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                 <!-- A call's card: shades don't show in a contrast theme, so a line around it in the text colour (UX-CHAT-70). -->
                 <SolidColorBrush x:Key="CallCardStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                <!-- Both bubbles are the window's colour (ThemeService): a line around each in the text colour, the
+                     user's own twice as wide, and their side tell them apart (UX-COLOR-11). -->
+                <SolidColorBrush x:Key="EngineBubbleLineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                <Thickness x:Key="EngineTheirBubbleLine">1</Thickness>
+                <Thickness x:Key="EngineMyBubbleLine">2</Thickness>
             </ResourceDictionary>
         </ResourceDictionary.ThemeDictionaries>
 

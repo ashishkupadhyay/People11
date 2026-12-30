@@ -209,8 +209,9 @@ public sealed partial class EngineConversationViewModel
     /// <summary>The core's thread: WhatsApp refused changes, and what was there is back.</summary>
     private void OnChangeRefused(object? sender, IReadOnlyList<ChangeRefusal> refused) => _dispatcher.Enqueue(() =>
     {
-        // Only the open chat's: elsewhere the message simply shows as it was (REL-SEND-05).
-        if (refused.LastOrDefault(change => change.Chat == ChatId) is { } shown)
+        // Only the open chat's: elsewhere the message simply shows as it was (REL-SEND-05). A change
+        // to a chat is the chat list's to tell (E1).
+        if (refused.LastOrDefault(change => change.Chat == ChatId && !change.IsChatChange) is { } shown)
         {
             ChangeNoticed?.Invoke(this, new ChangeNotice(RefusedText(shown.Kind), IsError: true));
         }

@@ -58,4 +58,7 @@ internal sealed partial class FakeEngine
     public Task<bool> UnpinAsync(long message, CancellationToken ct = default) => Noted("unpin", message, string.Empty);
 
     public Task<bool> PinAlbumAsync(long item, long durationS, CancellationToken ct = default) => Noted("pin-album", item, durationS.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>Noted with the chat in place of the message.</summary>
+    public Task<bool> MuteAsync(long chat, long untilMs, CancellationToken ct = default) => Noted("mute", chat, untilMs.ToString(System.Globalization.CultureInfo.InvariantCulture));
 }

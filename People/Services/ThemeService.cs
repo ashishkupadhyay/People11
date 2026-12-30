@@ -151,10 +151,37 @@ public class ThemeService : IThemeService
         }
     }
 
+    /// <summary>
+    /// A Windows contrast theme is on (UX-COLOR-14): the brushes this service sets come from Windows' own
+    /// colours, and <see cref="Helpers.ParticipantAccent"/> leaves names and pictures to them (UX-COLOR-16).
+    /// </summary>
+    internal static bool IsContrastOn { get; private set; }
+
+    private Microsoft.UI.System.ThemeSettings? _themeSettings;
+
+    /// <summary>The main window's contrast setting, followed while the app runs.</summary>
+    private void FollowContrast(Window window)
+    {
+        if (_themeSettings != null) return;
+        _themeSettings = Microsoft.UI.System.ThemeSettings.CreateForWindowId(window.AppWindow.Id);
+        IsContrastOn = _themeSettings.HighContrast;
+        _themeSettings.Changed += (settings, _) => _dispatcherService.Enqueue(() =>
+        {
+            if (settings.HighContrast == IsContrastOn) return;
+            IsContrastOn = settings.HighContrast;
+            ApplyCurrentAccent();
+            if (App.Current.MainWindow?.Content is FrameworkElement root)
+            {
+                Helpers.ParticipantAccent.Refresh(root, root.ActualTheme);
+            }
+        });
+    }
+
     public void ApplyToWindow(object windowObj)
     {
         if (windowObj is Window window)
         {
+            FollowContrast(window);
             if (window.Content is FrameworkElement rootElement)
             {
                 rootElement.RequestedTheme = _currentTheme switch
@@ -402,6 +429,43 @@ public class ThemeService : IThemeService
             quotedInText = isDark ? ColorHelper.FromArgb(255, 204, 204, 204) : ColorHelper.FromArgb(255, 102, 102, 102);
         }
 
+        var btnFgHover = btnFg;
+        var btnBgHover = btnHover;
+        var chatListTsColor = isDark ? ColorHelper.FromArgb(255, 134, 150, 160) : ColorHelper.FromArgb(255, 102, 119, 129);
+        var strokeColor = isDark
+            ? ColorHelper.FromArgb(0x12, 0xFF, 0xFF, 0xFF) // ControlStrokeColorDefault (Dark)
+            : ColorHelper.FromArgb(0x0F, 0x00, 0x00, 0x00); // ControlStrokeColorDefault (Light)
+        Windows.UI.Color? contrastWindow = null;
+
+        // A contrast theme: Windows' own colours only, in their pairs (UX-COLOR-10), the same values as the
+        // SystemColor*Color resources. Pages and text are Window and WindowText, both bubbles too, told
+        // apart by their side and their line (UX-COLOR-11); what is selected, accent-filled or hovered is
+        // Highlight with HighlightText, as WinUI's own contrast dictionary has it. The brand colour,
+        // shades and see-through tints don't apply (30 Dec test: the bubbles stayed light in every contrast theme).
+        if (IsContrastOn)
+        {
+            var ui = new Windows.UI.ViewManagement.UISettings();
+            var window = ui.UIElementColor(Windows.UI.ViewManagement.UIElementType.Window);
+            var text = ui.UIElementColor(Windows.UI.ViewManagement.UIElementType.WindowText);
+            var highlight = ui.UIElementColor(Windows.UI.ViewManagement.UIElementType.Highlight);
+            var highlightText = ui.UIElementColor(Windows.UI.ViewManagement.UIElementType.HighlightText);
+            contrastWindow = window;
+
+            effectiveAccent = effectiveHover = effectivePressed = highlight;
+            effectiveForeground = effectiveSubtext = highlightText;
+            btnBg = btnPressed = highlight;
+            btnFg = highlightText;
+            btnBgHover = highlightText;
+            btnFgHover = highlight;
+            outgoingBubbleBg = incomingBg = window;
+            outgoingBubbleText = outgoingBubbleSubtext = incomingText = incomingSubtext = text;
+            quotedOutBg = quotedInBg = window;
+            quotedOutBorder = quotedOutSender = quotedOutText = text;
+            quotedInBorder = quotedInSender = quotedInText = text;
+            chatListTsColor = text;
+            strokeColor = text;
+        }
+
         targetDict["AppAccentColor"] = effectiveAccent;
         
         bool isAppResources = ReferenceEquals(targetDict, Microsoft.UI.Xaml.Application.Current.Resources);
@@ -435,10 +499,10 @@ public class ThemeService : IThemeService
         SetOrMutateBrush("AppAccentForegroundBrush", effectiveForeground);
 
         SetOrMutateBrush("AccentButtonBackground", btnBg);
-        SetOrMutateBrush("AccentButtonBackgroundPointerOver", btnHover);
+        SetOrMutateBrush("AccentButtonBackgroundPointerOver", btnBgHover);
         SetOrMutateBrush("AccentButtonBackgroundPressed", btnPressed);
         SetOrMutateBrush("AccentButtonForeground", btnFg);
-        SetOrMutateBrush("AccentButtonForegroundPointerOver", btnFg);
+        SetOrMutateBrush("AccentButtonForegroundPointerOver", btnFgHover);
         SetOrMutateBrush("AccentButtonForegroundPressed", btnFg);
 
         SetOrMutateBrush("RadioButtonOuterEllipseCheckedStroke", effectiveAccent);
@@ -448,7 +512,6 @@ public class ThemeService : IThemeService
         SetOrMutateBrush("RadioButtonOuterEllipseCheckedFillPointerOver", effectiveHover);
         SetOrMutateBrush("RadioButtonOuterEllipseCheckedFillPressed", effectivePressed);
 
-        var chatListTsColor = isDark ? ColorHelper.FromArgb(255, 134, 150, 160) : ColorHelper.FromArgb(255, 102, 119, 129);
         SetOrMutateBrush("ChatListTimestampBrush", chatListTsColor);
 
         SetOrMutateBrush("IncomingBubbleBrush", incomingBg);
@@ -471,10 +534,11 @@ public class ThemeService : IThemeService
 
         // A call's card a little darker than its bubble, the circle behind its icon a little lighter than the card,
         // from the bubble itself so it holds for the accent, the brand green and both themes (UX-CHAT-70).
-        SetOrMutateBrush("CallCardIncomingBrush", CallCard(incomingBg, incomingText));
-        SetOrMutateBrush("CallCardIncomingCircleBrush", CallCircle(incomingBg, incomingText));
-        SetOrMutateBrush("CallCardOutgoingBrush", CallCard(outgoingBubbleBg, outgoingBubbleText));
-        SetOrMutateBrush("CallCardOutgoingCircleBrush", CallCircle(outgoingBubbleBg, outgoingBubbleText));
+        // In a contrast theme the card is the window's colour with a line around it (CallCardStrokeBrush).
+        SetOrMutateBrush("CallCardIncomingBrush", contrastWindow ?? CallCard(incomingBg, incomingText));
+        SetOrMutateBrush("CallCardIncomingCircleBrush", contrastWindow ?? CallCircle(incomingBg, incomingText));
+        SetOrMutateBrush("CallCardOutgoingBrush", contrastWindow ?? CallCard(outgoingBubbleBg, outgoingBubbleText));
+        SetOrMutateBrush("CallCardOutgoingCircleBrush", contrastWindow ?? CallCircle(outgoingBubbleBg, outgoingBubbleText));
 
         SetOrMutateBrush("TextControlSelectionHighlightColor", effectiveAccent);
 
@@ -483,10 +547,6 @@ public class ThemeService : IThemeService
         // accent on a WhatsApp page (Ashish, 2026-12-16). Lightweight styling of the InfoBar's
         // own key keeps the other Attention users (InfoBadge and friends) untouched.
         SetOrMutateBrush("InfoBarInformationalSeverityIconBackground", effectiveAccent);
-
-        var strokeColor = isDark
-            ? ColorHelper.FromArgb(0x12, 0xFF, 0xFF, 0xFF) // ControlStrokeColorDefault (Dark)
-            : ColorHelper.FromArgb(0x0F, 0x00, 0x00, 0x00); // ControlStrokeColorDefault (Light)
 
         targetDict["TextControlBorderThemeThicknessFocused"] = new Microsoft.UI.Xaml.Thickness(0, 0, 0, 2);
 

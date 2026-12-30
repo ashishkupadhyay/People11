@@ -133,7 +133,13 @@ public sealed partial class ChatItemViewModel : ObservableObject
 
     /// <summary>The badge: the count, -1 for a dot (marked unread), 0 for none.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCount), nameof(HasNoCount))]
     public partial int Badge { get; private set; }
+
+    /// <summary>Unread messages to count: the time is in the accent colour (a contrast theme: semibold).</summary>
+    public bool HasCount => Badge > 0;
+
+    public bool HasNoCount => Badge <= 0;
 
     [ObservableProperty]
     public partial bool HasBadge { get; private set; }
@@ -150,6 +156,10 @@ public sealed partial class ChatItemViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsMuted { get; private set; }
+
+    /// <summary>The bell's tooltip and Narrator's words: "Muted always" or "Muted until 21:30" (UX-CHAT-41).</summary>
+    [ObservableProperty]
+    public partial string MutedText { get; private set; } = string.Empty;
 
     /// <summary>Messages disappear in the chat: the timer on the photo, as on the phone (UX-CHAT-84).</summary>
     [ObservableProperty]
@@ -230,6 +240,7 @@ public sealed partial class ChatItemViewModel : ObservableObject
         HasBadge = Badge != 0;
         IsPinned = row.IsPinned;
         IsMuted = row.IsMutedAt(now.ToUnixTimeMilliseconds());
+        MutedText = !IsMuted ? string.Empty : MutedWords(row.MutedUntilMs, now);
         HasTimer = row.EphemeralExpiryS > 0;
         Writing = row.Writing;
 
@@ -237,13 +248,23 @@ public sealed partial class ChatItemViewModel : ObservableObject
         if (unread > 0) parts.Add(AppStrings.Format("EngineRowUnread", unread));
         else if (row.MarkedUnread) parts.Add(Text("EngineRowMarkedUnread"));
         if (IsPinned) parts.Add(Text("EngineRowPinned"));
-        if (IsMuted) parts.Add(Text("EngineRowMuted"));
+        if (IsMuted) parts.Add(MutedText);
         if (HasTimer) parts.Add(Text("EngineRowDisappearing"));
         if (IsTyping) parts.Add(TypingLine);
         else if (HasDraft) parts.Add(AppStrings.Format("EngineRowDraftName", DraftText));
         else if (PreviewLine.Length > 0) parts.Add(PreviewLine);
         if (Time.Length > 0) parts.Add(Time);
         AccessibleName = string.Join(", ", parts);
+    }
+
+    /// <summary>Until when, in the user's own time format: the time alone today, else the date with it.</summary>
+    internal static string MutedWords(long untilMs, DateTimeOffset now)
+    {
+        if (untilMs == ChatRow.MutedAlways) return Text("EngineRowMutedAlways");
+        var until = DateTimeOffset.FromUnixTimeMilliseconds(untilMs).ToOffset(now.Offset);
+        var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var when = until.Date == now.Date ? until.ToString("t", culture) : until.ToString("g", culture);
+        return AppStrings.Format("EngineRowMutedUntil", when);
     }
 
     private static People.Core.Models.MessageStatus StatusOf(PreviewRow preview) => preview switch

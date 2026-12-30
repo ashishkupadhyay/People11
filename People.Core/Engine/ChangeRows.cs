@@ -21,7 +21,7 @@ public enum PendingChange
     Unpin = 64,
 }
 
-/// <summary>A change to a message, as a refusal names it.</summary>
+/// <summary>A change to a message, or to a chat (E1: <see cref="Mute"/>, <see cref="Unmute"/>), as a refusal names it.</summary>
 public enum ChangeKind
 {
     React,
@@ -31,10 +31,18 @@ public enum ChangeKind
     Star,
     Pin,
     Unpin,
+    Mute,
+    Unmute,
 }
 
-/// <summary>WhatsApp refused a change, or the core gave up on it: what was there is back (REL-SEND-05).</summary>
-public sealed record ChangeRefusal(long Chat, long Message, ChangeKind Kind);
+/// <summary>
+/// WhatsApp refused a change, or the core gave up on it: what was there is back (REL-SEND-05).
+/// <see cref="Message"/> is 0 for a change to the chat (<see cref="IsChatChange"/>).
+/// </summary>
+public sealed record ChangeRefusal(long Chat, long Message, ChangeKind Kind)
+{
+    public bool IsChatChange => Kind is ChangeKind.Mute or ChangeKind.Unmute;
+}
 
 /// <summary>
 /// A message from someone else that came live and is worth a notification (D5a, UX-NOTIF-07): unread,

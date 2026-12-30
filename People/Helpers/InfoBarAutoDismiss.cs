@@ -15,7 +15,7 @@ namespace People.Helpers;
 /// Opens an <see cref="InfoBar"/> that closes by itself, for the conversation's download errors
 /// (UX-CHAT-34, design approved by Ashish on 2026-12-14). It stays for 7 seconds, or longer when
 /// Windows is set to show notifications longer, counted only while its window is active and
-/// while neither the pointer nor keyboard focus is on it; after any of these pauses the full time
+/// while neither the pointer nor the user's keyboard focus is on it; after any of these pauses the full time
 /// starts again, so a message that arrives while the app is in the background waits for the user.
 /// It never takes focus. View-only: the page decides what the bar says.
 /// <para>With <see cref="Open(TimeSpan, ProgressBar)"/> the bar has an exact time instead, for the undo
@@ -41,6 +41,9 @@ internal sealed class InfoBarAutoDismiss
     private bool _watching;
     private bool _pointerOver;
     private bool _focusWithin;
+    private readonly PointerEventHandler _pointerMoved;
+    /// <summary>The window content whose pointer moves are followed while the pointer is on the bar.</summary>
+    private UIElement? _pointerRoot;
 
     // The exact time's clock (Open with a time): how long in all, how much was left when it last
     // stopped, since when it runs, and since when the bar is open.
@@ -73,15 +76,21 @@ internal sealed class InfoBarAutoDismiss
         _timer.Tick += (_, _) => _bar.IsOpen = false;
         _stepper = _dispatcherQueue.CreateTimer();
         _stepper.IsRepeating = false;
-        _stepper.Tick += (_, _) => TickExact();
+        // Running, the next step; stopped, the end of the longest pause.
+        _stepper.Tick += (_, _) =>
+        {
+            if (_runningSince == 0) UpdateExact();
+            else TickExact();
+        };
 
         bar.PointerEntered += (_, _) => SetPointerOver(true);
         bar.PointerExited += (_, _) => SetPointerOver(false);
         bar.PointerCanceled += (_, _) => SetPointerOver(false);
         bar.PointerCaptureLost += (_, _) => SetPointerOver(false);
-        bar.GotFocus += (_, _) => SetFocusWithin(true);
-        bar.LostFocus += (_, _) => SetFocusWithin(ContainsFocus());
+        bar.GotFocus += (_, _) => SetFocusWithin(UserFocusWithin());
+        bar.LostFocus += (_, _) => SetFocusWithin(UserFocusWithin());
         bar.Closed += OnClosed;
+        _pointerMoved = new PointerEventHandler(OnRootPointerMoved);
     }
 
     /// <summary>
@@ -155,10 +164,47 @@ internal sealed class InfoBarAutoDismiss
         return false;
     }
 
+    /// <summary>
+    /// Whether the user put keyboard focus in the bar. Focus that Windows moved there by itself, as
+    /// when a dialog closed and the row it came from was gone (d13 test: the Undo bar stood still with
+    /// the pointer far away), doesn't hold the time: the pointer user isn't on the bar.
+    /// </summary>
+    private bool UserFocusWithin() =>
+        ContainsFocus() && FocusManager.GetFocusedElement(_bar.XamlRoot) is Control { FocusState: FocusState.Keyboard };
+
     private void SetPointerOver(bool over)
     {
         _pointerOver = over;
+        WatchPointer(over);
         UpdateCountdown();
+    }
+
+    /// <summary>
+    /// While the pointer is on the bar, its moves anywhere in the window are followed too: an exit the
+    /// bar never hears of, when a dialog or menu opened over it, would hold the time for good.
+    /// </summary>
+    private void WatchPointer(bool on)
+    {
+        if (on == (_pointerRoot is not null)) return;
+        if (on)
+        {
+            if (_bar.XamlRoot?.Content is not UIElement root) return;
+            root.AddHandler(UIElement.PointerMovedEvent, _pointerMoved, handledEventsToo: true);
+            _pointerRoot = root;
+        }
+        else
+        {
+            _pointerRoot?.RemoveHandler(UIElement.PointerMovedEvent, _pointerMoved);
+            _pointerRoot = null;
+        }
+    }
+
+    private void OnRootPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (_pointerRoot is null) return;
+        var at = e.GetCurrentPoint(_bar).Position;
+        bool inside = at.X >= 0 && at.Y >= 0 && at.X < _bar.ActualWidth && at.Y < _bar.ActualHeight;
+        if (!inside) SetPointerOver(false);
     }
 
     private void SetFocusWithin(bool within)
@@ -223,6 +269,13 @@ internal sealed class InfoBarAutoDismiss
             _left = Left();
             StopExact();
             Show(_left);
+            // The longest pause ends by itself, whatever the bar hears or doesn't.
+            var rest = LongestPause - System.Diagnostics.Stopwatch.GetElapsedTime(_openedAt);
+            if (_bar.IsOpen && rest > TimeSpan.Zero)
+            {
+                _stepper.Interval = rest;
+                _stepper.Start();
+            }
         }
     }
 
@@ -357,6 +410,7 @@ internal sealed class InfoBarAutoDismiss
         _progress = null;
         _entrance?.Stop();
         StopWatching();
+        WatchPointer(false);
         _pointerOver = false;
         _focusWithin = false;
         _bar.Visibility = Visibility.Collapsed;

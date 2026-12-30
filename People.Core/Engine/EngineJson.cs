@@ -282,10 +282,14 @@ public static partial class EngineJson
                 "star" => ChangeKind.Star,
                 "pin" => ChangeKind.Pin,
                 "unpin" => ChangeKind.Unpin,
+                "mute" => ChangeKind.Mute,
+                "unmute" => ChangeKind.Unmute,
                 _ => null,
             };
             var (chat, id) = (Number(one, "chat"), Number(one, "id"));
-            if (kind is { } known && chat > 0 && id > 0) list.Add(new ChangeRefusal(chat, id, known));
+            // A change to a chat (E1) names no message; one to a message always does.
+            if (kind is { } known && chat > 0 && (known is ChangeKind.Mute or ChangeKind.Unmute ? id == 0 : id > 0))
+                list.Add(new ChangeRefusal(chat, id, known));
         }
         return list;
     }

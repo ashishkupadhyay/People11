@@ -165,6 +165,7 @@ public sealed partial class EngineChatListViewModel : ObservableObject
         _store.Changed += (_, folder) => QueueSync(folder);
         _store.UnreadChanged += (_, unread) => _dispatcher.Enqueue(() => ShowUnread(unread));
         _store.HistoryWaitingChanged += (_, _) => _dispatcher.Enqueue(() => ShowSyncLine(_engine.Status));
+        _engine.ChangeRefused += OnChatChangeRefused;
         if (_typing is not null) _typing.Changed += (_, chats) => _dispatcher.Enqueue(() => ShowTyping(chats));
         await StartAsync();
     }

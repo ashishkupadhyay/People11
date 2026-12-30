@@ -29,6 +29,7 @@ public sealed partial class EngineChatListPage : Page
 
         ViewModel.Conversation.Moved += OnChatMoved;
         ViewModel.Conversation.OpenAsked += OnOpenAsked;
+        ViewModel.NoticeShown += OnNoticeShown;
         // The archive opening or closing leaves the chat's viewer too (C3b retest: a video kept playing).
         ViewModel.PropertyChanged += (_, args) =>
         {

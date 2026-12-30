@@ -8,7 +8,8 @@
     xmlns:helpers="using:People.Helpers"
     xmlns:views="using:People.Views"
     xmlns:engine="using:People.ViewModels.Engine"
-    mc:Ignorable="d">
+    mc:Ignorable="d"
+    HighContrastAdjustment="None">
 
     <!-- An open chat of the new core (plan-09 C2, behind "Use the new engine (preview)"). Each item
          kind has its own small template (PERF-LIST-04); every string comes from Resources.resw
@@ -318,7 +319,8 @@
                         <Path Data="M 2.812,0 H 8 V 11.193 L 1.533,3.568 C 0.5,2.25 1.062,0 2.812,0 Z"
                               Fill="{ThemeResource IncomingBubbleBrush}" HorizontalAlignment="Left" VerticalAlignment="Top"
                               Margin="-7,0,0,0" Width="8" Height="13" />
-                        <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="{x:Bind helpers:EngineBubbleShape.Lone}">
+                        <Border Background="{ThemeResource IncomingBubbleBrush}" CornerRadius="{x:Bind helpers:EngineBubbleShape.Lone}"
+                                BorderBrush="{ThemeResource EngineBubbleLineBrush}" BorderThickness="{ThemeResource EngineTheirBubbleLine}">
                             <StackPanel Spacing="4" Margin="{x:Bind helpers:EngineBubbleShape.TheirsInside}">
                                 <Grid x:Name="TypistLine" x:Load="{x:Bind ViewModel.ShowsTypist, Mode=OneWay}">
                                     <Grid.ColumnDefinitions>

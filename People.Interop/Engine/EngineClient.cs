@@ -317,6 +317,15 @@ public sealed partial class EngineClient : IEngineClient, IBridgeEventSink, IDis
         return EngineJson.ReadDone(Payload(result, "undo delete"));
     }
 
+    public async Task<bool> MuteAsync(long chat, long untilMs, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chat);
+        ArgumentOutOfRangeException.ThrowIfLessThan(untilMs, -1);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_mute(handle, chat, untilMs, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "mute"));
+    }
+
     public async Task<bool> StarAsync(long message, bool starred, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);

@@ -295,6 +295,26 @@ public sealed class EngineNotificationsTests
         Assert.HasCount(1, notifier.MessagesCleared, "once");
     }
 
+    /// <summary>
+    /// The parts docs/whatsapp-docs/01-architecture/notifications.md found without a test (30 Dec): a
+    /// chat marked unread on the phone keeps its notice, a reaction's notice stays until the chat opens
+    /// here, and a reply longer than the limit goes cut to it.
+    /// </summary>
+    [TestMethod]
+    public async Task CheckReadAsync_MarkedUnreadKeepsItAReactionsStaysAndALongReplyIsCut()
+    {
+        var (engine, notifier, notifications) = Open();
+        engine.Put(Person(5, Said(Ana, "made up")), Person(6, Said(Me, "mine") with { Reaction = Reacted(null) }));
+        await notifications.ArrivedAsync([new(5, 11, 2_000, false), new(6, 10, 1_000, false, 3, Thumbs, 3_000)]);
+
+        engine.Put(true, FakeEngine.Chat(5, 1_000) with { Person = Ana, MarkedUnread = true }, FakeEngine.Chat(6, 1_000) with { Person = Ana });
+        await notifications.CheckReadAsync();
+        Assert.IsEmpty(notifier.MessagesCleared, "marked unread is still unread; a reaction's notice isn't a message's");
+
+        Assert.IsTrue(await notifications.ReplyAsync(5, new string('x', EngineNotifications.MaxReply + 10)));
+        Assert.AreEqual(EngineNotifications.MaxReply, Assert.ContainsSingle(engine.Sent).Item2.Length);
+    }
+
     [TestMethod]
     public void Presence_ShowsOnlyTheOpenChatInTheFocusedWindow()
     {

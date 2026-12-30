@@ -124,7 +124,7 @@ public sealed record PreviewReaction(string Emoji, bool ByMe, string? Name, Mess
 /// <summary>One row of the chat list.</summary>
 /// <param name="LastTsMs">The preview's time; without one, the last time something happened.</param>
 /// <param name="Jid">The chat's own ID; <see langword="null"/> when <see cref="Person"/> has it.</param>
-/// <param name="MutedUntilMs">0 not muted, -1 for good.</param>
+/// <param name="MutedUntilMs">0 not muted, <see cref="MutedAlways"/> for good, else when the mute ends (Unix ms).</param>
 /// <param name="Person">The other person in a chat of two.</param>
 /// <param name="Draft">The draft the row shows instead of the newest message, "Draft: …", dated <paramref name="LastTsMs"/> (D2).</param>
 public sealed record ChatRow(
@@ -156,7 +156,11 @@ public sealed record ChatRow(
 
     public ChatPlace Place => new(PinnedTsMs, LastTsMs, Id);
 
-    public bool IsMutedAt(long nowMs) => MutedUntilMs == -1 || MutedUntilMs > nowMs;
+    /// <summary><see cref="MutedUntilMs"/> of a chat muted for good, as the phone keeps it.</summary>
+    public const long MutedAlways = -1;
+
+    /// <summary>Muted at <paramref name="nowMs"/>: a mute that has ended shows unmuted, with nothing written (E1).</summary>
+    public bool IsMutedAt(long nowMs) => MutedUntilMs == MutedAlways || MutedUntilMs > nowMs;
 }
 
 /// <summary>A row's position in its folder: pinned first, then the newest, then the highest ID.</summary>

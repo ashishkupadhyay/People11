@@ -160,6 +160,23 @@
                     <SolidColorBrush x:Key="EngineSkeletonBrush" Color="#1FFFFFFF" />
                     <Color x:Key="EngineSkeletonShineColor">#24FFFFFF</Color>
                 </ResourceDictionary>
+
+                <!-- Contrast themes: Windows' own colours only (UX-COLOR-10). Before this dictionary they took the
+                     Default one, light blue ticks and a dark theme's shades included (30 Dec test). -->
+                <ResourceDictionary x:Key="HighContrast">
+                    <SvgImageSource x:Key="WhatsAppIconSource" UriSource="ms-appx:///Assets/Icons/Platform_Icons/WhatsApp-Logo-White.svg" />
+                    <SvgImageSource x:Key="TelegramIconSource" UriSource="ms-appx:///Assets/Icons/Platform_Icons/Telegram-Logo-White.svg" />
+                    <SvgImageSource x:Key="SignalIconSource" UriSource="ms-appx:///Assets/Icons/Platform_Icons/Signal-Logo-White.svg" />
+                    <SvgImageSource x:Key="DiscordIconSource" UriSource="ms-appx:///Assets/Icons/Platform_Icons/Discord-Logo-White.svg" />
+                    <SvgImageSource x:Key="WhatsAppDoodleSource" UriSource="ms-appx:///Assets/Background/whatsapp_doodle_dark.svg" />
+                    <!-- No pattern behind the messages: a contrast theme keeps the window's plain colour. -->
+                    <x:Double x:Key="WhatsAppDoodleOpacity">0</x:Double>
+                    <SolidColorBrush x:Key="ReadTickBrush" Color="{ThemeResource SystemColorHighlightColor}" />
+                    <SolidColorBrush x:Key="SyncingWhatsAppLogoBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
+                    <!-- A placeholder is not content yet: the disabled text colour, without a shimmer. -->
+                    <SolidColorBrush x:Key="EngineSkeletonBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
+                    <Color x:Key="EngineSkeletonShineColor">Transparent</Color>
+                </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
             <!-- Other app resources here -->
         </ResourceDictionary>

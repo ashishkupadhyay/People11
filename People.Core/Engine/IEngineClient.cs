@@ -263,6 +263,13 @@ public interface IEngineClient
     /// </summary>
     Task<bool> PinAlbumAsync(long item, long durationS, CancellationToken ct = default);
 
+    /// <summary>
+    /// Mutes <paramref name="chat"/> until <paramref name="untilMs"/> (Unix ms; <see cref="ChatRow.MutedAlways"/>:
+    /// always) or unmutes it (0), here at once and on the phone when connected (E1). An Undo is the same
+    /// call with the earlier <see cref="ChatRow.MutedUntilMs"/>. False when there is no such chat.
+    /// </summary>
+    Task<bool> MuteAsync(long chat, long untilMs, CancellationToken ct = default);
+
     /// <summary>Changes WhatsApp refused, or that the core gave up on: what was there is back (REL-SEND-05).</summary>
     event EventHandler<IReadOnlyList<ChangeRefusal>>? ChangeRefused;
 

@@ -105,4 +105,21 @@ public sealed class EngineJsonChangesTests
             refused.ToArray(),
             "unknown kinds and bad IDs are left out");
     }
+
+    /// <summary>A mute or an unmute given up (E1) names the chat and no message.</summary>
+    [TestMethod]
+    public void ReadEvents_ReadsAChatChangeGivenUp()
+    {
+        var events = EngineJson.ReadEvents(Encoding.UTF8.GetBytes("""
+            [{"type":"engineRefused","refused":[{"chat":7,"id":0,"kind":"mute"},{"chat":8,"id":0,"kind":"unmute"},
+                                                {"chat":9,"id":45,"kind":"mute"},{"chat":10,"id":0,"kind":"star"}]}]
+            """));
+
+        var refused = ((EngineEvent.Refused)Assert.ContainsSingle(events)).Changes;
+        CollectionAssert.AreEqual(
+            new[] { new ChangeRefusal(7, 0, ChangeKind.Mute), new ChangeRefusal(8, 0, ChangeKind.Unmute) },
+            refused.ToArray(),
+            "a chat change names no message; a message change always does");
+        Assert.IsTrue(refused[0].IsChatChange);
+    }
 }
