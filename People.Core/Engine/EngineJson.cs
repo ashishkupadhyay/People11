@@ -177,7 +177,8 @@ public static partial class EngineJson
                 case "downloadProgress" when ReadProgress(element) is { } progress:
                     events.Add(new EngineEvent.Download(progress));
                     break;
-                // The same for uploads (D4b): an HD copy's ("12.hd") isn't shown, so it is skipped.
+                // The same for uploads (D4b): a message's copies come as one, under its ID; an ID that
+                // isn't a number (the old core's) is skipped.
                 case "uploadProgress" when ReadUpload(element) is { } upload:
                     events.Add(new EngineEvent.Upload(upload));
                     break;

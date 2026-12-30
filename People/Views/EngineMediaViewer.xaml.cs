@@ -311,7 +311,11 @@ public sealed partial class EngineMediaViewer : UserControl
         if (_savedFile is { } file) await Helpers.ReceivedFileLauncher.ShowInFolderAsync(file, null);
     }
 
-    /// <summary>"Save as": a copy where the user picks, marked as from the internet (SEC-FILE-11).</summary>
+    /// <summary>
+    /// "Save as": a copy where the user picks, marked as from the internet (SEC-FILE-11). It suggests the
+    /// name Save all gives (<see cref="People.Core.Engine.SavedFiles.NameOf"/>): the sent name, else
+    /// "Photo" or "Video" and the time, never the media folder's own name (an HD copy's ends in ".hd").
+    /// </summary>
     private async void SaveCopy()
     {
         if (Pictures.SelectedItem is not MessageItemViewModel { FilePath: { } path } item || !File.Exists(path)
@@ -320,11 +324,11 @@ public sealed partial class EngineMediaViewer : UserControl
             return;
         }
         var extension = Path.GetExtension(path) is { Length: > 1 } found ? found : ".bin";
-        var sent = item.Row?.Media?.FileName;
+        var name = item.Row is { } row ? People.Core.Engine.SavedFiles.NameOf(row, path, Helpers.AppStrings.Get) : path;
         var picker = new FileSavePicker
         {
             SuggestedStartLocation = PickerLocationId.Downloads,
-            SuggestedFileName = Path.GetFileNameWithoutExtension(string.IsNullOrWhiteSpace(sent) ? path : sent),
+            SuggestedFileName = Path.GetFileNameWithoutExtension(name),
         };
         picker.FileTypeChoices.Add(extension.TrimStart('.').ToUpperInvariant(), [extension]);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, Microsoft.UI.Win32Interop.GetWindowFromWindowId(environment.AppWindowId));
