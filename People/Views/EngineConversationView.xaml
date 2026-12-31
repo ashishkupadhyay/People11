@@ -110,6 +110,17 @@
                     <FontIcon Glyph="&#xE8D9;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
+            <!-- Keep in chat (E2, UX-CHAT-102): the kept mark's bookmark, in Star's place on a disappearing message. -->
+            <MenuFlyoutItem x:Uid="EngineMenuKeep" Click="MenuKeep_Click" AutomationProperties.AutomationId="EngineMenuKeep">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE017;" FontFamily="{StaticResource PeopleIconsFontFamily}" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
+            <MenuFlyoutItem x:Uid="EngineMenuUnkeep" Click="MenuKeep_Click" AutomationProperties.AutomationId="EngineMenuUnkeep">
+                <MenuFlyoutItem.Icon>
+                    <FontIcon Glyph="&#xE017;" FontFamily="{StaticResource PeopleIconsFontFamily}" />
+                </MenuFlyoutItem.Icon>
+            </MenuFlyoutItem>
             <MenuFlyoutItem x:Uid="EngineMenuPin" Click="MenuPin_Click" AutomationProperties.AutomationId="EngineMenuPin">
                 <MenuFlyoutItem.Icon>
                     <FontIcon Glyph="&#xE718;" />
@@ -661,12 +672,6 @@
                            Visibility="{x:Bind ViewModel.Composer.HasProblem, Mode=OneWay}"
                            Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource SystemFillColorCriticalBrush}"
                            AutomationProperties.LiveSetting="Assertive" AutomationProperties.AutomationId="EngineSendProblem" />
-                <!-- A video copied at 720p for HD (D4b, choice B) can take a while: say so until its bubble shows. -->
-                <TextBlock Margin="0,4,0,0" TextWrapping="Wrap"
-                           Text="{x:Bind PreparingText(ViewModel.Composer.VideosPreparing), Mode=OneWay}"
-                           Visibility="{x:Bind ViewModel.Composer.IsPreparing, Mode=OneWay}"
-                           Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           AutomationProperties.LiveSetting="Polite" AutomationProperties.AutomationId="EngineSendPreparing" />
             </StackPanel>
         </Grid>
 

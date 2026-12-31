@@ -10,6 +10,14 @@
     <Platform Solution="*|x86" Project="x86" />
     <Deploy />
   </Project>
+  <!-- The app's own tests (31 Dec): a WinUI test app, never deployed with People, and built in
+       Debug only, so that a Release Rebuild and Deploy of People takes no longer. -->
+  <Project Path="People.App.Tests/People.App.Tests.csproj">
+    <Build Solution="Release|*" Project="false" />
+    <Platform Solution="*|ARM64" Project="ARM64" />
+    <Platform Solution="*|x64" Project="x64" />
+    <Platform Solution="*|x86" Project="x86" />
+  </Project>
   <Project Path="People.Core.Tests/People.Core.Tests.csproj" />
   <Project Path="People.Core/People.Core.csproj" />
   <Project Path="People.Data/People.Data.csproj" />

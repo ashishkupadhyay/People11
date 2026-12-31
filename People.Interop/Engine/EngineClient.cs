@@ -334,6 +334,14 @@ public sealed partial class EngineClient : IEngineClient, IBridgeEventSink, IDis
         return EngineJson.ReadDone(Payload(result, "star"));
     }
 
+    public async Task<bool> KeepAsync(long message, bool kept, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_keep(handle, message, kept ? 1 : 0, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadDone(Payload(result, "keep"));
+    }
+
     public async Task<bool> PinAsync(long message, long durationS, CancellationToken ct = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);

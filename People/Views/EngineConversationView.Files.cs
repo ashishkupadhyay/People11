@@ -37,10 +37,6 @@ public sealed partial class EngineConversationView
         _ => string.Format(System.Globalization.CultureInfo.CurrentCulture, AppStrings.Get("EngineFilesNotSent"), filesNotSent),
     };
 
-    public string PreparingText(int videos) => videos == 1
-        ? AppStrings.Get("EngineVideoPreparing")
-        : string.Format(System.Globalization.CultureInfo.CurrentCulture, AppStrings.Get("EngineVideosPreparing"), videos);
-
     private void AttachMedia_Click(object sender, RoutedEventArgs e) => _ = PickAsync(asDocuments: false);
 
     private void AttachDocument_Click(object sender, RoutedEventArgs e) => _ = PickAsync(asDocuments: true);
@@ -240,8 +236,8 @@ public sealed partial class EngineConversationView
     }
 
     /// <summary>
-    /// UX-CHAT-33: one dialog for all the files just added, never one per file. A video or audio file
-    /// over its limit asks, as the user must choose: "Send as document", or Cancel, which takes it out of
+    /// UX-CHAT-33: one dialog for all the files just added, never one per file. An audio file over its
+    /// limit asks, as the user must choose: "Send as document", or Cancel, which takes it out of
     /// the panel. Files over the document limit, or past 30, weren't added: the dialog says so.
     /// </summary>
     private async Task ShowLeftOutAsync(AttachResult added)
@@ -255,7 +251,7 @@ public sealed partial class EngineConversationView
         if (asking)
         {
             var one = added.Downgraded.Count == 1;
-            title = AppStrings.Get(!one ? "EngineAsDocumentsTitle" : added.DowngradedVideo ? "AttachmentVideoTooLargeTitle" : "AttachmentAudioTooLargeTitle");
+            title = AppStrings.Get(one ? "AttachmentAudioTooLargeTitle" : "EngineAsDocumentsTitle");
             Add(one ? AppStrings.Get("EngineAsDocumentBody") : string.Format(culture, AppStrings.Get("EngineAsDocumentsBody"), Names(added.AsDocuments)));
         }
         else

@@ -16,8 +16,8 @@ namespace People.Views;
 /// view's resources, opened from anywhere on the bubble (its words, picture, quote, card, time) with a
 /// right-click, Shift+F10 or the Menu key. The bubble's words have no menu of their own, so "Select
 /// All" doesn't show; selecting part of them with the mouse and Ctrl+C still work. Each command shows
-/// only where it fits the message: Reply, React, Copy, Edit, Star or Unstar, Pin or Unpin, and Delete
-/// (D2b, UX-CHAT-18), Info on the user's own messages (D3, UX-CHAT-115), and Forward (D5c, UX-CHAT-42).
+/// only where it fits the message: Reply, React, Copy, Edit, Star or Unstar, Keep or Unkeep on a
+/// disappearing message (E2), Pin or Unpin, and Delete (D2b, UX-CHAT-18), Info on the user's own messages (D3, UX-CHAT-115), and Forward (D5c, UX-CHAT-42).
 /// A grid's menu, from any of its tiles, acts on the whole album, as the phone's (joined-build test):
 /// Reply, Forward, Star, Pin and Delete take all of it, Copy its caption, and Save all (a grid's only)
 /// saves every photo and video in one step; React, Edit and Info, which act on one message, aren't
@@ -62,6 +62,9 @@ public sealed partial class EngineConversationView
             ["EngineMenuEdit"] = !grid && ViewModel.CanEdit(item),
             ["EngineMenuStar"] = canStar && !starred && !EngineConversationViewModel.Disappears(item),
             ["EngineMenuUnstar"] = canStar && starred,
+            // In Star's place on a disappearing message, as the phone has it (E2).
+            ["EngineMenuKeep"] = ViewModel.CanKeep(item),
+            ["EngineMenuUnkeep"] = ViewModel.CanUnkeep(item),
             ["EngineMenuPin"] = canPin && !pinned,
             ["EngineMenuUnpin"] = canPin && pinned,
             ["EngineMenuInfo"] = !grid && ViewModel.CanShowInfo(item),

@@ -100,6 +100,27 @@ internal sealed partial class FakeEngine
         return Task.FromResult(ReadyAnswer);
     }
 
+    /// <summary>HD copies made after their message went on its way, in the order they came, with how many files had gone by then.</summary>
+    public List<(long Id, HdCopy Hd, int FilesSentBefore)> HdCopiesSent { get; } = [];
+
+    /// <summary>What the next <see cref="HdReadyAsync"/> answers: false as if the message can't take one any more.</summary>
+    public bool HdAnswer { get; set; } = true;
+
+    public Task<bool> HdReadyAsync(long message, HdCopy hd, string folder, CancellationToken ct = default)
+    {
+        lock (_chats)
+        {
+            HdCopiesSent.Add((message, hd, FilesSent.Count));
+        }
+        return Task.FromResult(HdAnswer);
+    }
+
+    /// <summary>What <see cref="WhereTakenAsync"/> answers for a file, by its path; Nowhere for the rest.</summary>
+    public Dictionary<string, WhereTaken> Places { get; } = [];
+
+    public Task<WhereTaken> WhereTakenAsync(string path, CancellationToken ct = default) =>
+        Task.FromResult(Places.TryGetValue(path, out var where) ? where : WhereTaken.Nowhere);
+
     public Task<string> NewAlbumAsync(long chat, int images, int videos, CancellationToken ct = default)
     {
         lock (_chats) Albums.Add((chat, images, videos));

@@ -1,0 +1,82 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Tests of the app project itself (People): view models with WinUI types, theme resources, bubbles
+    drawn with RenderTargetBitmap in this app's own window. The shape of Visual Studio's "Unit Test App
+    (WinUI in Desktop)": a packaged WinUI app that MSTest starts, tests marked [UITestMethod] run on its
+    UI thread. Every package is one the solution already uses, in the same version, so nothing is
+    downloaded. It is its own package and never part of People's.
+
+    Written 31 Dec 2026 in people11-e2; the tester said yes to it the same day ("Make one for People.App.Tests") and it
+    is in People.slnx there. First built and run 31 Dec, after the d15 test.
+    It covers the "no test" rows of docs/whatsapp-docs/04-context/confirmed-behaviour.md that need WinUI.
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <!-- Not People.App.Tests: a namespace People.App would hide People's own App class (CS0435). -->
+    <RootNamespace>People.AppTests</RootNamespace>
+    <!-- The SDK's start-up code runs once, from People.dll: a second copy here started DeploymentManager
+         twice and the test app closed at once (31 Dec, 0x8007139F). -->
+    <WindowsAppSdkAutoInitialize>false</WindowsAppSdkAutoInitialize>
+    <!-- CS8305: the Windows App SDK's experimental APIs, as in People. -->
+    <NoWarn>$(NoWarn);CS8305</NoWarn>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Platforms>x86;x64;ARM64</Platforms>
+    <RuntimeIdentifiers>win-x86;win-x64;win-arm64</RuntimeIdentifiers>
+    <!-- Self-contained, as People is (its win-*.pubxml): started as a package, the test app found no
+         shared .NET runtime of its own architecture (31 Dec, "You must install or update .NET"). -->
+    <RuntimeIdentifier Condition="'$(Platform)' == 'x64'">win-x64</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'x86'">win-x86</RuntimeIdentifier>
+    <RuntimeIdentifier Condition="'$(Platform)' == 'ARM64'">win-arm64</RuntimeIdentifier>
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <UseWinUI>true</UseWinUI>
+    <EnableMsixTooling>true</EnableMsixTooling>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Its own XAML entry point (UnitTestApp.xaml); People's is in People.dll. -->
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectCapability Include="TestContainer" />
+    <Manifest Include="$(ApplicationManifest)" />
+    <!-- The WinUI SDK takes only App.xaml as the entry point by default (Microsoft.WinUI.props). -->
+    <Page Remove="UnitTestApp.xaml" />
+    <ApplicationDefinition Include="UnitTestApp.xaml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The versions People.Core.Tests and People already use (local NuGet cache, 31 Dec). -->
+    <PackageReference Include="MSTest" Version="4.0.2" />
+    <PackageReference Include="Microsoft.TestPlatform.TestHost" Version="18.0.1" ExcludeAssets="build" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.4-experimental" />
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\People\People.csproj" />
+    <ProjectReference Include="..\People.Core\People.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The fake core People.Core.Tests uses, so both test the same made-up chats. -->
+    <Compile Include="..\People.Core.Tests\Engine\FakeEngine*.cs" Link="Fakes\%(Filename)%(Extension)" />
+    <!-- People's strings, so that AppStrings finds them in this package's resources (UX-LOC-01). -->
+    <PRIResource Include="..\People\Strings\en-US\Resources.resw" Link="Strings\en-US\Resources.resw" />
+    <!-- The package's logos: People's own, not copied. -->
+    <Content Include="..\People\Assets\StoreLogo.scale-200.png" Link="Assets\StoreLogo.scale-200.png" />
+    <Content Include="..\People\Assets\Square150x150Logo.scale-200.png" Link="Assets\Square150x150Logo.scale-200.png" />
+    <Content Include="..\People\Assets\Square44x44Logo.scale-200.png" Link="Assets\Square44x44Logo.scale-200.png" />
+    <Content Include="..\People\Assets\SplashScreen.scale-200.png" Link="Assets\SplashScreen.scale-200.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting" />
+    <Using Include="Microsoft.VisualStudio.TestTools.UnitTesting.AppContainer" />
+  </ItemGroup>
+
+</Project>

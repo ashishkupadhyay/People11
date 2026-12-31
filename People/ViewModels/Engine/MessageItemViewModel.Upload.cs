@@ -26,8 +26,9 @@ public sealed partial class MessageItemViewModel
     public bool ShowsRetry => IsMine && IsNotSent && File == FileShow.Here;
 
     /// <summary>
-    /// "4.1 MB of 12 MB" beside the ring while bytes go either way (UX-CHAT-32), never on the ring
-    /// itself; empty until the first ones went.
+    /// "4.1 MB of 12 MB" under the ring while bytes go either way (UX-CHAT-32), never on the ring
+    /// itself; "Preparing… 37%" while the user's file is made ready to go (31 Dec: the line under the box
+    /// went unseen, and the ring looked like a slow upload); empty until either starts.
     /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DetailLine))]
@@ -57,6 +58,7 @@ public sealed partial class MessageItemViewModel
             {
                 DownloadPercent = Math.Clamp(100.0 * done / total, 0, 100);
                 IsProgressKnown = true;
+                TransferText = string.Format(CultureInfo.CurrentCulture, AppStrings.Get("MediaPreparingPercent"), (int)DownloadPercent);
             }
             _uploadPhase = phase;
             return;
@@ -65,7 +67,8 @@ public sealed partial class MessageItemViewModel
         {
             DownloadPercent = 0;
             IsProgressKnown = false;
-            TransferText = string.Empty;
+            // The core's encrypted copy, a few seconds: still being prepared.
+            TransferText = phase == UploadPhase.Preparing ? AppStrings.Get("MediaPreparing") : string.Empty;
         }
         _uploadPhase = phase;
         if (phase is UploadPhase.Uploading && total > 0 && done > 0)

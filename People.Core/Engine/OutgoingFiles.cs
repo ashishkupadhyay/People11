@@ -42,6 +42,13 @@ public sealed record OutgoingFile(string Path, OutgoingKind Kind)
 
     /// <summary>A photo's or video's HD copy, which goes as a second message after it (UX-CHAT-35).</summary>
     public HdCopy? Hd { get; init; }
+
+    /// <summary>
+    /// A photo or video sent as a document whose place comes out of it (UX-CHAT-131): People turned it into
+    /// one, or the user chose Remove. Without it a document goes byte for byte. A photo or video sent as one
+    /// always loses its place, without this.
+    /// </summary>
+    public bool Clean { get; init; }
 }
 
 /// <summary>

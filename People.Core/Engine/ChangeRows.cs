@@ -19,6 +19,9 @@ public enum PendingChange
     Star = 16,
     Pin = 32,
     Unpin = 64,
+    /// <summary>Keep and Unkeep (E2): the core's outbox kinds 16 and 17, so bits 12 and 13.</summary>
+    Keep = 4096,
+    Unkeep = 8192,
 }
 
 /// <summary>A change to a message, or to a chat (E1: <see cref="Mute"/>, <see cref="Unmute"/>), as a refusal names it.</summary>
@@ -33,6 +36,9 @@ public enum ChangeKind
     Unpin,
     Mute,
     Unmute,
+    /// <summary>Keep in chat on a disappearing message, and its undo (E2).</summary>
+    Keep,
+    Unkeep,
 }
 
 /// <summary>

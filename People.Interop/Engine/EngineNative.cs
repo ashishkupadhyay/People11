@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 18;
+    public const uint ExpectedAbiVersion = 20;
 
     static EngineNative()
     {
@@ -161,6 +161,10 @@ internal static unsafe partial class EngineNative
     [LibraryImport(DllName)]
     public static partial int pe_star(EngineHandle engine, long message, int starred, ulong requestId);
 
+    /// <summary>Keeps a disappearing message (<paramref name="kept"/> 1) or undoes the user's keep (0) (ABI 19, E2).</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_keep(EngineHandle engine, long message, int kept, ulong requestId);
+
     /// <summary>Mutes a chat until <paramref name="untilMs"/> (-1: always) or unmutes it (0) (ABI 18).</summary>
     [LibraryImport(DllName)]
     public static partial int pe_mute(EngineHandle engine, long chat, long untilMs, ulong requestId);
@@ -201,6 +205,20 @@ internal static unsafe partial class EngineNative
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_media_ready(
         EngineHandle engine, long message, string path, string folder, string options, byte* thumbnail, nuint thumbnailLength, ulong requestId);
+
+    /// <summary>
+    /// The HD copy of a photo or video, made after its message went on its way (ABI 20): <c>path</c> is the
+    /// copy, only read. Answers <c>{"stored": …}</c>: false when the message can't take it any more.
+    /// </summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_hd_ready(EngineHandle engine, long message, string path, string folder, long width, long height, ulong requestId);
+
+    /// <summary>
+    /// Whether a photo or video says where it was taken (ABI 20): <paramref name="found"/> 1 or 0. Unclean when
+    /// its structure can't be read. Blocking, a few KB read, no engine: call it off the UI thread.
+    /// </summary>
+    [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
+    public static partial int pe_where_taken(string path, out int found);
 
     /// <summary>A new album of 2 to 30 photos and videos (ABI 14). Answers <c>{"album": …}</c>.</summary>
     [LibraryImport(DllName)]

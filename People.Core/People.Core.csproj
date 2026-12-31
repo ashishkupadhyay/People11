@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="People.Core.Tests" />
+    <!-- The app's own tests (People.App.Tests, not yet in the solution) use the same fake core. -->
+    <InternalsVisibleTo Include="People.App.Tests" />
   </ItemGroup>
 
 </Project>

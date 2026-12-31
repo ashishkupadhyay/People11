@@ -64,6 +64,13 @@ public sealed partial class EngineConversationView
         if (TakeMenuItem() is { } item) _ = ViewModel.StarAsync(item);
     }
 
+    /// <summary>Keep or Unkeep (E2): which one, by the item's automation ID.</summary>
+    private void MenuKeep_Click(object sender, RoutedEventArgs e)
+    {
+        var kept = Microsoft.UI.Xaml.Automation.AutomationProperties.GetAutomationId((DependencyObject)sender) == "EngineMenuKeep";
+        if (TakeMenuItem() is { } item) _ = ViewModel.KeepAsync(item, kept);
+    }
+
     private void MenuUnpin_Click(object sender, RoutedEventArgs e)
     {
         if (TakeMenuItem() is { } item) _ = ViewModel.UnpinAsync(item);

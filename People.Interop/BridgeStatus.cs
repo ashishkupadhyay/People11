@@ -37,6 +37,11 @@ public enum BridgeStatus
     KeyLost = 15,
     /// <summary>A newer People made the new core's store (ABI 11).</summary>
     TooNew = 16,
+    /// <summary>
+    /// A photo or video sent as it is whose structure can't be read, so where it was taken can't be
+    /// taken out (ABI 20): the app sends a copy of it instead.
+    /// </summary>
+    Unclean = 17,
 
     /// <summary>C# only: the bridge's reply failed validation (SEC-FFI-02).</summary>
     InvalidResponse = 100,

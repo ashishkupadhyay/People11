@@ -88,6 +88,9 @@ public static class MessageText
         "icon", "invite_link", "joined_link", "changed_number", "pinned",
         // Recent messages shared with new members (C4 follow-up; `messageHistoryNotice`).
         "history_shared",
+        // Two settings the library passes on without the choice: worded by what changed, not which way
+        // (31 Dec: no lookup in the group's info, which could name the wrong choice).
+        "member_link_mode", "member_share_group_history_mode",
     ];
 
     /// <summary>A sender's name in a bubble: the saved name, "~" and the name they chose, or their number (ADR-006).</summary>

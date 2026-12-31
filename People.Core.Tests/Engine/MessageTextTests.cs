@@ -69,6 +69,8 @@ public sealed class MessageTextTests
         ["EngineNotice_promote_you"] = "You're now an admin.",
         ["EngineNotice_invite_link"] = "{0} reset the group link to invite others to this group.",
         ["EngineNotice_add_mode_admins"] = "{0} changed this group's settings to allow only admins to add others to this group.",
+        ["EngineNotice_member_link_mode"] = "{0} changed who can invite people to this group using a group link.",
+        ["EngineNotice_member_share_group_history_mode"] = "{0} changed who can send message history to new members.",
         ["EngineNotice_add_mode_all"] = "{0} changed this group's settings to allow all members to add others to this group.",
         ["EngineNotice_approval_on"] = "{0} turned on admin approval to join this group.",
         ["EngineNotice_approval_off"] = "{0} turned off admin approval to join this group.",
@@ -129,6 +131,11 @@ public sealed class MessageTextTests
         Assert.AreEqual("~Ben turned off admin approval to join this group.", MessageText.Notice(Notice(Ben, """{"type":"membership_approval_mode","values":["off"]}"""), Text));
         Assert.AreEqual("You reset the group link to invite others to this group.", MessageText.Notice(Notice(Me, """{"type":"invite_link","values":[]}"""), Text));
         Assert.AreEqual("You joined using this group's invite link", MessageText.Notice(Notice(Me, """{"type":"joined_link","values":[]}"""), Text));
+        // Worded by what changed: the library doesn't say which way (31 Dec).
+        Assert.AreEqual("You changed who can invite people to this group using a group link.", MessageText.Notice(Notice(Me, """{"type":"member_link_mode","values":[]}"""), Text));
+        Assert.AreEqual("Ana Silva changed who can invite people to this group using a group link.", MessageText.Notice(Notice(Ana, """{"type":"member_link_mode","values":[]}"""), Text));
+        Assert.AreEqual("You changed who can send message history to new members.", MessageText.Notice(Notice(Me, """{"type":"member_share_group_history_mode","values":[]}"""), Text));
+        Assert.AreEqual("~Ben changed who can send message history to new members.", MessageText.Notice(Notice(Ben, """{"type":"member_share_group_history_mode","values":[]}"""), Text));
         Assert.AreEqual("~Ben joined using a group link", MessageText.Notice(Notice(Ben, """{"type":"joined_link","values":[]}"""), Text));
         Assert.AreEqual("You left the group.", MessageText.Notice(Notice(Me, """{"type":"remove","values":["me"]}""", Me), Text));
         Assert.AreEqual("You left the group.", MessageText.Notice(Notice(Me, """{"type":"GROUP_PARTICIPANT_LEAVE","values":["me@lid"]}""", Me), Text));

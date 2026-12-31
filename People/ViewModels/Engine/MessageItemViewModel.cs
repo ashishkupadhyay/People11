@@ -579,6 +579,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         if (preparing is { } file)
         {
             VideoFramePath = IsVideo && file.Frame is { } frame && System.IO.File.Exists(frame) ? frame : null;
+            // Under the ring from the start, until the copy tells how far it is (UX-CHAT-32).
+            if (File == FileShow.Uploading && _uploadPhase is null) TransferText = AppStrings.Get("MediaPreparing");
         }
         else
         {

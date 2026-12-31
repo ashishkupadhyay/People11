@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -38,6 +39,69 @@ public sealed partial class EngineSendPanel : UserControl
     public Attachments Attached => _composer?.Attached ?? Empty;
 
     private static readonly Attachments Empty = new();
+
+    private static readonly Lazy<Microsoft.Windows.ApplicationModel.Resources.ResourceLoader> s_strings = new(() => new());
+
+    /// <summary>Why HD can't be chosen, in the panel's words (<see cref="Attachments.NoHdKey"/>); none while it can.</summary>
+    public string? NoHdText(string? key) => key is null ? null : s_strings.Value.GetString(key);
+
+    private static string Words(string key) => s_strings.Value.GetString(key);
+
+    /// <summary>The quality menu's button: its choice (UX-CHAT-131).</summary>
+    public string QualityText(SendQuality quality) => Words(quality switch
+    {
+        SendQuality.Hd => "EngineSendQualityHd/Text",
+        SendQuality.Original => "EngineSendQualityOriginal/Text",
+        _ => "EngineSendQualityStandard/Text",
+    });
+
+    /// <summary>"Photo and video quality: HD", for Narrator.</summary>
+    public string QualityName(SendQuality quality) =>
+        string.Format(System.Globalization.CultureInfo.CurrentCulture, Words("EngineSendQualityName"), QualityText(quality));
+
+    /// <summary>"HD", or "HD (no difference)" greyed out (a disabled item shows no tooltip; UX-CHAT-131).</summary>
+    public string HdText(bool can) => Words(can ? "EngineSendQualityHd/Text" : "EngineSendQualityHdNoDifference");
+
+    /// <summary>"Original (53 MB)": what the photos and videos weigh as they are; "Original (no difference)" greyed out.</summary>
+    public string OriginalText(long bytes, bool can) =>
+        !can ? Words("EngineSendQualityOriginalNoDifference")
+        : bytes > 0 ? string.Format(System.Globalization.CultureInfo.CurrentCulture, Words("EngineSendQualityOriginalSize"), MessageText.Size(bytes))
+        : QualityText(SendQuality.Original);
+
+    /// <summary>Why Original can't be chosen, for Narrator; none while it can.</summary>
+    public string? NoOriginalText(bool can) => can ? null : Words("EngineSendOriginalNoDifference");
+
+    /// <summary>
+    /// The line under the file's name (UX-CHAT-131): its size, then what the user should know before Send,
+    /// "53 MB · Goes as a document", "53 MB · Includes location", "3 files include location", "Location
+    /// removed" (<see cref="Attachments.LocationKey"/>). The other arguments are there so x:Bind runs it
+    /// again when they change.
+    /// </summary>
+    public string Line(AttachedFile? file, string? size, bool goesAsDocument, int located, bool removed)
+    {
+        if (file is null) return string.Empty;
+        var parts = new List<string>(3);
+        if (!string.IsNullOrEmpty(size)) parts.Add(size);
+        if (goesAsDocument) parts.Add(Words("EngineSendGoesAsDocument"));
+        if (Attached.LocationKey(file) is { } key) parts.Add(string.Format(System.Globalization.CultureInfo.CurrentCulture, Words(key), located));
+        return string.Join(" \u00B7 ", parts);
+    }
+
+    /// <summary>The menu shows the choice as it is now: it changes when a file removed makes it meaningless.</summary>
+    private void QualityMenu_Opening(object? sender, object e)
+    {
+        StandardItem.IsChecked = Attached.Quality == SendQuality.Standard;
+        HdItem.IsChecked = Attached.Quality == SendQuality.Hd;
+        OriginalItem.IsChecked = Attached.Quality == SendQuality.Original;
+    }
+
+    private void Quality_Click(object sender, RoutedEventArgs e) =>
+        Attached.Quality = ReferenceEquals(sender, HdItem) ? SendQuality.Hd
+            : ReferenceEquals(sender, OriginalItem) ? SendQuality.Original
+            : SendQuality.Standard;
+
+    /// <summary>Remove: the documents' places come out as they go; the line says "Location removed".</summary>
+    private void RemoveLocation_Click(object sender, RoutedEventArgs e) => Attached.RemoveLocation();
 
     /// <summary>The chat's composer: set once, as the panel is made.</summary>
     public Composer? Composer

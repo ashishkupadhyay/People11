@@ -282,6 +282,8 @@ public static partial class EngineJson
                 "star" => ChangeKind.Star,
                 "pin" => ChangeKind.Pin,
                 "unpin" => ChangeKind.Unpin,
+                "keep" => ChangeKind.Keep,
+                "unkeep" => ChangeKind.Unkeep,
                 "mute" => ChangeKind.Mute,
                 "unmute" => ChangeKind.Unmute,
                 _ => null,

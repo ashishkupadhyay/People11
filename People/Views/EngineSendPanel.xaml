@@ -45,8 +45,17 @@
             <StackPanel VerticalAlignment="Center" Spacing="2">
                 <TextBlock Text="{x:Bind Title(Attached.Selected), Mode=OneWay}" Style="{ThemeResource BodyStrongTextBlockStyle}"
                            TextTrimming="CharacterEllipsis" MaxLines="1" />
-                <TextBlock Text="{x:Bind Attached.Selected.SizeText, Mode=OneWay, FallbackValue=''}" Style="{ThemeResource CaptionTextBlockStyle}"
-                           Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <!-- The size, and after it what the user should know before Send (UX-CHAT-131), in the same caption line:
+                     "53 MB · Goes as a document", "53 MB · Includes location · Remove", "Location removed". The Remove
+                     link has no padding of its own, so the line keeps its height when it comes. -->
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="{x:Bind Line(Attached.Selected, Attached.Selected.SizeText, Attached.Selected.GoesAsDocument, Attached.Located, Attached.LocationRemoved), Mode=OneWay, FallbackValue=''}"
+                               Style="{ThemeResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextTrimming="CharacterEllipsis" MaxLines="1" />
+                    <HyperlinkButton x:Uid="EngineSendRemoveLocation" Padding="0" MinHeight="0" MinWidth="0" FontSize="12" VerticalAlignment="Center"
+                                     Visibility="{x:Bind Attached.CanRemoveLocation, Mode=OneWay}" Click="RemoveLocation_Click"
+                                     AutomationProperties.AutomationId="EngineSendRemoveLocation" />
+                </StackPanel>
             </StackPanel>
             <Button x:Uid="EngineSendPanelClose" Grid.Column="1" Click="Close_Click" AutomationProperties.AutomationId="EngineSendPanelClose">
                 <FontIcon Glyph="&#xE711;" FontSize="16" />
@@ -106,12 +115,32 @@
                      PreviewKeyDown="CaptionBox_KeyDown"
                      TextCompositionStarted="CaptionBox_CompositionStarted" TextCompositionEnded="CaptionBox_CompositionEnded"
                      AutomationProperties.AutomationId="EngineCaptionBox" />
-            <!-- HD (UX-CHAT-35): photos and videos larger than their standard copies go with an HD copy too. Off by default. -->
-            <ToggleButton x:Uid="EngineSendHdButton" Grid.Column="1" VerticalAlignment="Bottom" MinHeight="32"
-                          IsChecked="{x:Bind Attached.Hd, Mode=TwoWay}" Visibility="{x:Bind Attached.HasVisual, Mode=OneWay}"
-                          AutomationProperties.AutomationId="EngineSendHd">
-                <TextBlock x:Uid="EngineSendHdLabel" FontWeight="SemiBold" />
-            </ToggleButton>
+            <!-- The quality menu (UX-CHAT-131): Standard, HD (UX-CHAT-35) or Original for all the photos and videos, its
+                 choice on the button. Standard for every new set. A choice that makes no difference for any of them is
+                 greyed out, "HD (no difference)" (UX-CHAT-130), and Narrator reads the whole reason. Original says what the
+                 files weigh as they are. -->
+            <DropDownButton x:Name="QualityButton" x:Uid="EngineSendQuality" Grid.Column="1" VerticalAlignment="Bottom" MinHeight="32"
+                            Visibility="{x:Bind Attached.HasVisual, Mode=OneWay}"
+                            Content="{x:Bind QualityText(Attached.Quality), Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind QualityName(Attached.Quality), Mode=OneWay}"
+                            AutomationProperties.AutomationId="EngineSendQuality">
+                <DropDownButton.Flyout>
+                    <MenuFlyout Placement="TopEdgeAlignedRight" Opening="QualityMenu_Opening">
+                        <RadioMenuFlyoutItem x:Name="StandardItem" x:Uid="EngineSendQualityStandard" GroupName="Quality" Click="Quality_Click"
+                                             AutomationProperties.AutomationId="EngineSendQualityStandard" />
+                        <RadioMenuFlyoutItem x:Name="HdItem" GroupName="Quality" Click="Quality_Click"
+                                             Text="{x:Bind HdText(Attached.CanHd), Mode=OneWay}"
+                                             IsEnabled="{x:Bind Attached.CanHd, Mode=OneWay}"
+                                             AutomationProperties.HelpText="{x:Bind NoHdText(Attached.NoHdKey), Mode=OneWay}"
+                                             AutomationProperties.AutomationId="EngineSendQualityHd" />
+                        <RadioMenuFlyoutItem x:Name="OriginalItem" GroupName="Quality" Click="Quality_Click"
+                                             Text="{x:Bind OriginalText(Attached.OriginalBytes, Attached.CanOriginal), Mode=OneWay}"
+                                             IsEnabled="{x:Bind Attached.CanOriginal, Mode=OneWay}"
+                                             AutomationProperties.HelpText="{x:Bind NoOriginalText(Attached.CanOriginal), Mode=OneWay}"
+                                             AutomationProperties.AutomationId="EngineSendQualityOriginal" />
+                    </MenuFlyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
             <Button x:Uid="EngineSendFilesButton" Grid.Column="2" Style="{ThemeResource AccentButtonStyle}" VerticalAlignment="Bottom"
                     MinHeight="32" Click="Send_Click" AutomationProperties.AutomationId="EngineSendFiles">
                 <FontIcon Glyph="&#xE724;" FontSize="16" />

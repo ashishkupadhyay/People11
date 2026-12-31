@@ -182,6 +182,21 @@ public interface IEngineClient
     Task<bool> MediaReadyAsync(long message, OutgoingFile file, string folder, CancellationToken ct = default);
 
     /// <summary>
+    /// The HD copy of photo or video <paramref name="message"/>, made after its message went on its way
+    /// (31 Dec: a video's message waited for both its copies): copied, encrypted and uploaded, then
+    /// sent after the message's ack, linked to it as the phone's. The message itself doesn't change. False:
+    /// it can't take one any more (deleted, cancelled, or the copy is over WhatsApp's limit).
+    /// </summary>
+    Task<bool> HdReadyAsync(long message, HdCopy hd, string folder, CancellationToken ct = default);
+
+    /// <summary>
+    /// Whether the photo or video at <paramref name="path"/> says where it was taken (UX-CHAT-131), for the
+    /// panel's line on one sent as a document: from a few KB of its headers, never its picture, off the UI
+    /// thread. Needs no connection.
+    /// </summary>
+    Task<WhereTaken> WhereTakenAsync(string path, CancellationToken ct = default);
+
+    /// <summary>
     /// A new album of <paramref name="images"/> photos and <paramref name="videos"/> videos in chat
     /// <paramref name="chat"/>, two to 30 (UX-CHAT-44): its ID, which each of its files carries in
     /// <see cref="OutgoingFile.Album"/>. Its header goes before them.
@@ -250,6 +265,12 @@ public interface IEngineClient
     Task<bool> StarAsync(long message, bool starred, CancellationToken ct = default);
 
     /// <summary>
+    /// Keeps disappearing <paramref name="message"/> in the chat for everyone (<paramref name="kept"/>), or
+    /// undoes the user's keep of their own message (E2, ABI 19). False where the core doesn't allow it.
+    /// </summary>
+    Task<bool> KeepAsync(long message, bool kept, CancellationToken ct = default);
+
+    /// <summary>
     /// Pins <paramref name="message"/> for everyone for <paramref name="durationS"/> (<see cref="PinDurations"/>);
     /// with three pins already, the oldest is unpinned. False where the user can't pin.
     /// </summary>
@@ -313,6 +334,19 @@ public interface IEngineClient
     Task ForgetAsync(string folder);
 }
 
+/// <summary>What a photo or video says of where it was taken (<see cref="IEngineClient.WhereTakenAsync"/>, UX-CHAT-131).</summary>
+public enum WhereTaken
+{
+    /// <summary>Nothing: it goes as it is.</summary>
+    Nowhere,
+    /// <summary>It says, and People can take it out (the panel's Remove).</summary>
+    Removable,
+    /// <summary>It says, as Windows read it, but People can't take it out in place (a HEIC photo).</summary>
+    Kept,
+    /// <summary>People can't read its structure, so it can't tell: the panel says nothing.</summary>
+    Unknown,
+}
+
 public enum EngineError
 {
     /// <summary>The core isn't started, or was shut down.</summary>
@@ -345,6 +379,8 @@ public enum EngineError
     TooLong,
     /// <summary>The file is over WhatsApp's limit for its kind (UX-CHAT-33).</summary>
     TooLarge,
+    /// <summary>A photo or video sent as it is couldn't have where it was taken removed: send a copy of it instead.</summary>
+    Unclean,
     /// <summary>The message can't be forwarded, or not to that many chats (D5c).</summary>
     CantForward,
     Other,

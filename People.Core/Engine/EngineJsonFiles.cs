@@ -21,7 +21,8 @@ public static partial class EngineJson
             file.Album,
             HasHd(file) ? file.Hd!.Path : null,
             HasHd(file) ? file.Hd!.Width : null,
-            HasHd(file) ? file.Hd!.Height : null);
+            HasHd(file) ? file.Hd!.Height : null,
+            file.Kind == OutgoingKind.Document && file.Clean ? true : null);
         return JsonSerializer.Serialize(options, EngineJsonContext.Default.SendOptions);
     }
 
@@ -84,7 +85,8 @@ internal sealed record SendOptions(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Album,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? HdPath,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? HdWidth,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? HdHeight);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? HdHeight,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Clean);
 
 internal sealed record AlbumAnswer(string Album);
 

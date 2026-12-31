@@ -43,26 +43,72 @@ public sealed partial class AttachedFile : ObservableObject
 
     /// <summary>
     /// What the panel says of the size that goes (d12, 29 Dec retest: a video showed its own 4.6 MB, and
-    /// 2.7 MB went): a document's and a sound's own; a video's estimated copy (<see cref="SentBytes"/>),
-    /// with <see cref="Hd"/> its HD copy's, nothing until it is read; nothing for a photo, whose copy is
-    /// made only when it goes (UX-CHAT-127). "2.4 MB", as a bubble says it (<see cref="MessageText.Size"/>).
+    /// 2.7 MB went): a document's and a sound's own; a video's at the chosen <see cref="Quality"/>
+    /// (<see cref="SentBytes"/>), nothing until it is read; nothing for a photo, whose copy is made only when
+    /// it goes (UX-CHAT-127). "2.4 MB", as a bubble says it (<see cref="MessageText.Size"/>).
     /// </summary>
     public string SizeText => Kind switch
     {
         OutgoingKind.Image => string.Empty,
-        OutgoingKind.Video => SentBytes is { } sent ? MessageText.Size(Hd ? sent.Hd : sent.Standard) : string.Empty,
+        OutgoingKind.Video => SentBytes is { } sent ? MessageText.Size(BytesAt(sent)) : string.Empty,
         _ => MessageText.Size(Size),
     };
 
-    /// <summary>A video's message size, standard and HD, estimated by the preparer with its preview (<see cref="VideoPreview"/>).</summary>
+    /// <summary>
+    /// A video's message size at each quality, estimated by the preparer with its preview (<see cref="VideoPreview"/>):
+    /// Original's is the file's own when it goes as it is.
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SizeText))]
-    public partial (long Standard, long Hd)? SentBytes { get; set; }
+    [NotifyPropertyChangedFor(nameof(GoesAsDocument))]
+    public partial (long Standard, long Hd, long Original)? SentBytes { get; set; }
 
-    /// <summary>The panel's HD button (<see cref="Attachments.Hd"/>), which the size follows.</summary>
+    private long BytesAt((long Standard, long Hd, long Original) sent) => Quality switch
+    {
+        SendQuality.Hd => sent.Hd,
+        SendQuality.Original => sent.Original,
+        _ => sent.Standard,
+    };
+
+    /// <summary>
+    /// Whether HD makes a difference for it: true or false once it was read (<see cref="Attachments.Read"/>),
+    /// null before. Sending follows the same rule.
+    /// </summary>
+    public bool? HdMatters { get; internal set; }
+
+    /// <summary>
+    /// Whether Original makes a difference for it (UX-CHAT-131): a photo's always does, as its standard copy is
+    /// smaller; a video's doesn't when its standard copy is the file itself. Null until read.
+    /// </summary>
+    public bool? OriginalMatters { get; internal set; }
+
+    /// <summary>The panel's choice (<see cref="Attachments.Quality"/>), which the size follows.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SizeText))]
-    public partial bool Hd { get; set; }
+    [NotifyPropertyChangedFor(nameof(GoesAsDocument))]
+    public partial SendQuality Quality { get; set; }
+
+    /// <summary>WhatsApp's limit for a photo or video, as it was when the file was added (UX-CHAT-33); 0 for other kinds.</summary>
+    public long Limit { get; internal set; }
+
+    /// <summary>
+    /// A photo or video that goes as a document (UX-CHAT-33, UX-CHAT-131): what goes at the chosen quality is
+    /// over its limit. A video's copy's estimated size for Standard and HD (31 Dec: the limit is the copy's,
+    /// not the camera file's), the file's own before it is read; a photo's only with Original, as its copies
+    /// are small. The panel says so before Send; its place comes out of it.
+    /// </summary>
+    public bool GoesAsDocument => Limit > 0 && Kind switch
+    {
+        OutgoingKind.Video => (SentBytes is { } sent ? BytesAt(sent) : Size) > Limit,
+        OutgoingKind.Image => Quality == SendQuality.Original && Size > Limit,
+        _ => false,
+    };
+
+    /// <summary>What a photo or video sent as a document says of where it was taken; null until read, or for other files.</summary>
+    public WhereTaken? Where { get; internal set; }
+
+    /// <summary>Its place comes out as it goes as a document: the user chose Remove (UX-CHAT-131).</summary>
+    public bool Clean { get; internal set; }
 
     [ObservableProperty] public partial string Caption { get; set; } = string.Empty;
 
@@ -82,7 +128,7 @@ public sealed partial class AttachedFile : ObservableObject
 
 /// <summary>What adding files left out (UX-CHAT-33): one dialog names them all, never one per file.</summary>
 /// <param name="TooLarge">Over WhatsApp's limit for documents too: not added.</param>
-/// <param name="AsDocuments">Over their kind's limit: added as documents.</param>
+/// <param name="AsDocuments">Audio files over their limit: added as documents. A video's limit is its copy's (<see cref="AttachedFile.GoesAsDocument"/>).</param>
 /// <param name="OverMost">More than <see cref="Attachments.Most"/> at once: the rest weren't added.</param>
 public sealed record AttachResult(IReadOnlyList<string> TooLarge, IReadOnlyList<string> AsDocuments, int OverMost)
 {
@@ -93,9 +139,17 @@ public sealed record AttachResult(IReadOnlyList<string> TooLarge, IReadOnlyList<
 
     /// <summary>The document limit the files were checked against, for the dialog's words.</summary>
     public long DocumentLimit { get; init; }
+}
 
-    /// <summary>Whether the one downgraded file, if one, is a video.</summary>
-    public bool DowngradedVideo => Downgraded.Count == 1 && Attachments.KindOf(Downgraded[0].Path) == OutgoingKind.Video;
+/// <summary>The quality photos and videos go at (UX-CHAT-35, UX-CHAT-131): the panel's menu.</summary>
+public enum SendQuality
+{
+    /// <summary>The phone's standard copies: a photo of about 1600 pixels, an 850-pixel video, or the video itself when it fits.</summary>
+    Standard,
+    /// <summary>Standard copies, each followed by its HD copy where that makes a difference.</summary>
+    Hd,
+    /// <summary>Each as it is where phones show it so, else at its full size; without where it was taken.</summary>
+    Original,
 }
 
 /// <summary>
@@ -126,19 +180,120 @@ public sealed partial class Attachments : ObservableObject
     [ObservableProperty] public partial AttachedFile? Selected { get; set; }
 
     /// <summary>
-    /// HD (UX-CHAT-35): each photo larger than its standard copy goes with an HD copy too, and each video
-    /// over 720p as a 720p copy with the file as its HD copy, as WhatsApp's HD button in its preview
-    /// does for all of them at once. Off by default, as on the phone.
+    /// The quality its photos and videos go at, for all of them at once, as WhatsApp's preview has it
+    /// (UX-CHAT-131): Standard, as the phone's; HD (UX-CHAT-35), each photo larger than its standard copy
+    /// with an HD copy too, and each video HD makes a difference for with a 720p copy after its standard
+    /// copy (UX-CHAT-130); Original, each as it is where phones show it so, else at its full size. Standard
+    /// for every new set of files; nothing is remembered.
     /// </summary>
-    [ObservableProperty] public partial bool Hd { get; set; }
+    [ObservableProperty] public partial SendQuality Quality { get; set; }
 
-    partial void OnHdChanged(bool value)
+    partial void OnQualityChanged(SendQuality value)
     {
-        foreach (var file in Files) file.Hd = value;
+        foreach (var file in Files) file.Quality = value;
     }
 
-    /// <summary>The HD button shows while there is a photo or video.</summary>
+    /// <summary>The quality menu shows while there is a photo or video.</summary>
     public bool HasVisual => Files.Any(file => file.IsVisual);
+
+    /// <summary>
+    /// HD can be chosen (31 Dec: the panel says when HD makes no difference): HD makes one for a photo
+    /// or video here, or one isn't read yet.
+    /// </summary>
+    public bool CanHd => Files.Any(file => file.IsVisual && file.HdMatters != false);
+
+    /// <summary>Original can be chosen (UX-CHAT-131): it makes a difference for a photo or video here, or one isn't read yet.</summary>
+    public bool CanOriginal => Files.Any(file => file.IsVisual && file.OriginalMatters != false);
+
+    /// <summary>What the photos and videos weigh as they are, for the menu's "Original (53 MB)": a video's estimate once read.</summary>
+    public long OriginalBytes => Files.Where(file => file.IsVisual).Sum(file => file.SentBytes?.Original ?? file.Size);
+
+    /// <summary>
+    /// Why HD can't be chosen, as the key of its words: for one photo, one video, photos, videos or both;
+    /// null while it can, or without photos and videos.
+    /// </summary>
+    public string? NoHdKey
+    {
+        get
+        {
+            if (CanHd) return null;
+            var (photos, videos) = (Files.Count(file => file.IsPicture), Files.Count(file => file.IsVideo));
+            return (photos, videos) switch
+            {
+                (0, 0) => null,
+                (1, 0) => "EngineSendHdNoDifferencePhoto",
+                (0, 1) => "EngineSendHdNoDifferenceVideo",
+                (_, 0) => "EngineSendHdNoDifferencePhotos",
+                (0, _) => "EngineSendHdNoDifferenceVideos",
+                _ => "EngineSendHdNoDifferenceBoth",
+            };
+        }
+    }
+
+    /// <summary>What was read of <paramref name="file"/>: whether HD and Original make a difference for it.</summary>
+    public void Read(AttachedFile file, bool hdMatters, bool? originalMatters = null)
+    {
+        if (!Files.Contains(file)) return;
+        file.HdMatters = hdMatters;
+        if (originalMatters is { } original) file.OriginalMatters = original;
+        QualityCanChange();
+    }
+
+    /// <summary>
+    /// The menu follows the files: a choice that makes no difference any more falls back to Standard
+    /// (UX-CHAT-131), and Original's size is counted again.
+    /// </summary>
+    private void QualityCanChange()
+    {
+        if ((Quality == SendQuality.Hd && !CanHd) || (Quality == SendQuality.Original && !CanOriginal)) Quality = SendQuality.Standard;
+        OnPropertyChanged(nameof(CanHd));
+        OnPropertyChanged(nameof(NoHdKey));
+        OnPropertyChanged(nameof(CanOriginal));
+        OnPropertyChanged(nameof(OriginalBytes));
+        OnPropertyChanged(nameof(Located));
+        OnPropertyChanged(nameof(CanRemoveLocation));
+        OnPropertyChanged(nameof(LocationRemoved));
+    }
+
+    /// <summary>
+    /// The photos and videos the user chose to send as documents that say where they were taken, and keep
+    /// it (UX-CHAT-131): the panel's line says so. Ones People itself sends as documents lose it anyway and
+    /// aren't counted.
+    /// </summary>
+    public int Located => Files.Count(file => file.Where is WhereTaken.Removable or WhereTaken.Kept && !file.Clean);
+
+    /// <summary>One of them can have its place taken out: the line's Remove.</summary>
+    public bool CanRemoveLocation => Files.Any(file => file.Where == WhereTaken.Removable && !file.Clean);
+
+    /// <summary>The user chose Remove, and none keeps its place: the line says "Location removed".</summary>
+    public bool LocationRemoved => Located == 0 && Files.Any(file => file.Clean);
+
+    /// <summary>
+    /// The key of the line's words about places (UX-CHAT-131), with <paramref name="selected"/> the file the
+    /// panel shows: "Includes location" for it, "1 file includes location" for another one, "{0} files
+    /// include location" for several (<see cref="Located"/>), "Location removed" after Remove; none else.
+    /// </summary>
+    public string? LocationKey(AttachedFile? selected) => Located switch
+    {
+        0 => LocationRemoved ? "EngineSendLocationRemoved" : null,
+        1 => selected is { Where: WhereTaken.Removable or WhereTaken.Kept, Clean: false } ? "EngineSendIncludesLocation" : "EngineSendFileIncludesLocation",
+        _ => "EngineSendFilesIncludeLocation",
+    };
+
+    /// <summary>What was read of a document's place (<see cref="IEngineClient.WhereTakenAsync"/>); a photo or video sent as one always loses it.</summary>
+    public void Read(AttachedFile file, WhereTaken where)
+    {
+        if (!Files.Contains(file) || file.Kind != OutgoingKind.Document) return;
+        file.Where = where;
+        QualityCanChange();
+    }
+
+    /// <summary>The line's Remove: every document here whose place People can take out loses it as it goes.</summary>
+    public void RemoveLocation()
+    {
+        foreach (var file in Files.Where(file => file.Where == WhereTaken.Removable)) file.Clean = true;
+        QualityCanChange();
+    }
 
     /// <summary>The panel shows while it has files.</summary>
     [ObservableProperty] public partial bool IsOpen { get; private set; }
@@ -186,12 +341,18 @@ public sealed partial class Attachments : ObservableObject
                 Drop(file);
                 continue;
             }
-            if (kind is OutgoingKind.Video or OutgoingKind.Audio && file.Size > limits.For(kind))
+            // A video's limit is its copy's, known only once it is read: it stays a video, and the panel says
+            // when it goes as a document (GoesAsDocument; 31 Dec, a camera clip's copy is small).
+            if (kind is OutgoingKind.Audio && file.Size > limits.For(kind))
             {
                 asDocument.Add(file.Name);
                 kind = OutgoingKind.Document;
             }
-            var attached = new AttachedFile(file, kind) { Hd = Hd };
+            var attached = new AttachedFile(file, kind)
+            {
+                Quality = Quality,
+                Limit = kind is OutgoingKind.Video or OutgoingKind.Image ? limits.For(kind) : 0,
+            };
             Files.Add(attached);
             if (asDocument.Count > downgraded.Count) downgraded.Add(attached);
             first ??= attached;
@@ -200,6 +361,7 @@ public sealed partial class Attachments : ObservableObject
         IsOpen = Files.Count > 0;
         OnPropertyChanged(nameof(CanAdd));
         OnPropertyChanged(nameof(HasVisual));
+        QualityCanChange();
         return new AttachResult(tooLarge, asDocument, over) { Downgraded = downgraded, DocumentLimit = limits.Document };
     }
 
@@ -214,6 +376,7 @@ public sealed partial class Attachments : ObservableObject
         IsOpen = Files.Count > 0;
         OnPropertyChanged(nameof(CanAdd));
         OnPropertyChanged(nameof(HasVisual));
+        QualityCanChange();
     }
 
     /// <summary>The files to send, in their order; the panel closes. Their temporary files are the sender's now.</summary>
@@ -223,9 +386,10 @@ public sealed partial class Attachments : ObservableObject
         Files.Clear();
         Selected = null;
         IsOpen = false;
-        Hd = false;
+        Quality = SendQuality.Standard;
         OnPropertyChanged(nameof(CanAdd));
         OnPropertyChanged(nameof(HasVisual));
+        QualityCanChange();
         return all;
     }
 

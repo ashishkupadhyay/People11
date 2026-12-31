@@ -144,9 +144,10 @@
                         <FontIcon Glyph="&#xE711;" FontSize="14" Foreground="{ThemeResource EnginePictureTextBrush}" />
                     </Button>
                 </Grid>
-                <!-- How far it got, "4.1 MB of 12 MB", under the ring and never on it (UX-CHAT-32); the ring stays centred. -->
+                <!-- How far it got, "Preparing… 37%" or "4.1 MB of 12 MB", under the ring and never on it (UX-CHAT-32); the
+                     ring stays centred. Above the bottom shade, which a contrast theme makes solid (e2: it hid the pill). -->
                 <Border x:Name="TransferPill" x:Load="{x:Bind ShowsRing, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Margin="0,88,0,0" CornerRadius="10" Padding="8,2" IsHitTestVisible="False"
+                        Margin="0,88,0,0" CornerRadius="10" Padding="8,2" IsHitTestVisible="False" Canvas.ZIndex="1"
                         Background="{ThemeResource EnginePictureShadeSolidBrush}"
                         Visibility="{x:Bind TransferText, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
                     <TextBlock Text="{x:Bind TransferText, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource EnginePictureTextBrush}" />

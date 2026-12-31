@@ -198,6 +198,8 @@
   <data name="MediaUploadFailed" xml:space="preserve"><value>Couldn't send {0}</value></data>
   <data name="MediaUploadCancelled" xml:space="preserve"><value>Upload canceled</value></data>
   <data name="MediaUploadSize" xml:space="preserve"><value>{0} of {1}</value></data>
+  <data name="MediaPreparing" xml:space="preserve"><value>Preparing…</value><comment>Under the ring of the user's own photo or video while it is made ready to go (UX-CHAT-32, 31 Dec)</comment></data>
+  <data name="MediaPreparingPercent" xml:space="preserve"><value>Preparing… {0}%</value><comment>The same, with how far the video's copies are; {0} is a whole number from 1 to 100</comment></data>
   <data name="MediaKindPhoto" xml:space="preserve"><value>photo</value></data>
   <data name="MediaKindVideo" xml:space="preserve"><value>video</value></data>
   <data name="MediaKindAudio" xml:space="preserve"><value>audio</value></data>
@@ -521,8 +523,6 @@
   <data name="EngineSendPanelAdd.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Add files</value></data>
   <data name="EngineFileNotSent" xml:space="preserve"><value>A file wasn&apos;t sent. Attach it again to try once more.</value><comment>Under the message box</comment></data>
   <data name="EngineFilesNotSent" xml:space="preserve"><value>{0} files weren&apos;t sent. Attach them again to try once more.</value><comment>Under the message box. {0} is a number of files, 2 or more.</comment></data>
-  <data name="EngineVideoPreparing" xml:space="preserve"><value>Preparing the video to send in HD…</value><comment>Under the message box while a video is copied at 720p for HD (D4b)</comment></data>
-  <data name="EngineVideosPreparing" xml:space="preserve"><value>Preparing {0} videos to send in HD…</value><comment>Under the message box; {0} is 2 or more</comment></data>
   <data name="EngineDropCaption" xml:space="preserve"><value>Send in this chat</value><comment>Beside the pointer while files are dragged over the chat</comment></data>
   <data name="EnginePastedPicture" xml:space="preserve"><value>Pasted picture</value><comment>The name of a picture pasted from the clipboard</comment></data>
   <data name="EngineAsDocumentsTitle" xml:space="preserve"><value>These files are too large to send as videos or audio</value><comment>UX-CHAT-33</comment></data>
@@ -535,9 +535,30 @@
   <data name="EngineTooLargeManyBody" xml:space="preserve"><value>WhatsApp can send files up to {0}. These weren&apos;t added:
 {1}</value><comment>{0} is a size; {1} a list of file names, one per line</comment></data>
   <data name="EngineFilesOverMost" xml:space="preserve"><value>Up to {0} files can go at once. The rest weren&apos;t added.</value><comment>{0} is 30</comment></data>
-  <data name="EngineSendHdLabel.Text" xml:space="preserve"><value>HD</value><comment>UX-CHAT-35: the panel's HD button, as WhatsApp labels it</comment></data>
-  <data name="EngineSendHdButton.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Send in HD</value></data>
-  <data name="EngineSendHdButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Send photos and videos in HD: a sharper copy goes after each</value></data>
+  <!-- The panel's quality menu (UX-CHAT-131, 31 Dec): Standard, HD or Original for all its photos and videos. -->
+  <data name="EngineSendQuality.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Photo and video quality</value></data>
+  <data name="EngineSendQualityName" xml:space="preserve"><value>Photo and video quality: {0}</value><comment>{0} is Standard, HD or Original</comment></data>
+  <data name="EngineSendQualityStandard.Text" xml:space="preserve"><value>Standard</value></data>
+  <data name="EngineSendQualityHd.Text" xml:space="preserve"><value>HD</value><comment>UX-CHAT-35, as WhatsApp labels it</comment></data>
+  <data name="EngineSendQualityOriginal.Text" xml:space="preserve"><value>Original</value></data>
+  <data name="EngineSendQualityHdNoDifference" xml:space="preserve"><value>HD (no difference)</value><comment>Greyed out: HD makes no difference for any photo or video here</comment></data>
+  <data name="EngineSendQualityOriginalNoDifference" xml:space="preserve"><value>Original (no difference)</value><comment>Greyed out: Standard already sends every file as it is</comment></data>
+  <data name="EngineSendOriginalNoDifference" xml:space="preserve"><value>Original makes no difference: these files already go as they are</value></data>
+  <data name="EngineSendQualityOriginalSize" xml:space="preserve"><value>Original ({0})</value><comment>{0} is the photos' and videos' size as they are, such as 53 MB</comment></data>
+  <!-- The line under the file's name (UX-CHAT-131): after its size, separated by " · ". -->
+  <data name="EngineSendGoesAsDocument" xml:space="preserve"><value>Goes as a document</value><comment>A video, or a photo with Original, over WhatsApp's limit for it</comment></data>
+  <data name="EngineSendIncludesLocation" xml:space="preserve"><value>Includes location</value><comment>A photo or video sent as a document says where it was taken</comment></data>
+  <data name="EngineSendFileIncludesLocation" xml:space="preserve"><value>1 file includes location</value></data>
+  <data name="EngineSendFilesIncludeLocation" xml:space="preserve"><value>{0} files include location</value><comment>{0} is 2 or more</comment></data>
+  <data name="EngineSendLocationRemoved" xml:space="preserve"><value>Location removed</value></data>
+  <data name="EngineSendRemoveLocation.Content" xml:space="preserve"><value>Remove</value></data>
+  <data name="EngineSendRemoveLocation.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Remove location</value></data>
+  <!-- HD greyed out in the menu (UX-CHAT-130, 31 Dec): HD makes no difference for any photo or video in the panel; Narrator reads why. -->
+  <data name="EngineSendHdNoDifferencePhoto" xml:space="preserve"><value>HD makes no difference for this photo</value></data>
+  <data name="EngineSendHdNoDifferenceVideo" xml:space="preserve"><value>HD makes no difference for this video</value></data>
+  <data name="EngineSendHdNoDifferencePhotos" xml:space="preserve"><value>HD makes no difference for these photos</value></data>
+  <data name="EngineSendHdNoDifferenceVideos" xml:space="preserve"><value>HD makes no difference for these videos</value></data>
+  <data name="EngineSendHdNoDifferenceBoth" xml:space="preserve"><value>HD makes no difference for these photos and videos</value></data>
   <data name="EngineOpenPhoto" xml:space="preserve"><value>Open photo</value></data>
   <data name="EnginePlayVideo" xml:space="preserve"><value>Play video</value></data>
   <data name="EngineOpenPlace" xml:space="preserve"><value>{0}. Open in maps</value></data>
@@ -594,6 +615,14 @@
     <comment>The title of the chat with Meta AI, as the phone names it (a product name)</comment>
   </data>
   <data name="EngineNotice_icon" xml:space="preserve"><value>{0} changed this group's icon</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_member_link_mode" xml:space="preserve">
+    <value>{0} changed who can invite people to this group using a group link.</value>
+    <comment>{0} who ("You" for the user). The library doesn't say which choice was made, so this names what changed (31 Dec)</comment>
+  </data>
+  <data name="EngineNotice_member_share_group_history_mode" xml:space="preserve">
+    <value>{0} changed who can send message history to new members.</value>
+    <comment>{0} who ("You" for the user). The library doesn't say which choice was made, so this names what changed (31 Dec)</comment>
+  </data>
   <data name="EngineNotice_invite_link" xml:space="preserve"><value>{0} reset the group link to invite others to this group.</value><comment>{0} who ("You" for the user), as the phone words it without its "View new group link", which does nothing here (d15)</comment></data>
   <data name="EngineNotice_joined_link" xml:space="preserve"><value>{0} joined using this group's invite link</value><comment>{0} who</comment></data>
   <data name="EngineNotice_changed_number" xml:space="preserve"><value>{0} changed their phone number to a new number</value><comment>{0} who</comment></data>
@@ -662,6 +691,8 @@
   <data name="EngineMenuEdit.Text" xml:space="preserve"><value>Edit</value><comment>A message&apos;s menu: the user&apos;s own text, while WhatsApp offers it (UX-CHAT-43)</comment></data>
   <data name="EngineMenuStar.Text" xml:space="preserve"><value>Star</value></data>
   <data name="EngineMenuUnstar.Text" xml:space="preserve"><value>Unstar</value></data>
+  <data name="EngineMenuKeep.Text" xml:space="preserve"><value>Keep</value><comment>A disappearing message's menu, in Star's place (plan-09 E2, UX-CHAT-102): keeps it in the chat for everyone, as the phone's Keep</comment></data>
+  <data name="EngineMenuUnkeep.Text" xml:space="preserve"><value>Unkeep</value><comment>The user's own kept message's menu (plan-09 E2): it disappears again, as the phone's Unkeep</comment></data>
   <data name="EngineMenuPin.Text" xml:space="preserve"><value>Pin</value></data>
   <data name="EngineMenuUnpin.Text" xml:space="preserve"><value>Unpin</value></data>
   <data name="EngineMenuInfo.Text" xml:space="preserve"><value>Info</value><comment>The user's own message's menu: opens message info (plan-09 D3, UX-CHAT-115)</comment></data>
@@ -710,6 +741,8 @@
   <data name="EngineRefusedStar" xml:space="preserve"><value>Couldn&apos;t star this message.</value></data>
   <data name="EngineRefusedPin" xml:space="preserve"><value>Couldn&apos;t pin this message.</value></data>
   <data name="EngineRefusedUnpin" xml:space="preserve"><value>Couldn&apos;t unpin this message.</value></data>
+  <data name="EngineRefusedKeep" xml:space="preserve"><value>Couldn&apos;t keep this message.</value></data>
+  <data name="EngineRefusedUnkeep" xml:space="preserve"><value>Couldn&apos;t unkeep this message.</value></data>
   <data name="EngineChatMenuMute.Text" xml:space="preserve"><value>Mute notifications</value><comment>The chat row's menu (UX-CHAT-41, plan-09 E1): opens the three lengths below</comment></data>
   <data name="EngineChatMute8Hours.Text" xml:space="preserve"><value>8 hours</value></data>
   <data name="EngineChatMuteWeek.Text" xml:space="preserve"><value>1 week</value></data>

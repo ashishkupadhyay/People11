@@ -8,7 +8,8 @@ using People.Core.Engine;
 namespace People.ViewModels.Engine;
 
 /// <summary>
-/// Changes to a message from its menu (plan-09 D2b): react, edit, star, pin and delete, which items
+/// Changes to a message from its menu (plan-09 D2b): react, edit, star, pin and delete, and Keep and
+/// Unkeep on a disappearing message (E2), which items
 /// show for which message, and the conversation bar's words after them (UX-CTRL-08): "Message deleted
 /// for you" with Undo, and what WhatsApp refused (REL-SEND-05). Each change shows at once from the
 /// core's store; this part asks for it and says what went wrong.
@@ -53,6 +54,26 @@ public sealed partial class EngineConversationViewModel
     /// menu has no Star; one starred before keeps its Unstar.
     /// </summary>
     public static bool Disappears(MessageItemViewModel item) => item.Members.Any(member => member.Row is { ExpiresMs: > 0, Kept: false });
+
+    /// <summary>
+    /// Keep (E2, `UX-CHAT-102`): a disappearing message whose time isn't up and that isn't kept, in Star's
+    /// place, as the phone offers it to anyone in the chat. One whose keep isn't known (`UX-CHAT-101`) shows
+    /// Keep too. Not on a grid until the phone shows what it offers there. The core checks the rest, as
+    /// a keep its sender undid (`keeps.rs`), and says no where it doesn't allow it.
+    /// </summary>
+    public bool CanKeep(MessageItemViewModel item) =>
+        InChat && !item.IsAlbum && Changeable(item) && item.Row is { ExpiresMs: > 0, Kept: false } row
+        && row.ExpiresMs > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    /// <summary>Unkeep: the user's own kept message, as its sender may undo a keep; the core checks WhatsApp's time for it.</summary>
+    public bool CanUnkeep(MessageItemViewModel item) =>
+        InChat && !item.IsAlbum && Changeable(item) && item.Row is { IsMine: true, Kept: true };
+
+    /// <summary>Keep (<paramref name="kept"/>) or Unkeep, shown at once; a refusal puts it back and the bar says so.</summary>
+    public Task KeepAsync(MessageItemViewModel item, bool kept) =>
+        (kept ? CanKeep(item) : CanUnkeep(item))
+            ? ChangeAsync(item, kept ? ChangeKind.Keep : ChangeKind.Unkeep, id => _engine.KeepAsync(id, kept))
+            : Task.CompletedTask;
 
     /// <summary>Starred: the message, or for a grid every photo and video of it, as the phone's Unstar shows.</summary>
     public static bool IsStarred(MessageItemViewModel item) => item.Members.All(member => member.Row?.Starred == true);
@@ -237,6 +258,8 @@ public sealed partial class EngineConversationViewModel
         ChangeKind.DeleteForMe => "EngineRefusedDeleteForMe",
         ChangeKind.Star => "EngineRefusedStar",
         ChangeKind.Pin => "EngineRefusedPin",
+        ChangeKind.Keep => "EngineRefusedKeep",
+        ChangeKind.Unkeep => "EngineRefusedUnkeep",
         _ => "EngineRefusedUnpin",
     });
 }

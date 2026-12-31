@@ -53,6 +53,8 @@ internal sealed partial class FakeEngine
 
     public Task<bool> StarAsync(long message, bool starred, CancellationToken ct = default) => Noted("star", message, starred ? "on" : "off");
 
+    public Task<bool> KeepAsync(long message, bool kept, CancellationToken ct = default) => Noted("keep", message, kept ? "on" : "off");
+
     public Task<bool> PinAsync(long message, long durationS, CancellationToken ct = default) => Noted("pin", message, durationS.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     public Task<bool> UnpinAsync(long message, CancellationToken ct = default) => Noted("unpin", message, string.Empty);

@@ -21,6 +21,7 @@ public sealed partial class EngineClient
         {
             BridgeStatus.Remote => throw new EngineException(EngineError.CantWrite, "send file"),
             BridgeStatus.TooLarge => throw new EngineException(EngineError.TooLarge, "send file"),
+            BridgeStatus.Unclean => throw new EngineException(EngineError.Unclean, "send file"),
             _ => EngineJson.ReadSent(Payload(result, "send file")),
         };
     }
@@ -72,6 +73,7 @@ public sealed partial class EngineClient
         return result.Status switch
         {
             BridgeStatus.TooLarge => throw new EngineException(EngineError.TooLarge, "file ready"),
+            BridgeStatus.Unclean => throw new EngineException(EngineError.Unclean, "file ready"),
             _ => EngineJson.ReadStored(Payload(result, "file ready")),
         };
     }
@@ -82,6 +84,33 @@ public sealed partial class EngineClient
         {
             return EngineNative.pe_media_ready(handle, message, path, folder, options, bytes, (nuint)(thumbnail?.Length ?? 0), id);
         }
+    }
+
+    public async Task<bool> HdReadyAsync(long message, HdCopy hd, string folder, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(message);
+        ArgumentNullException.ThrowIfNull(hd);
+        ArgumentException.ThrowIfNullOrEmpty(hd.Path);
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_hd_ready(handle, message, hd.Path, folder, hd.Width, hd.Height, id), ct).ConfigureAwait(false);
+        if (result.Status == BridgeStatus.Unclean) throw new EngineException(EngineError.Unclean, "HD copy ready");
+        return EngineJson.ReadStored(Payload(result, "HD copy ready"));
+    }
+
+    public Task<WhereTaken> WhereTakenAsync(string path, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        return Task.Run(() =>
+        {
+            var status = (BridgeStatus)EngineNative.pe_where_taken(path, out var found);
+            return status switch
+            {
+                BridgeStatus.Ok => found == 1 ? WhereTaken.Removable : WhereTaken.Nowhere,
+                BridgeStatus.Unclean => WhereTaken.Unknown,
+                _ => throw Failure(status, "where taken"),
+            };
+        }, ct);
     }
 
     public async Task<string> NewAlbumAsync(long chat, int images, int videos, CancellationToken ct = default)

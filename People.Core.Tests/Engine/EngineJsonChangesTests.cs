@@ -122,4 +122,21 @@ public sealed class EngineJsonChangesTests
             "a chat change names no message; a message change always does");
         Assert.IsTrue(refused[0].IsChatChange);
     }
+
+    /// <summary>A Keep or Unkeep given up (E2) names its message, as the other message changes do.</summary>
+    [TestMethod]
+    public void ReadEvents_ReadsAKeepGivenUp()
+    {
+        var events = EngineJson.ReadEvents(Encoding.UTF8.GetBytes("""
+            [{"type":"engineRefused","refused":[{"chat":7,"id":46,"kind":"keep"},{"chat":7,"id":47,"kind":"unkeep"},
+                                                {"chat":8,"id":0,"kind":"keep"}]}]
+            """));
+
+        var refused = ((EngineEvent.Refused)Assert.ContainsSingle(events)).Changes;
+        CollectionAssert.AreEqual(
+            new[] { new ChangeRefusal(7, 46, ChangeKind.Keep), new ChangeRefusal(7, 47, ChangeKind.Unkeep) },
+            refused.ToArray(),
+            "a keep without its message is left out");
+        Assert.IsFalse(refused[0].IsChatChange);
+    }
 }
