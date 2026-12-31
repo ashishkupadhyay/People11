@@ -103,6 +103,48 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// <summary>Message <paramref name="message"/>'s video copies are <paramref name="percent"/> % made.</summary>
     public void Copying(long message, int percent) => Copied?.Invoke(this, new UploadProgress(message, UploadPhase.Copying, Math.Clamp(percent, 0, 100), 100));
 
+    /// <summary>
+    /// The HD copies of videos the app is making after their standard copy went (d16: nothing said one
+    /// was coming, and a quit lost it unsaid): message, percent. Only in memory; the quit question counts them.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> _hdMaking = new();
+
+    /// <summary>
+    /// An HD copy being made changed: its percent, or null when it ended, with <c>Stored</c> when the core
+    /// has it to upload (its badge then waits for the upload) and not when none goes (no badge).
+    /// </summary>
+    public event EventHandler<(long Message, int? Percent, bool Stored)>? HdCopyChanged;
+
+    /// <summary>Message <paramref name="message"/>'s HD copy is being made, from 0 %.</summary>
+    public void HdCopyStarted(long message)
+    {
+        _hdMaking[message] = 0;
+        HdCopyChanged?.Invoke(this, (message, 0, false));
+    }
+
+    /// <summary>
+    /// Message <paramref name="message"/>'s HD copy is <paramref name="percent"/> % made. Only while it is
+    /// being made: a report posted before it ended, and run after, changes nothing.
+    /// </summary>
+    public void HdCopying(long message, int percent)
+    {
+        var clamped = Math.Clamp(percent, 0, 100);
+        if (!_hdMaking.TryGetValue(message, out var was) || was == clamped || !_hdMaking.TryUpdate(message, clamped, was)) return;
+        HdCopyChanged?.Invoke(this, (message, clamped, false));
+    }
+
+    /// <summary>Message <paramref name="message"/>'s HD copy is made and <paramref name="stored"/>, or none goes.</summary>
+    public void HdCopyEnded(long message, bool stored)
+    {
+        if (_hdMaking.TryRemove(message, out _)) HdCopyChanged?.Invoke(this, (message, null, stored));
+    }
+
+    /// <summary>How far message <paramref name="message"/>'s HD copy is made; null when none is being made.</summary>
+    public int? HdCopyPercent(long message) => _hdMaking.TryGetValue(message, out var percent) ? percent : null;
+
+    /// <summary>The HD copies being made, which a quit loses.</summary>
+    public int HdCopiesMaking => _hdMaking.Count;
+
     /// <summary>Whether <paramref name="path"/> is in the media folder: only files there get a kept frame beside them.</summary>
     public bool Holds(string path)
     {

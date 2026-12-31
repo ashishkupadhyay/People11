@@ -55,6 +55,9 @@ public static class PeopleIcons
     // Filled: a kept message's mark, a filled bookmark as on Android (D2b test; UX-CHAT-101).
     public const string Kept = "\uE017";
 
+    // Filled, 16 px: the HD badge on a photo or video (UX-CHAT-35), its letters cut out to show the shade.
+    public const string HdBadge = "\uE018";
+
     // Regular, 20 px: a call card's icon where Segoe Fluent Icons has none (UX-CHAT-70).
     public const string CardCallOutbound = "\uE100";
     public const string CardGroupCall = "\uE101";
@@ -63,6 +66,10 @@ public static class PeopleIcons
 
     // Regular, 16 px: the disappearing-messages timer on a chat's photo (UX-CHAT-84).
     public const string Timer = "\uE104";
+
+    // Regular: Keep (16 px) and Unkeep (20 px, slashed) in the message menu, outlined as its other icons (UX-CHAT-102).
+    public const string Keep = "\uE105";
+    public const string Unkeep = "\uE106";
 
     /// <summary>
     /// The icon before a list row's preview (UX-CHAT-62): every one filled (C4 retest 2; Ashish, 27 Dec:

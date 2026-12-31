@@ -34,6 +34,59 @@ public sealed class ConversationStoreTests
         Assert.IsFalse(store.HasOlder);
     }
 
+    /// <summary>E3: the phone's older messages come in above the oldest row, which stays in the window; nothing else is read again.</summary>
+    [TestMethod]
+    public async Task RequestOlderAsync_MessagesCame_ComeInAbove()
+    {
+        var engine = WithMessages(10);
+        using var store = new ConversationStore(engine, ChatId);
+        await store.OpenAsync();
+        Assert.IsFalse(store.HasOlder, "every message here shows: the button's place");
+        engine.OlderAnswers.Enqueue((new OlderAnswer(OlderFromPhone.Got, 2), [Msg(-2, -2000), Msg(-1, -1000)]));
+
+        var answer = await store.RequestOlderAsync();
+
+        Assert.AreEqual(new OlderAnswer(OlderFromPhone.Got, 2), answer);
+        CollectionAssert.AreEqual(new long[] { -2, -1 }.Concat(Enumerable.Range(1, 10).Select(i => (long)i)).ToArray(), Ids(store));
+        Assert.IsFalse(store.HasOlder);
+        CollectionAssert.AreEqual(new[] { ChatId }, engine.OlderRequests);
+    }
+
+    [TestMethod]
+    [DataRow(OlderFromPhone.NothingOlder)]
+    [DataRow(OlderFromPhone.NoAnswer)]
+    [DataRow(OlderFromPhone.Offline)]
+    public async Task RequestOlderAsync_NothingCame_ReadsNothing(OlderFromPhone kind)
+    {
+        var engine = WithMessages(10);
+        using var store = new ConversationStore(engine, ChatId);
+        await store.OpenAsync();
+        engine.OlderAnswers.Enqueue((new OlderAnswer(kind), []));
+        var reads = engine.MessageChangeReads;
+
+        Assert.AreEqual(kind, (await store.RequestOlderAsync()).Kind);
+        Assert.HasCount(10, store.Rows());
+        Assert.AreEqual(reads, engine.MessageChangeReads, "no page read");
+    }
+
+    [TestMethod]
+    public void OlderMessages_TheButtonAndItsLines()
+    {
+        Assert.IsTrue(OlderMessages.Offered(reachedOldest: true, phoneHasNoMore: false, asking: false));
+        Assert.IsFalse(OlderMessages.Offered(reachedOldest: false, phoneHasNoMore: false, asking: false), "older pages here come first");
+        Assert.IsFalse(OlderMessages.Offered(reachedOldest: true, phoneHasNoMore: true, asking: false), "the phone said it has no more");
+        Assert.IsFalse(OlderMessages.Offered(reachedOldest: true, phoneHasNoMore: false, asking: true), "the ring shows instead");
+        Assert.IsNull(OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.Got, 3)), "the messages say it");
+        Assert.AreEqual("EngineOlderNone", OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.Got, 0)), "only messages here already");
+        Assert.AreEqual("EngineOlderNone", OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.NothingOlder)));
+        Assert.AreEqual("EngineOlderNoAnswer", OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.NoAnswer)));
+        Assert.AreEqual("EngineOlderOffline", OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.Offline)));
+        Assert.AreEqual("EngineOlderTooSoon", OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.TooSoon)));
+        Assert.AreEqual(new OlderAnswer(OlderFromPhone.Got, 7), EngineJson.ReadOlder("""{"older":"got","added":7}"""));
+        Assert.AreEqual(new OlderAnswer(OlderFromPhone.NothingOlder), EngineJson.ReadOlder("""{"older":"none","added":0}"""));
+        Assert.ThrowsExactly<EngineException>(() => EngineJson.ReadOlder("""{"older":"maybe","added":0}"""));
+    }
+
     [TestMethod]
     public async Task LoadBackToAsync_FarMessage_ReadsBackToItInOneGoWithAPageAbove()
     {
@@ -203,6 +256,30 @@ public sealed class ConversationStoreTests
         store.SetActive(true);
         await live.Task.WaitAsync(TimeSpan.FromSeconds(5));
         CollectionAssert.AreEqual(new long[] { 1, 2, 3, 4 }, Ids(store));
+    }
+
+    [TestMethod]
+    public async Task RevisionChanged_ReadFails_TriesAgainOnlyAtTheNextRevision()
+    {
+        // As the chat list (d16): a stopped core's NotStarted isn't read again in a loop.
+        var engine = WithMessages(3);
+        using var store = new ConversationStore(engine, ChatId);
+        await store.OpenAsync();
+        store.SetActive(true);
+        await Task.Delay(50);
+        var reads = engine.MessageChangeReads;
+
+        engine.Stopped = true;
+        engine.PutMessages(ChatId, true, Msg(4, 4000));
+        await Task.Delay(200);
+        Assert.AreEqual(reads + 1, engine.MessageChangeReads, "one failed read, not a loop");
+
+        var live = new TaskCompletionSource();
+        store.Changed += (_, change) => { if (change.Kind == ConversationChangeKind.Live) live.TrySetResult(); };
+        engine.Stopped = false;
+        engine.PutMessages(ChatId, true, Msg(5, 5000));
+        await live.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        CollectionAssert.AreEqual(new long[] { 1, 2, 3, 4, 5 }, Ids(store), "the next revision reads both");
     }
 
     [TestMethod]

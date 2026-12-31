@@ -23,8 +23,8 @@ namespace People.Services;
 /// </summary>
 internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IMediaPreparer
 {
-    /// <summary>The standard copy's longer side, as the phone sends a photo (choice A).</summary>
-    public const int StandardSide = 1600;
+    /// <summary>The standard copy's longer side, as the phone sends a photo (choice A); a larger photo shows HD.</summary>
+    public const int StandardSide = MediaQuality.StandardPhotoSide;
     private const double StandardQuality = 0.82;
     /// <summary>An HD copy's longer side, as the phone sends one (UX-CHAT-35), and its quality.</summary>
     public const int HdSide = 4096;
@@ -34,17 +34,11 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
     private const int MaxThumbnailBytes = 16 * 1024;
     private const int PreviewFrameWidth = 960;
     private const long MaxPixels = 200_000_000;
-    /// <summary>
-    /// Original's JPEG of a HEIC, TIFF or BMP photo: 16 megapixels at most, 64 MB of pixels while it is
-    /// written (a 48-megapixel photo would need 192 MB, over the memory goal). A 12-megapixel phone photo
-    /// keeps its full size.
-    /// </summary>
-    private const double MostOriginalPixels = 16_000_000;
 
     public Task<PreparedMedia?> PrepareAsync(AttachedFile file, SendQuality quality = SendQuality.Standard, CancellationToken ct = default, IProgress<int>? copied = null) =>
         file.Kind switch
         {
-            OutgoingKind.Image when quality == SendQuality.Original => Task.Run(() => OriginalPhotoAsync(file.Path, copy: false, ct), ct),
+            OutgoingKind.Image when quality == SendQuality.Original => Task.Run(() => OriginalPhotoAsync(file.Path, ct), ct),
             OutgoingKind.Image => Task.Run(() => PhotoAsync(file.Path, quality == SendQuality.Hd, ct), ct),
             OutgoingKind.Video => Task.Run(() => VideoAsync(file, quality, ct, copied), ct),
             OutgoingKind.Audio or OutgoingKind.Voice => Task.Run(() => SoundAsync(file.Path), ct),
@@ -52,14 +46,14 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
         };
 
     /// <summary>
-    /// A copy Windows makes of a photo or video that went as it is, whose place the core couldn't take out
-    /// (UX-CHAT-131): a photo as a JPEG at its full size; a video at its quality's size. Only a file that
-    /// goes as it is needs one, so no HD copy follows it (one that goes as it is has none).
+    /// A copy Windows makes of a video that went as it is at Standard or HD, whose place the core couldn't
+    /// take out (UX-CHAT-131), at its quality's size. Only a file that goes as it is needs one, so no HD copy
+    /// follows it (one that goes as it is has none). A photo never needs one: Standard and HD send copies,
+    /// and Original never converts.
     /// </summary>
     public Task<PreparedMedia?> CopyAsync(AttachedFile file, SendQuality quality, CancellationToken ct = default, IProgress<int>? copied = null) => file.Kind switch
     {
-        OutgoingKind.Image => Task.Run(() => OriginalPhotoAsync(file.Path, copy: true, ct), ct),
-        OutgoingKind.Video => Task.Run<PreparedMedia?>(async () =>
+        OutgoingKind.Video when quality != SendQuality.Original => Task.Run<PreparedMedia?>(async () =>
         {
             var properties = await VideoPropertiesAsync(file.Path).ConfigureAwait(false);
             var size = quality == SendQuality.Standard ? VideoCopy.Standard : VideoCopy.Hd;
@@ -123,22 +117,26 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
     /// </summary>
     internal static bool HdMatters(uint width, uint height) => Math.Max(width, height) > StandardSide;
 
-    public Task<bool?> PhotoHdMattersAsync(AttachedFile photo, CancellationToken ct = default) =>
-        Task.Run<bool?>(async () =>
+    public Task<(bool HdMatters, bool AsItIs)?> PhotoHdMattersAsync(AttachedFile photo, CancellationToken ct = default) =>
+        Task.Run<(bool, bool)?>(async () =>
         {
             try
             {
                 using var input = File.OpenRead(photo.Path).AsRandomAccessStream();
                 var decoder = await BitmapDecoder.CreateAsync(input).AsTask(ct).ConfigureAwait(false);
-                if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0 || (long)decoder.PixelWidth * decoder.PixelHeight > MaxPixels) return false;
-                return HdMatters(decoder.OrientedPixelWidth, decoder.OrientedPixelHeight);
+                if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0 || (long)decoder.PixelWidth * decoder.PixelHeight > MaxPixels) return (false, false);
+                return (HdMatters(decoder.OrientedPixelWidth, decoder.OrientedPixelHeight), GoesAsItIs(decoder));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException or InvalidOperationException)
             {
                 // Windows can't read it: it goes as a document, as it is, without an HD copy.
-                return false;
+                return (false, false);
             }
         }, ct);
+
+    /// <summary>Original sends a JPEG or PNG photo as a photo, as it is (UX-CHAT-131): phones show them so.</summary>
+    private static bool GoesAsItIs(BitmapDecoder decoder) =>
+        decoder.DecoderInformation.CodecId == BitmapDecoder.JpegDecoderId || decoder.DecoderInformation.CodecId == BitmapDecoder.PngDecoderId;
 
     public Task<VideoPreview?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
         Task.Run(async () =>
@@ -147,14 +145,15 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
             var made = await frames.MakeAsync(video.Path, frame, PreviewFrameWidth, ct).ConfigureAwait(false);
             if (made.Way == VideoFrameWay.None) return null;
             var properties = await VideoPropertiesAsync(video.Path).ConfigureAwait(false);
-            var (standard, hd, original, matters, originalMatters) = properties is null
-                ? (video.Size, video.Size, video.Size, true, true)
+            var (standard, hd, matters, originalMatters, asItIs) = properties is null
+                ? (video.Size, video.Size, true, true, false)
                 : await VideoCopy.EstimateAsync(video.Path, properties, video.Size, ct).ConfigureAwait(false);
             return new VideoPreview(frame, (long)(properties?.Duration.TotalMilliseconds ?? 0), standard, hd)
             {
                 HdMatters = matters,
-                OriginalBytes = original,
+                OriginalBytes = video.Size,
                 OriginalMatters = originalMatters,
+                AsItIs = asItIs,
             };
         }, ct);
 
@@ -220,55 +219,54 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
             }
             var thumbnail = await SmallJpegAsync(pixels, outWidth, outHeight, ct).ConfigureAwait(false);
             if (hd && HdMatters(decoder.OrientedPixelWidth, decoder.OrientedPixelHeight)) hdCopy = await HdAsync(decoder, ct).ConfigureAwait(false);
+            // d16: a 3840x2160 JPEG of 1.80 MB went as an HD copy of 1.94 MB. A JPEG within the HD side that is no larger
+            // than its HD copy goes itself as the HD copy; the core takes its place out as it copies it.
+            if (hdCopy is not null && decoder.DecoderInformation.CodecId == BitmapDecoder.JpegDecoderId
+                && Math.Max(decoder.OrientedPixelWidth, decoder.OrientedPixelHeight) <= HdSide && new FileInfo(path).Length <= new FileInfo(hdCopy.Path).Length)
+            {
+                Attachments.Drop(hdCopy.Path, temporary: true);
+                hdCopy = new HdCopy(path, (int)decoder.OrientedPixelWidth, (int)decoder.OrientedPixelHeight, Temporary: false);
+            }
             return new PreparedMedia(copy, (int)outWidth, (int)outHeight, 0, thumbnail, Temporary: true) { Hd = hdCopy };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException or InvalidOperationException)
         {
             Attachments.Drop(copy, temporary: true);
-            if (hdCopy is not null) Attachments.Drop(hdCopy.Path, temporary: true);
+            if (hdCopy is { Temporary: true }) Attachments.Drop(hdCopy.Path, temporary: true);
             return null;
         }
     }
 
     /// <summary>
-    /// A photo with Original (UX-CHAT-131): a JPEG or PNG as it is (the core takes its place out as it
-    /// copies it), with its small picture; another one, or with <paramref name="copy"/> any (one whose
-    /// place the core couldn't take out), as a JPEG at its full size up to <see cref="MostOriginalPixels"/>,
-    /// written new. Null when Windows can't read it: it goes as a document.
+    /// A photo with Original (UX-CHAT-131), which never converts: a JPEG or PNG as it is (the core takes its
+    /// place out as it copies it), with its small picture. Null for another one (HEIC, WebP, TIFF, BMP), or
+    /// when Windows can't read it: it goes as a document, as it is.
     /// </summary>
-    private async Task<PreparedMedia?> OriginalPhotoAsync(string path, bool copy, CancellationToken ct)
+    private async Task<PreparedMedia?> OriginalPhotoAsync(string path, CancellationToken ct)
     {
-        HdCopy? full = null;
         try
         {
             using var input = File.OpenRead(path).AsRandomAccessStream();
             var decoder = await BitmapDecoder.CreateAsync(input).AsTask(ct).ConfigureAwait(false);
-            if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0 || (long)decoder.PixelWidth * decoder.PixelHeight > MaxPixels) return null;
+            if (decoder.PixelWidth == 0 || decoder.PixelHeight == 0 || (long)decoder.PixelWidth * decoder.PixelHeight > MaxPixels || !GoesAsItIs(decoder)) return null;
             var (pixels, width, height) = await PixelsAsync(decoder, ThumbnailSide, ct).ConfigureAwait(false);
             var thumbnail = await SmallJpegAsync(pixels, width, height, ct).ConfigureAwait(false);
-            var codec = decoder.DecoderInformation.CodecId;
-            if (!copy && (codec == BitmapDecoder.JpegDecoderId || codec == BitmapDecoder.PngDecoderId))
-                return new PreparedMedia(path, (int)decoder.OrientedPixelWidth, (int)decoder.OrientedPixelHeight, 0, thumbnail, Temporary: false);
-            // Windows' encoder takes the whole picture at once (WinRT has no strips): at most MostOriginalPixels.
-            var scale = Math.Min(1, Math.Sqrt(MostOriginalPixels / ((double)decoder.PixelWidth * decoder.PixelHeight)));
-            full = await HdAsync(decoder, ct, (int)(Math.Max(decoder.PixelWidth, decoder.PixelHeight) * scale)).ConfigureAwait(false);
-            return new PreparedMedia(full.Path, full.Width, full.Height, 0, thumbnail, Temporary: true);
+            return new PreparedMedia(path, (int)decoder.OrientedPixelWidth, (int)decoder.OrientedPixelHeight, 0, thumbnail, Temporary: false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException or InvalidOperationException)
         {
-            if (full is not null) Attachments.Drop(full.Path, temporary: true);
             return null;
         }
     }
 
     /// <summary>
-    /// The HD copy: a JPEG of up to <see cref="HdSide"/> pixels (<paramref name="side"/>), written new, so
-    /// that none of the file's EXIF (its place, its camera) goes with it. Its pixels are Windows' own buffer,
-    /// freed at once, never the managed heap's.
+    /// The HD copy: a JPEG of up to <see cref="HdSide"/> pixels, written new, so that none of the file's EXIF
+    /// (its place, its camera) goes with it. Its pixels are Windows' own buffer, freed at once, never the
+    /// managed heap's.
     /// </summary>
-    private async Task<HdCopy> HdAsync(BitmapDecoder decoder, CancellationToken ct, int side = HdSide)
+    private async Task<HdCopy> HdAsync(BitmapDecoder decoder, CancellationToken ct)
     {
-        var (width, height) = Fit(decoder.PixelWidth, decoder.PixelHeight, side);
+        var (width, height) = Fit(decoder.PixelWidth, decoder.PixelHeight, HdSide);
         var turned = decoder.OrientedPixelWidth != decoder.PixelWidth;
         var transform = new BitmapTransform { ScaledWidth = width, ScaledHeight = height, InterpolationMode = BitmapInterpolationMode.Fant };
         using var bitmap = await decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, transform,
@@ -294,8 +292,8 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
     /// A video's standard copy, or the video itself when it goes as it is (<c>VideoCopy.Fits</c>).
     /// With HD its HD copy follows (<see cref="HdOfVideoAsync"/>), made while the standard copy uploads
     /// (31 Dec: the message waited for both copies, minutes for a long video). A video that goes as
-    /// it is needs none. With Original (UX-CHAT-131) the video itself where phones send theirs so
-    /// (<c>VideoCopy.OriginalAsItIs</c>), else its HD copy alone.
+    /// it is needs none. With Original (UX-CHAT-131), which never converts, the video itself where phones
+    /// send theirs so (<c>VideoCopy.OriginalAsItIs</c>); null for another one: it goes as a document, as it is.
     /// </summary>
     private async Task<PreparedMedia?> VideoAsync(AttachedFile video, SendQuality quality, CancellationToken ct, IProgress<int>? copied)
     {
@@ -315,16 +313,11 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
             if (made is not null) Attachments.Drop(made, temporary: true);
         }
         var length = (long)(properties?.Duration.TotalMilliseconds ?? 0);
-        if (properties is null) return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
         if (quality == SendQuality.Original)
-        {
-            if (VideoCopy.OriginalAsItIs(await VideoCopy.ProfileAsync(video.Path, ct).ConfigureAwait(false), video.Path))
-                return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
-            var full = await VideoCopyAsync(video.Path, properties, VideoCopy.Hd, ct, Share(copied, 0, 1)).ConfigureAwait(false);
-            return full is { } copy
-                ? new PreparedMedia(copy.Path, copy.Width, copy.Height, length, thumbnail, Temporary: true)
-                : new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
-        }
+            return properties is not null && VideoCopy.OriginalAsItIs(await VideoCopy.ProfileAsync(video.Path, ct).ConfigureAwait(false), video.Path)
+                ? new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false)
+                : null;
+        if (properties is null) return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
         // The standard copy, as the phone's (VideoCopy.Standard), with the bubble's ring to itself; a video
         // that goes as it is takes no time.
         var standard = await VideoCopyAsync(video.Path, properties, VideoCopy.Standard, ct, Share(copied, 0, 1)).ConfigureAwait(false);
@@ -339,14 +332,14 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
     /// 720p copy, or the video itself when it fits 720p and phones play it. None when Windows can't make one
     /// and the video isn't such a file: the standard copy went, and that is enough. Off the UI thread.
     /// </summary>
-    public Task<HdCopy?> HdOfVideoAsync(AttachedFile video, CancellationToken ct = default) =>
+    public Task<HdCopy?> HdOfVideoAsync(AttachedFile video, CancellationToken ct = default, IProgress<int>? made = null) =>
         Task.Run<HdCopy?>(async () =>
         {
             var properties = await VideoPropertiesAsync(video.Path).ConfigureAwait(false);
             if (properties is null || properties.Width == 0 || properties.Height == 0) return null;
             var (width, height) = VideoCopy.Shown((int)properties.Width, (int)properties.Height, properties.Orientation);
-            if (await VideoCopyAsync(video.Path, properties, VideoCopy.Hd, ct, null).ConfigureAwait(false) is { } made)
-                return new HdCopy(made.Path, made.Width, made.Height, Temporary: true);
+            if (await VideoCopyAsync(video.Path, properties, VideoCopy.Hd, ct, Share(made, 0, 1)).ConfigureAwait(false) is { } copy)
+                return new HdCopy(copy.Path, copy.Width, copy.Height, Temporary: true);
             var theirs = await VideoCopy.ProfileAsync(video.Path, ct).ConfigureAwait(false);
             return VideoCopy.Playable(theirs, video.Path) && VideoCopy.Within720p(properties) ? new HdCopy(video.Path, width, height, Temporary: false) : null;
         }, ct);

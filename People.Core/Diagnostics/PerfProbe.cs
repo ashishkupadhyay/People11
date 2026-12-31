@@ -247,6 +247,8 @@ public static partial class PerfProbe
         var watch = Interlocked.Increment(ref s_uiWatch);
         var started = Stopwatch.GetTimestamp();
         var waits = new List<long>();
+        // When the longest wait began, after the open: the log's other lines then say what ran (d16: 206 ms, unknown).
+        long longestAt = 0;
         void Next()
         {
             if (watch != Volatile.Read(ref s_uiWatch)) return;
@@ -254,13 +256,15 @@ public static partial class PerfProbe
             {
                 var longs = waits.Where(wait => wait > 50).ToList();
                 PerfLog.Detail("ui-thread", Invariant(
-                    $"{UiWatchMs} ms after a chat opened: {waits.Count} checks, longest wait {(waits.Count == 0 ? 0 : waits.Max())} ms, waits over 16 ms {waits.Count(wait => wait > 16)}, over 50 ms {longs.Count} totalling {longs.Sum()} ms"));
+                    $"{UiWatchMs} ms after a chat opened: {waits.Count} checks, longest wait {(waits.Count == 0 ? 0 : waits.Max())} ms from {longestAt} ms, waits over 16 ms {waits.Count(wait => wait > 16)}, over 50 ms {longs.Count} totalling {longs.Sum()} ms"));
                 return;
             }
             var posted = Stopwatch.GetTimestamp();
             post(() =>
             {
-                waits.Add((long)Stopwatch.GetElapsedTime(posted).TotalMilliseconds);
+                var wait = (long)Stopwatch.GetElapsedTime(posted).TotalMilliseconds;
+                if (waits.Count == 0 || wait > waits.Max()) longestAt = (long)(Stopwatch.GetElapsedTime(started) - Stopwatch.GetElapsedTime(posted)).TotalMilliseconds;
+                waits.Add(wait);
                 _ = Task.Delay(16).ContinueWith(_ => Next(), TaskScheduler.Default);
             });
         }

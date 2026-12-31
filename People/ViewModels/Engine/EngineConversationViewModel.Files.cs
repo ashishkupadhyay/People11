@@ -24,7 +24,18 @@ public sealed partial class EngineConversationViewModel
         _engine.UploadProgressed += OnUploadProgressed;
         // How far the app's copies of a video are, before the core's upload (d15).
         Media.Copied += OnUploadProgressed;
+        // How far a video's HD copy is, after its standard copy went (d16).
+        Media.HdCopyChanged += OnHdCopyChanged;
     }
+
+    // Any thread: a few reports a second at most (whole percents), so each goes to the UI thread as it is.
+    // A percent queued from another thread just before the copy ended comes after the end: it is dropped.
+    private void OnHdCopyChanged(object? sender, (long Message, int? Percent, bool Stored) change) =>
+        _dispatcher.Enqueue(() =>
+        {
+            if (change.Percent is not null && Media.HdCopyPercent(change.Message) is null) return;
+            Items.SelectMany(shown => shown.Members).FirstOrDefault(member => member.Row?.Id == change.Message)?.SetHdCopy(change.Percent, change.Stored);
+        });
 
     // The core's thread: keeps the newest numbers and flushes them once per UI turn.
     private void OnUploadProgressed(object? sender, UploadProgress progress)

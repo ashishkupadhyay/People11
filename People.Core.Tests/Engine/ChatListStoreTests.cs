@@ -192,6 +192,27 @@ public sealed class ChatListStoreTests
     }
 
     [TestMethod]
+    public async Task RevisionChanged_ReadFails_TriesAgainOnlyAtTheNextRevision()
+    {
+        // d16: while quitting, the stopped core's NotStarted was read 9742 times in 1.3 s.
+        var engine = new FakeEngine();
+        engine.Put(Chat(1, 100));
+        using var store = new ChatListStore(engine);
+        await store.LoadAsync(ChatFolder.Chats);
+        var reads = engine.ChangeReads;
+
+        engine.Stopped = true;
+        engine.Put(tell: true, Chat(2, 200));
+        await Task.Delay(200);
+        Assert.AreEqual(reads + 1, engine.ChangeReads, "one failed read, not a loop");
+
+        engine.Stopped = false;
+        engine.Put(tell: true, Chat(3, 300));
+        for (var i = 0; i < 100 && Ids(store, ChatFolder.Chats).Length < 3; i++) await Task.Delay(20);
+        CollectionAssert.AreEqual(new long[] { 3, 2, 1 }, Ids(store, ChatFolder.Chats), "the next revision reads both");
+    }
+
+    [TestMethod]
     public async Task Clear_ForgetsEverything()
     {
         var engine = new FakeEngine();

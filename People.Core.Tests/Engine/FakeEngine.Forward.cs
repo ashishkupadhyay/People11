@@ -45,6 +45,24 @@ internal sealed partial class FakeEngine
         return Task.FromResult(AddAnswer);
     }
 
+    /// <summary>What the phone answers to requests for older messages (E3), in order; the rows of a Got come into the chat first.</summary>
+    public Queue<(OlderAnswer Answer, MessageRow[] Rows)> OlderAnswers { get; } = [];
+
+    /// <summary>The chats older messages were asked for, in order.</summary>
+    public List<long> OlderRequests { get; } = [];
+
+    public Task<OlderAnswer> RequestOlderAsync(long chat, CancellationToken ct = default)
+    {
+        (OlderAnswer Answer, MessageRow[] Rows) next;
+        lock (_chats)
+        {
+            OlderRequests.Add(chat);
+            next = OlderAnswers.Count > 0 ? OlderAnswers.Dequeue() : (new OlderAnswer(OlderFromPhone.NoAnswer), []);
+        }
+        if (next.Rows.Length > 0) PutMessages(chat, true, next.Rows);
+        return Task.FromResult(next.Answer);
+    }
+
     public Task<IReadOnlyList<ForwardedTo>> ForwardAsync(long message, IReadOnlyList<long> chats, CancellationToken ct = default)
     {
         if (FailNextForward is { } error)

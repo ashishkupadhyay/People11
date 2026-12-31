@@ -102,6 +102,7 @@ internal sealed partial class FakeEngine
         lock (_chats)
         {
             MessageChangeReads++;
+            ThrowIfStopped();
             var inWindow = _messages.Values.Where(m => m.Chat == chat && m.Row.Place >= from && m.Rev > rev).ToArray();
             var changed = inWindow.Where(m => !m.Deleted).Select(m => m.Row).OrderBy(r => r.Place).ToArray();
             var gone = inWindow.Where(m => m.Deleted).Select(m => m.Row.Id).ToArray();

@@ -261,6 +261,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
 
     [ObservableProperty] public partial bool IsHd { get; private set; }
 
+    private bool ShowsShade() => HasPicture && (IsFrameless || HasVideoLength || ShowsHdBadge);
+
     public bool HasVideoLength => VideoLength.Length > 0;
 
     /// <summary>Plain words: a <c>TextBlock</c>, lighter than a <c>RichTextBlock</c> (PERF-LIST-04).</summary>
@@ -771,7 +773,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
         // UX-CHAT-37: a picture alone is its own bubble; with words, a name, a quote or "Forwarded" it has a frame.
         IsFrameless = HasPicture && Body.Length == 0 && !HasQuote && !HasForwarded && !ShowSender;
         IsHd = HasPicture && row.Media is { } hdMedia && MediaQuality.ShowsHd(row.Kind, hdMedia.Hd, hdMedia.Width, hdMedia.Height);
-        ShowShade = HasPicture && (IsFrameless || HasVideoLength || IsHd);
+        // An HD copy on its way ends as the HD badge; one the app is making shows from the bubble's start (d16).
+        if (IsHd) SetHdStep(HdCopyStep.None, 0);
+        else if (_hdStep == HdCopyStep.None && IsMine && _host.Media.HdCopyPercent(row.Id) is { } making) SetHdStep(HdCopyStep.Making, making / 2);
+        OnPropertyChanged(nameof(ShowsHdBadge));
+        ShowShade = ShowsShade();
 
         Time = MessageText.Time(row.ShownTsMs, context.Zone);
         IsEdited = row.IsEdited && !row.Revoked;

@@ -43,21 +43,24 @@ public sealed class EngineLifetime(IEngineClient engine, ChatListStore store, st
     /// <summary>
     /// What is still on its way to WhatsApp, for the question before quitting (UX-NOTIF-15). Nothing
     /// when the core never started, or when it can't say within <paramref name="limit"/>: quitting
-    /// loses nothing either way, as the outbox stays on the disk.
+    /// loses nothing either way, as the outbox stays on the disk. HD copies the app is still making are
+    /// counted either way, as a quit loses them (d16).
     /// </summary>
     public async Task<StillSending> StillSendingAsync(TimeSpan limit)
     {
         if (!IsStarted) return StillSending.None;
+        StillSending read;
         try
         {
             using var timeout = new CancellationTokenSource(limit);
-            return await engine.ReadSendingAsync(timeout.Token).ConfigureAwait(false);
+            read = await engine.ReadSendingAsync(timeout.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is EngineException or OperationCanceledException)
         {
             logger?.LogInformation("What is still sending wasn't known before quitting: {Kind}", ex.GetType().Name);
-            return StillSending.None;
+            read = StillSending.None;
         }
+        return media?.HdCopiesMaking is > 0 and var hd ? read with { HdPreparing = hd } : read;
     }
 
     /// <summary>Closes the core's files for the app's end. Nothing happens if it never started.</summary>

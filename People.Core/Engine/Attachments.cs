@@ -82,6 +82,15 @@ public sealed partial class AttachedFile : ObservableObject
     /// </summary>
     public bool? OriginalMatters { get; internal set; }
 
+    /// <summary>
+    /// Whether Original sends it as a photo or video, as it is (UX-CHAT-131): a JPEG or PNG photo, an H.264 or
+    /// HEVC video in MP4 or QuickTime. Original never converts, so another one goes as a document, as it is.
+    /// Null until read; sending checks again.
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(GoesAsDocument))]
+    public partial bool? AsItIs { get; internal set; }
+
     /// <summary>The panel's choice (<see cref="Attachments.Quality"/>), which the size follows.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SizeText))]
@@ -93,19 +102,32 @@ public sealed partial class AttachedFile : ObservableObject
 
     /// <summary>
     /// A photo or video that goes as a document (UX-CHAT-33, UX-CHAT-131): what goes at the chosen quality is
-    /// over its limit. A video's copy's estimated size for Standard and HD (31 Dec: the limit is the copy's,
-    /// not the camera file's), the file's own before it is read; a photo's only with Original, as its copies
-    /// are small. The panel says so before Send; its place comes out of it.
+    /// over its limit, or Original can't send it as it is (<see cref="AsItIs"/>). A video's copy's estimated
+    /// size for Standard and HD (31 Dec: the limit is the copy's, not the camera file's), the file's own before
+    /// it is read; a photo's only with Original, as its copies are small. The panel says so before Send; the
+    /// core takes its place out where it can.
     /// </summary>
-    public bool GoesAsDocument => Limit > 0 && Kind switch
+    public bool GoesAsDocument => Limit > 0 && (Quality == SendQuality.Original && AsItIs == false || Kind switch
     {
         OutgoingKind.Video => (SentBytes is { } sent ? BytesAt(sent) : Size) > Limit,
         OutgoingKind.Image => Quality == SendQuality.Original && Size > Limit,
         _ => false,
-    };
+    });
 
-    /// <summary>What a photo or video sent as a document says of where it was taken; null until read, or for other files.</summary>
+    /// <summary>
+    /// Where a photo or video was taken, for the panel's line: one the user sends as a document, or one that may
+    /// go as a document (Original); null until read, or for other files.
+    /// </summary>
     public WhereTaken? Where { get; internal set; }
+
+    /// <summary>
+    /// The panel's line counts it as one that keeps its place (UX-CHAT-131): a document the user chose that says
+    /// where it was taken, until Remove; a photo or video People sends as a document only when the core can't
+    /// take its place out and Windows says it has one (a HEIC photo). The core takes out the rest's.
+    /// </summary>
+    internal bool Locates => Kind == OutgoingKind.Document
+        ? Where is WhereTaken.Removable or WhereTaken.Kept && !Clean
+        : GoesAsDocument && Where == WhereTaken.Kept;
 
     /// <summary>Its place comes out as it goes as a document: the user chose Remove (UX-CHAT-131).</summary>
     public bool Clean { get; internal set; }
@@ -191,6 +213,9 @@ public sealed partial class Attachments : ObservableObject
     partial void OnQualityChanged(SendQuality value)
     {
         foreach (var file in Files) file.Quality = value;
+        // Original can make a photo or video a document, whose place the line counts.
+        OnPropertyChanged(nameof(Located));
+        OnPropertyChanged(nameof(LocationRemoved));
     }
 
     /// <summary>The quality menu shows while there is a photo or video.</summary>
@@ -230,12 +255,13 @@ public sealed partial class Attachments : ObservableObject
         }
     }
 
-    /// <summary>What was read of <paramref name="file"/>: whether HD and Original make a difference for it.</summary>
-    public void Read(AttachedFile file, bool hdMatters, bool? originalMatters = null)
+    /// <summary>What was read of <paramref name="file"/>: whether HD and Original make a difference for it, and whether Original sends it as it is.</summary>
+    public void Read(AttachedFile file, bool hdMatters, bool? originalMatters = null, bool? asItIs = null)
     {
         if (!Files.Contains(file)) return;
         file.HdMatters = hdMatters;
         if (originalMatters is { } original) file.OriginalMatters = original;
+        if (asItIs is { } same) file.AsItIs = same;
         QualityCanChange();
     }
 
@@ -256,14 +282,13 @@ public sealed partial class Attachments : ObservableObject
     }
 
     /// <summary>
-    /// The photos and videos the user chose to send as documents that say where they were taken, and keep
-    /// it (UX-CHAT-131): the panel's line says so. Ones People itself sends as documents lose it anyway and
-    /// aren't counted.
+    /// The files that go saying where they were taken (UX-CHAT-131, <see cref="AttachedFile.Locates"/>): the
+    /// panel's line says so. Ones People itself sends as documents lose it where the core can take it out.
     /// </summary>
-    public int Located => Files.Count(file => file.Where is WhereTaken.Removable or WhereTaken.Kept && !file.Clean);
+    public int Located => Files.Count(file => file.Locates);
 
-    /// <summary>One of them can have its place taken out: the line's Remove.</summary>
-    public bool CanRemoveLocation => Files.Any(file => file.Where == WhereTaken.Removable && !file.Clean);
+    /// <summary>A document the user chose can have its place taken out: the line's Remove.</summary>
+    public bool CanRemoveLocation => Files.Any(file => file.Kind == OutgoingKind.Document && file.Where == WhereTaken.Removable && !file.Clean);
 
     /// <summary>The user chose Remove, and none keeps its place: the line says "Location removed".</summary>
     public bool LocationRemoved => Located == 0 && Files.Any(file => file.Clean);
@@ -276,14 +301,14 @@ public sealed partial class Attachments : ObservableObject
     public string? LocationKey(AttachedFile? selected) => Located switch
     {
         0 => LocationRemoved ? "EngineSendLocationRemoved" : null,
-        1 => selected is { Where: WhereTaken.Removable or WhereTaken.Kept, Clean: false } ? "EngineSendIncludesLocation" : "EngineSendFileIncludesLocation",
+        1 => selected is { Locates: true } ? "EngineSendIncludesLocation" : "EngineSendFileIncludesLocation",
         _ => "EngineSendFilesIncludeLocation",
     };
 
-    /// <summary>What was read of a document's place (<see cref="IEngineClient.WhereTakenAsync"/>); a photo or video sent as one always loses it.</summary>
+    /// <summary>What was read of a file's place (<see cref="IEngineClient.WhereTakenAsync"/>): a document's, or a photo's or video's that Original may send as one.</summary>
     public void Read(AttachedFile file, WhereTaken where)
     {
-        if (!Files.Contains(file) || file.Kind != OutgoingKind.Document) return;
+        if (!Files.Contains(file)) return;
         file.Where = where;
         QualityCanChange();
     }
@@ -291,7 +316,7 @@ public sealed partial class Attachments : ObservableObject
     /// <summary>The line's Remove: every document here whose place People can take out loses it as it goes.</summary>
     public void RemoveLocation()
     {
-        foreach (var file in Files.Where(file => file.Where == WhereTaken.Removable)) file.Clean = true;
+        foreach (var file in Files.Where(file => file.Kind == OutgoingKind.Document && file.Where == WhereTaken.Removable)) file.Clean = true;
         QualityCanChange();
     }
 

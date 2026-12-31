@@ -94,6 +94,10 @@ public static partial class EngineJson
     /// <summary>What WhatsApp answered to "Add to group" (D6).</summary>
     public static MemberAdded ReadAdded(string json) => GroupAdding.Parse(Read(json, EngineJsonContext.Default.AddedAnswer).Added);
 
+    public static OlderAnswer ReadOlder(string json) => Read(json, EngineJsonContext.Default.OlderJson) is var answer
+        ? new OlderAnswer(OlderMessages.Parse(answer.Older), answer.Added)
+        : throw new EngineException(EngineError.InvalidResponse, "older");
+
     public static long ReadSent(string json) =>
         Read(json, EngineJsonContext.Default.SentAnswer).Id is > 0 and var id ? id : throw new EngineException(EngineError.InvalidResponse, "sent");
 
@@ -403,6 +407,7 @@ public abstract record EngineEvent
 [JsonSerializable(typeof(ForwardAnswer))]
 [JsonSerializable(typeof(MemberAnswer))]
 [JsonSerializable(typeof(AddedAnswer))]
+[JsonSerializable(typeof(OlderJson))]
 [JsonSerializable(typeof(FrequentAnswer))]
 internal sealed partial class EngineJsonContext : JsonSerializerContext;
 
@@ -418,5 +423,7 @@ internal sealed record ForwardOne(long Chat, long? Id = null, string? Refused = 
 internal sealed record MemberAnswer(bool Member);
 
 internal sealed record AddedAnswer(string Added);
+
+internal sealed record OlderJson(string Older, long Added);
 
 internal sealed record FrequentAnswer(IReadOnlyList<long>? Chats);

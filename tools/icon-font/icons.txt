@@ -39,6 +39,9 @@ E016  ic_fluent_gif_20_filled                Gif
 # Filled: a kept message's mark left of the time, a filled bookmark as on Android (D2b test: Segoe's Bookmarks,
 # E8A4, is a list; Segoe Fluent Icons has no bookmark), the 16 px drawing, as it shows at 10 px.
 E017  ic_fluent_bookmark_16_filled           Kept
+# Filled: the HD badge on a photo or video, at the bottom left of its shade (d16, the tester: "the app should use a
+# fluent system icon"); its letters are cut out, so they show the shade in every theme.
+E018  ic_fluent_hd_16_filled                 HdBadge
 # Regular: the call cards in a chat, for the two calls Segoe Fluent Icons has no glyph for.
 E100  ic_fluent_call_outbound_20_regular     CardCallOutbound
 E101  ic_fluent_people_call_20_regular       CardGroupCall
@@ -47,3 +50,8 @@ E101  ic_fluent_people_call_20_regular       CardGroupCall
 E102  ic_fluent_call_missed_20_regular       CardCallMissed
 E103  ic_fluent_video_off_20_regular         CardVideoMissed
 E104  ic_fluent_timer_16_regular             Timer
+# Regular: Keep and Unkeep in the message menu, outlined as the menu's other icons and the phone's (d16, the tester:
+# "the icon on the menu should be unfilled"), Unkeep with the slash as Unstar and Unpin have; upstream has the
+# slashed bookmark only as a 20 px drawing.
+E105  ic_fluent_bookmark_16_regular          Keep
+E106  ic_fluent_bookmark_off_20_regular      Unkeep

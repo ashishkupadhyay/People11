@@ -2,7 +2,7 @@
 
 namespace People.Interop.Engine;
 
-/// <summary>Forwarding (plan-09 D5c, <c>engine/ffi/forwarding.rs</c>) and Add to group (D6, <c>engine/ffi/members.rs</c>).</summary>
+/// <summary>Forwarding (plan-09 D5c, <c>engine/ffi/forwarding.rs</c>), Add to group (D6) and older messages from the phone (E3, <c>engine/ffi/members.rs</c>).</summary>
 public sealed partial class EngineClient
 {
     public async Task<IReadOnlyList<ForwardedTo>> ForwardAsync(long message, IReadOnlyList<long> chats, CancellationToken ct = default)
@@ -46,6 +46,14 @@ public sealed partial class EngineClient
         var handle = Handle();
         var result = await BridgeRequests.StartAsync(id => EngineNative.pe_add_member(handle, chat, jid, id), ct).ConfigureAwait(false);
         return EngineJson.ReadAdded(Payload(result, "add member"));
+    }
+
+    public async Task<OlderAnswer> RequestOlderAsync(long chat, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(chat);
+        var handle = Handle();
+        var result = await BridgeRequests.StartAsync(id => EngineNative.pe_request_older(handle, chat, id), ct).ConfigureAwait(false);
+        return EngineJson.ReadOlder(Payload(result, "older"));
     }
 
     /// <summary>The bridge copies the chats before it returns, so they are pinned only for the call.</summary>

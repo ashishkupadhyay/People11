@@ -239,6 +239,8 @@
   <data name="MessageRowPhotoHd" xml:space="preserve"><value>HD photo</value><comment>Narrator name of a photo the sender sent in HD (UX-CHAT-35)</comment></data>
   <data name="MessageRowVideoHd" xml:space="preserve"><value>HD video</value><comment>Narrator name of a video the sender sent in HD (UX-CHAT-35)</comment></data>
   <data name="MediaHdBadge.Text" xml:space="preserve"><value>HD</value><comment>Badge on a photo or video the sender sent in HD (UX-CHAT-35). Keep it short.</comment></data>
+  <data name="EngineMediaHdBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>HD</value><comment>Narrator's name for the HD icon on a photo or video sent or received in HD (UX-CHAT-35)</comment></data>
+  <data name="EngineHdCopyPercent" xml:space="preserve"><value>{0}%</value><comment>Beside the HD icon on the user's video while its HD version is prepared and uploaded (UX-CHAT-130, d16). {0} is a whole number from 0 to 100</comment></data>
   <data name="MessageRowAudio" xml:space="preserve"><value>Audio</value></data>
   <data name="MessageRowDocument" xml:space="preserve"><value>Document</value></data>
   <data name="MessageRowLocation" xml:space="preserve"><value>Location</value></data>
@@ -495,6 +497,13 @@
   <data name="EngineChatBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to chats</value></data>
   <data name="EngineChatRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Opening the chat</value></data>
   <data name="EngineOlderRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loading older messages</value></data>
+  <data name="EngineGetOlder.Content" xml:space="preserve"><value>Get older messages from your phone</value><comment>A text button at the top of a chat, once every message on this PC shows (plan-09 E3)</comment></data>
+  <data name="EngineAskingOlderRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Getting older messages from your phone</value></data>
+  <data name="EngineOlderNone" xml:space="preserve"><value>No older messages on your phone</value><comment>After the phone answered that it has nothing older</comment></data>
+  <data name="EngineOlderNoAnswer" xml:space="preserve"><value>Your phone didn't answer. Try again</value><comment>After the phone didn't answer within 10 seconds</comment></data>
+  <data name="EngineOlderOffline" xml:space="preserve"><value>You're offline. Try again when you're connected</value><comment>After the click without a connection: nothing was asked</comment></data>
+  <data name="EngineOlderTooSoon" xml:space="preserve"><value>Wait a few seconds, then try again</value><comment>WhatsApp's limits: 10 seconds between requests for a chat, 20 a minute</comment></data>
+  <data name="EngineOlderPhoneEnd" xml:space="preserve"><value>Use WhatsApp on your phone to see older messages.</value><comment>UX-CHAT-45: at the top of a chat once the phone said it has nothing more</comment></data>
   <data name="EngineMessagesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Messages</value></data>
   <data name="EngineJumpName" xml:space="preserve"><value>Jump to the newest message</value></data>
   <data name="EngineJumpNew" xml:space="preserve"><value>Jump to the newest message, {0} new</value></data>
@@ -798,6 +807,8 @@
   <data name="QuitSendingLaterMany" xml:space="preserve"><value>They will be sent the next time People runs.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
   <data name="QuitPreparingOne" xml:space="preserve"><value>A photo or video is still being prepared for sending. If you quit now, it won't be sent.</value><comment>The question before quitting while a file's copies are made; a quit loses it (UX-NOTIF-15, d15)</comment></data>
   <data name="QuitPreparingMany" xml:space="preserve"><value>{0} photos or videos are still being prepared for sending. If you quit now, they won't be sent.</value><comment>The question before quitting while files' copies are made; a quit loses them (UX-NOTIF-15, d15). {0} is how many</comment></data>
+  <data name="QuitHdPreparingOne" xml:space="preserve"><value>The HD version of a video is still being prepared. If you quit now, only the standard version will be sent.</value><comment>The question before quitting while a video's HD copy is made after its standard copy went; a quit loses the HD copy (UX-NOTIF-15, d16)</comment></data>
+  <data name="QuitHdPreparingMany" xml:space="preserve"><value>The HD versions of {0} videos are still being prepared. If you quit now, only their standard versions will be sent.</value><comment>As QuitHdPreparingOne, for several videos (UX-NOTIF-15, d16). {0} is how many</comment></data>
   <data name="EngineNotifyReactedBy" xml:space="preserve"><value>{0} reacted to your message</value><comment>A group reaction's notification line with previews hidden (UX-NOTIF-09); {0} is who</comment></data>
   <data name="EngineNotifyReactedHidden" xml:space="preserve"><value>Reacted to your message</value><comment>A reaction's notification line with previews hidden (UX-NOTIF-09)</comment></data>
   <data name="EngineNotifyOpenChat" xml:space="preserve"><value>Open chat</value><comment>That notification's button</comment></data>

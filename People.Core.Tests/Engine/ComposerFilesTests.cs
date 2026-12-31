@@ -28,6 +28,9 @@ public sealed class ComposerFilesTests
             Prepared.Add(file.Name);
             Qualities.Add(quality);
             if (file.Name == Unreadable) return null;
+            // Original never converts (UX-CHAT-131): as it is, or nothing, and it goes as a document.
+            if (quality == SendQuality.Original)
+                return NotAsItIs.Contains(file.Name) ? null : new PreparedMedia(file.Path, 1280, 720, file.IsVideo ? 4200 : 0, null, Temporary: false);
             if (file.IsVideo)
             {
                 copied?.Report(50);
@@ -70,17 +73,24 @@ public sealed class ComposerFilesTests
 
         public List<string> HdMade { get; } = [];
 
-        public Task<HdCopy?> HdOfVideoAsync(AttachedFile video, CancellationToken ct = default)
+        public async Task<HdCopy?> HdOfVideoAsync(AttachedFile video, CancellationToken ct = default, IProgress<int>? made = null)
         {
             HdMade.Add(video.Name);
-            return Task.FromResult(NoHdCopy.Contains(video.Name) ? null : new HdCopy(video.Path + ".720p.mp4", 1280, 720, Temporary: true));
+            if (NoHdCopy.Contains(video.Name)) return null;
+            // Halfway, as Windows' transcoder tells; a Progress posts it, so it has time to arrive.
+            made?.Report(50);
+            if (made is not null) await Task.Delay(100);
+            return new HdCopy(video.Path + ".720p.mp4", 1280, 720, Temporary: true);
         }
 
         /// <summary>What the panel reads of each photo; unknown when absent.</summary>
         public Dictionary<string, bool> PhotoHd { get; } = [];
 
-        public Task<bool?> PhotoHdMattersAsync(AttachedFile photo, CancellationToken ct = default) =>
-            Task.FromResult(PhotoHd.TryGetValue(photo.Name, out var matters) ? matters : (bool?)null);
+        /// <summary>Photos and videos Original can't send as they are (a HEIC photo, an AV1 video): they go as documents.</summary>
+        public HashSet<string> NotAsItIs { get; } = [];
+
+        public Task<(bool HdMatters, bool AsItIs)?> PhotoHdMattersAsync(AttachedFile photo, CancellationToken ct = default) =>
+            Task.FromResult(PhotoHd.TryGetValue(photo.Name, out var matters) ? (matters, !NotAsItIs.Contains(photo.Name)) : ((bool, bool)?)null);
 
         /// <summary>What the panel reads of each video's HD; true when absent.</summary>
         public bool VideoHd { get; set; } = true;
@@ -89,7 +99,9 @@ public sealed class ComposerFilesTests
         public string? Frame { get; set; }
 
         public Task<VideoPreview?> PreviewAsync(AttachedFile video, CancellationToken ct = default) =>
-            Task.FromResult(Frame is { } frame ? new VideoPreview(frame, 4200, 700_000, 1_400_000) { HdMatters = VideoHd, OriginalBytes = 2_000_000 } : null);
+            Task.FromResult(Frame is { } frame
+                ? new VideoPreview(frame, 4200, 700_000, 1_400_000) { HdMatters = VideoHd, OriginalBytes = 2_000_000, AsItIs = !NotAsItIs.Contains(video.Name) }
+                : null);
 
         public string NewPath(string extension) => $@"C:\made-up\new{extension}";
     }
@@ -390,6 +402,38 @@ public sealed class ComposerFilesTests
         Assert.AreEqual(@"C:\made-up\two.mp4.720p.mp4", hd.Path);
     }
 
+    /// <summary>
+    /// d16: nothing said an HD copy was coming, and a quit lost it unsaid. While it is made its bubble hears
+    /// how far it is, and the quit question counts it; once it ends, stored or not, neither does.
+    /// </summary>
+    [TestMethod]
+    public async Task SendFilesAsync_WithHd_TheHdCopyBeingMadeIsCountedAndTold_UntilItEnds()
+    {
+        var (engine, _, preparer) = Open();
+        var media = new EngineMedia(engine, Folder);
+        var composer = new Composer(engine) { Preparer = preparer, MediaFolder = Folder, Media = media };
+        composer.Show(Ana, ChatWriting.Yes);
+        await composer.AttachAsync([File("one.mp4"), File("two.mp4")]);
+        preparer.NoHdCopy.Add("one.mp4");
+        composer.Attached.Quality = SendQuality.Hd;
+        var told = new List<(long Message, int? Percent, bool Stored)>();
+        var counted = new List<int>();
+        media.HdCopyChanged += (_, change) => { told.Add(change); counted.Add(media.HdCopiesMaking); };
+
+        await composer.SendFilesAsync();
+
+        var (one, two) = (engine.FilesStarted[0].Id, engine.FilesStarted[1].Id);
+        // Progress<int> may run its report on the pool: wait for it, then check that a late one changes nothing.
+        for (var i = 0; i < 100 && told.Count(change => change.Message == two) < 3; i++) await Task.Delay(10);
+        CollectionAssert.AreEqual(new (long, int?, bool)[] { (one, 0, false), (one, null, false) }, told.Where(change => change.Message == one).ToArray(), "none made: no badge");
+        CollectionAssert.AreEqual(new (long, int?, bool)[] { (two, 0, false), (two, 50, false), (two, null, true) }, told.Where(change => change.Message == two).ToArray());
+        Assert.AreEqual(1, counted[0], "counted while it is made");
+        Assert.AreEqual(0, media.HdCopiesMaking, "and not after");
+        media.HdCopying(two, 80);
+        Assert.AreEqual(0, media.HdCopiesMaking, "a report after the end adds nothing");
+        Assert.IsNull(media.HdCopyPercent(two));
+    }
+
     [TestMethod]
     public async Task SendFilesAsync_WithoutHd_NoHdCopyIsMade()
     {
@@ -462,20 +506,117 @@ public sealed class ComposerFilesTests
 
     /// <summary>UX-CHAT-131: the core couldn't read a file that went as it is for its place; a copy Windows makes goes in its place.</summary>
     [TestMethod]
-    public async Task SendFilesAsync_AFileTheCoreCantClean_GoesAsACopyAtItsQuality()
+    [DataRow(SendQuality.Standard)]
+    [DataRow(SendQuality.Hd)]
+    public async Task SendFilesAsync_AFileTheCoreCantClean_GoesAsACopyAtItsQuality(SendQuality quality)
     {
         var (engine, composer, preparer) = Open();
+        preparer.AsItIs.Add("one.mp4");
         await composer.AttachAsync([File("one.mp4")]);
+        composer.Attached.Quality = quality;
+        engine.FailNextFile = EngineError.Unclean;
+
+        await composer.SendFilesAsync();
+
+        Assert.AreEqual(("one.mp4", quality), Assert.ContainsSingle(preparer.Copied));
+        var sent = Assert.ContainsSingle(engine.FilesSent).File;
+        Assert.AreEqual(OutgoingKind.Video, sent.Kind, "still one ordinary video message");
+        Assert.AreEqual(@"C:\made-up\one.mp4.copy", sent.Path);
+        Assert.AreEqual(0, composer.FilesNotSent);
+    }
+
+    /// <summary>Original never converts (31 Dec, the tester): one the core can't read for its place goes as a document instead of a copy.</summary>
+    [TestMethod]
+    public async Task SendFilesAsync_WithOriginal_AFileTheCoreCantClean_GoesAsADocumentUnconverted()
+    {
+        var (engine, composer, preparer) = Open();
+        await composer.AttachAsync([File("one.mp4"), File("two.jpg")]);
         composer.Attached.Quality = SendQuality.Original;
         engine.FailNextFile = EngineError.Unclean;
 
         await composer.SendFilesAsync();
 
-        Assert.AreEqual(("one.mp4", SendQuality.Original), Assert.ContainsSingle(preparer.Copied));
-        var sent = Assert.ContainsSingle(engine.FilesSent).File;
-        Assert.AreEqual(OutgoingKind.Video, sent.Kind, "still one ordinary video message");
-        Assert.AreEqual(@"C:\made-up\one.mp4.copy", sent.Path);
-        Assert.AreEqual(0, composer.FilesNotSent);
+        Assert.IsEmpty(preparer.Copied, "Windows is never asked for a copy");
+        var sent = engine.FilesSent.Select(file => file.File).ToList();
+        Assert.HasCount(2, sent);
+        var document = sent.Single(file => file.Kind == OutgoingKind.Document);
+        Assert.AreEqual(@"C:\made-up\one.mp4", document.Path, "the file itself");
+        Assert.IsTrue(document.Clean, "its place comes out where the core can read it");
+        Assert.AreEqual(@"C:\made-up\two.jpg", sent.Single(file => file.Kind == OutgoingKind.Image).Path, "the other goes as it is");
+    }
+
+    /// <summary>
+    /// UX-CHAT-131, per format: Original sends a JPEG or PNG photo and an H.264 or HEVC video as they are; every other
+    /// one goes as a document, unconverted, and the panel says so before Send.
+    /// </summary>
+    [TestMethod]
+    public async Task SendFilesAsync_WithOriginal_WhatCantGoAsItIs_GoesAsADocumentUnconverted_AndThePanelSaysSo()
+    {
+        var (engine, composer, preparer) = Open();
+        preparer.Frame = @"C:\made-up\frame.jpg";
+        foreach (var name in new[] { "a.jpg", "b.png", "c.heic", "d.webp", "e.tiff", "f.bmp" }) preparer.PhotoHd[name] = true;
+        preparer.NotAsItIs.UnionWith(["c.heic", "d.webp", "e.tiff", "f.bmp", "h.mp4"]);
+        await composer.AttachAsync([File("a.jpg"), File("b.png"), File("c.heic"), File("d.webp"), File("e.tiff"), File("f.bmp"), File("g.mov"), File("h.mp4")]);
+        await Task.Yield();
+        var attached = composer.Attached.Files.ToList();
+
+        Assert.IsFalse(attached.Any(file => file.GoesAsDocument), "Standard: copies, as before");
+        composer.Attached.Quality = SendQuality.Original;
+        CollectionAssert.AreEqual(new[] { false, false, true, true, true, true, false, true }, attached.Select(file => file.GoesAsDocument).ToArray(), "the panel's line says so");
+
+        await composer.SendFilesAsync();
+
+        var sent = engine.FilesSent.Select(file => file.File).ToDictionary(file => System.IO.Path.GetFileName(file.Path));
+        foreach (var name in new[] { "c.heic", "d.webp", "e.tiff", "f.bmp", "h.mp4" })
+        {
+            Assert.AreEqual(OutgoingKind.Document, sent[name].Kind, name);
+            Assert.IsTrue(sent[name].Clean, name + ": its place out where the core can");
+        }
+        Assert.AreEqual(OutgoingKind.Image, sent["a.jpg"].Kind);
+        Assert.AreEqual(OutgoingKind.Image, sent["b.png"].Kind);
+        Assert.AreEqual(OutgoingKind.Video, sent["g.mov"].Kind);
+        Assert.IsTrue(preparer.Qualities.All(quality => quality == SendQuality.Original), "the documents aren't prepared at all");
+        Assert.IsEmpty(preparer.Copied);
+        Assert.IsEmpty(preparer.HdMade);
+    }
+
+    /// <summary>Sent before the panel read them: Original still converts nothing, and they go as documents.</summary>
+    [TestMethod]
+    public async Task SendFilesAsync_WithOriginal_BeforeThePanelReadThem_StillGoAsDocuments()
+    {
+        var (engine, composer, preparer) = Open();
+        preparer.NotAsItIs.UnionWith(["c.heic", "h.mp4"]);
+        await composer.AttachAsync([File("c.heic"), File("h.mp4")]);
+        composer.Attached.Quality = SendQuality.Original;
+
+        await composer.SendFilesAsync();
+
+        var sent = engine.FilesSent.Select(file => file.File).ToList();
+        Assert.HasCount(2, sent);
+        Assert.IsTrue(sent.All(file => file.Kind == OutgoingKind.Document && file.Clean));
+        CollectionAssert.AreEquivalent(new[] { @"C:\made-up\c.heic", @"C:\made-up\h.mp4" }, sent.Select(file => file.Path).ToArray(), "the files themselves");
+    }
+
+    /// <summary>UX-CHAT-131: an Original document whose place the core can't take out, but Windows reads, is counted on the line, without Remove.</summary>
+    [TestMethod]
+    public async Task AttachAsync_WithOriginal_ADocumentThatKeepsItsPlace_IsCountedWithoutRemove()
+    {
+        var (engine, composer, preparer) = Open();
+        preparer.PhotoHd["a.heic"] = true;
+        preparer.PhotoHd["b.webp"] = true;
+        preparer.NotAsItIs.UnionWith(["a.heic", "b.webp"]);
+        engine.Places[@"C:\made-up\a.heic"] = WhereTaken.Unknown;
+        engine.Places[@"C:\made-up\b.webp"] = WhereTaken.Removable;
+        preparer.SaysWhere["a.heic"] = true;
+        await composer.AttachAsync([File("a.heic"), File("b.webp")]);
+        await Task.Yield();
+        Assert.AreEqual(0, composer.Attached.Located, "Standard: copies, which never keep a place");
+
+        composer.Attached.Quality = SendQuality.Original;
+
+        Assert.AreEqual(1, composer.Attached.Located, "the HEIC keeps it; the core takes the other's out");
+        Assert.IsFalse(composer.Attached.CanRemoveLocation, "no Remove: People can't take it out");
+        Assert.AreEqual("EngineSendIncludesLocation", composer.Attached.LocationKey(composer.Attached.Files[0]));
     }
 
     [TestMethod]

@@ -271,52 +271,71 @@ public class TrayIconService : ITrayIconService
     /// </summary>
     private async System.Threading.Tasks.Task AskThenQuitAsync()
     {
-        if (_quitting || _asking) return;
-        string? content = null;
-        if (_engine != null)
+        if (await AskAsync(ReadQuitQuestionAsync, ShowQuitQuestionAsync)) await QuitAsync();
+    }
+
+    /// <summary>
+    /// Whether to quit: <paramref name="read"/> says what is still on its way (null: nothing, quit at once) and
+    /// <paramref name="show"/> asks, true for Quit. One ask at a time, and none once quitting. The flag is set
+    /// before the wait for the core: the menu item's Command and Click both ask, and the second came while the
+    /// first waited, so its ShowAsync threw 0x80000019 (d16 log, three times). UI thread only.
+    /// </summary>
+    internal async System.Threading.Tasks.Task<bool> AskAsync(Func<System.Threading.Tasks.Task<string?>> read, Func<string, System.Threading.Tasks.Task<bool>> show)
+    {
+        if (_quitting || _asking) return false;
+        _asking = true;
+        try
         {
-            var sending = await _engine.StillSendingAsync(TimeSpan.FromSeconds(1));
-            content = People.Core.Engine.QuitQuestion.Content(sending, People.Helpers.AppStrings.Get);
+            var content = await read();
+            return content is null || await show(content);
         }
-        if (content != null && App.Current.MainWindow is MainWindow window && window.Content?.XamlRoot is { } root)
+        finally
         {
-            _asking = true;
-            try
-            {
-                window.BringToFront();
-                // Another dialog open (Message info, Forward): ShowAsync threw COMException 0x80000019 and the
-                // question never showed (d9 retest, 29 Dec 01:40). Quit was asked for, so that one closes
-                // first, as its Cancel would; the test window showed the question then comes at once.
-                var others = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
-                    .Select(popup => popup.Child).OfType<ContentDialog>().ToList();
-                foreach (var other in others) other.Hide();
-                var dialog = new ContentDialog
-                {
-                    XamlRoot = root,
-                    Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
-                    Title = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.Title),
-                    Content = new TextBlock { Text = content, TextWrapping = TextWrapping.Wrap },
-                    PrimaryButtonText = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.QuitButton),
-                    CloseButtonText = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.CancelButton),
-                    DefaultButton = ContentDialogButton.Close,
-                };
-                var answer = await dialog.ShowAsync();
-                _logger.LogInformation("The quit question showed ({Others} other dialogs closed first): {Answer}", others.Count,
-                    answer == ContentDialogResult.Primary ? "quit" : "stay");
-                if (answer != ContentDialogResult.Primary) return;
-            }
-            catch (Exception ex)
-            {
-                // Something is still on its way and the question couldn't show: People never quits without it.
-                _logger.LogInformation("The quit question couldn't show: {Kind} 0x{Code:X8}; People stays", ex.GetType().Name, ex.HResult);
-                return;
-            }
-            finally
-            {
-                _asking = false;
-            }
+            _asking = false;
         }
-        await QuitAsync();
+    }
+
+    private async System.Threading.Tasks.Task<string?> ReadQuitQuestionAsync()
+    {
+        if (_engine == null) return null;
+        var sending = await _engine.StillSendingAsync(TimeSpan.FromSeconds(1));
+        return People.Core.Engine.QuitQuestion.Content(sending, People.Helpers.AppStrings.Get);
+    }
+
+    /// <summary>The question itself; true for Quit, and with no window to ask in.</summary>
+    private async System.Threading.Tasks.Task<bool> ShowQuitQuestionAsync(string content)
+    {
+        if (App.Current.MainWindow is not MainWindow window || window.Content?.XamlRoot is not { } root) return true;
+        try
+        {
+            window.BringToFront();
+            // Another dialog open (Message info, Forward): ShowAsync threw COMException 0x80000019 and the
+            // question never showed (d9 retest, 29 Dec 01:40). Quit was asked for, so that one closes
+            // first, as its Cancel would; the test window showed the question then comes at once.
+            var others = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(root)
+                .Select(popup => popup.Child).OfType<ContentDialog>().ToList();
+            foreach (var other in others) other.Hide();
+            var dialog = new ContentDialog
+            {
+                XamlRoot = root,
+                Style = Application.Current.Resources["DefaultContentDialogStyle"] as Style,
+                Title = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.Title),
+                Content = new TextBlock { Text = content, TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.QuitButton),
+                CloseButtonText = People.Helpers.AppStrings.Get(People.Core.Engine.QuitQuestion.CancelButton),
+                DefaultButton = ContentDialogButton.Close,
+            };
+            var answer = await dialog.ShowAsync();
+            _logger.LogInformation("The quit question showed ({Others} other dialogs closed first): {Answer}", others.Count,
+                answer == ContentDialogResult.Primary ? "quit" : "stay");
+            return answer == ContentDialogResult.Primary;
+        }
+        catch (Exception ex)
+        {
+            // Something is still on its way and the question couldn't show: People never quits without it.
+            _logger.LogInformation("The quit question couldn't show: {Kind} 0x{Code:X8}; People stays", ex.GetType().Name, ex.HResult);
+            return false;
+        }
     }
 
     /// <summary>Quits as <see cref="QuitApplication"/> does, then starts People again (the preview switch, plan-09 C1).</summary>

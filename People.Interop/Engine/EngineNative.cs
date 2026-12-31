@@ -13,7 +13,7 @@ internal static unsafe partial class EngineNative
     private const string DllName = "whatsapp_bridge.dll";
 
     /// <summary>Must equal <c>PE_ABI_VERSION</c> in <c>engine/ffi/mod.rs</c> (ARCH-FFI-13).</summary>
-    public const uint ExpectedAbiVersion = 20;
+    public const uint ExpectedAbiVersion = 21;
 
     static EngineNative()
     {
@@ -58,6 +58,10 @@ internal static unsafe partial class EngineNative
 
     [LibraryImport(DllName, StringMarshalling = StringMarshalling.Utf8)]
     public static partial int pe_add_member(EngineHandle engine, long chat, string jid, ulong requestId);
+
+    /// <summary>Older messages from the phone (E3): <c>{older, added}</c>.</summary>
+    [LibraryImport(DllName)]
+    public static partial int pe_request_older(EngineHandle engine, long chat, ulong requestId);
 
     [LibraryImport(DllName)]
     public static partial int pe_open_chat(EngineHandle engine, long chat, int count, ulong requestId);

@@ -110,15 +110,16 @@
                     <FontIcon Glyph="&#xE8D9;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
-            <!-- Keep in chat (E2, UX-CHAT-102): the kept mark's bookmark, in Star's place on a disappearing message. -->
+            <!-- Keep in chat (E2, UX-CHAT-102), in Star's place on a disappearing message: the outlined bookmark, and
+                 Unkeep's slashed one, as Star and Unstar (d16); the kept mark on the bubble stays filled. -->
             <MenuFlyoutItem x:Uid="EngineMenuKeep" Click="MenuKeep_Click" AutomationProperties.AutomationId="EngineMenuKeep">
                 <MenuFlyoutItem.Icon>
-                    <FontIcon Glyph="&#xE017;" FontFamily="{StaticResource PeopleIconsFontFamily}" />
+                    <FontIcon Glyph="&#xE105;" FontFamily="{StaticResource PeopleIconsFontFamily}" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
             <MenuFlyoutItem x:Uid="EngineMenuUnkeep" Click="MenuKeep_Click" AutomationProperties.AutomationId="EngineMenuUnkeep">
                 <MenuFlyoutItem.Icon>
-                    <FontIcon Glyph="&#xE017;" FontFamily="{StaticResource PeopleIconsFontFamily}" />
+                    <FontIcon Glyph="&#xE106;" FontFamily="{StaticResource PeopleIconsFontFamily}" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
             <MenuFlyoutItem x:Uid="EngineMenuPin" Click="MenuPin_Click" AutomationProperties.AutomationId="EngineMenuPin">
@@ -309,9 +310,29 @@
                 </ItemsPanelTemplate>
             </ListView.ItemsPanel>
             <ListView.Header>
-                <ProgressRing x:Uid="EngineOlderRing" Width="24" Height="24" Margin="0,8"
-                              IsActive="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}"
-                              Visibility="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}" />
+                <StackPanel HorizontalAlignment="Center">
+                    <ProgressRing x:Uid="EngineOlderRing" Width="24" Height="24" Margin="0,8"
+                                  IsActive="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}"
+                                  Visibility="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}" />
+                    <!-- Older messages from the phone (plan-09 E3, UX-CHAT-45): a text button once every message
+                         here shows, a ring while the phone answers, then a quiet line like the date separators. -->
+                    <HyperlinkButton x:Uid="EngineGetOlder" HorizontalAlignment="Center" Margin="0,8,0,0"
+                                     Visibility="{x:Bind ViewModel.ShowGetOlder, Mode=OneWay}"
+                                     Click="{x:Bind ViewModel.GetOlder}" />
+                    <ProgressRing x:Uid="EngineAskingOlderRing" Width="20" Height="20" Margin="0,12,0,4"
+                                  IsActive="{x:Bind ViewModel.IsAskingOlder, Mode=OneWay}"
+                                  Visibility="{x:Bind ViewModel.IsAskingOlder, Mode=OneWay}" />
+                    <Border HorizontalAlignment="Center" Margin="0,12,0,4" Padding="12,4" CornerRadius="12"
+                            Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
+                            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"
+                            Visibility="{x:Bind ViewModel.HasOlderNote, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind ViewModel.OlderNote, Mode=OneWay}"
+                            AutomationProperties.LiveSetting="Polite">
+                        <TextBlock Text="{x:Bind ViewModel.OlderNote, Mode=OneWay}" FontSize="12" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" TextAlignment="Center"
+                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </Border>
+                </StackPanel>
             </ListView.Header>
             <!-- While the other side types or records, a bubble with three moving dots after the newest message
                  (UX-CHAT-105, D2 test), as on the phone; in a group with the typist's photo and name. Made only

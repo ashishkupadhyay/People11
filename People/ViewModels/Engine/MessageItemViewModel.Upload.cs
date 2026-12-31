@@ -51,7 +51,11 @@ public sealed partial class MessageItemViewModel
     /// </summary>
     public void SetUploadProgress(UploadPhase phase, long done, long total)
     {
-        if (!IsUploading) return;
+        if (!IsUploading)
+        {
+            HdUploadProgress(phase, done, total);
+            return;
+        }
         if (phase == UploadPhase.Copying)
         {
             if (total > 0 && done > 0)
@@ -83,5 +87,78 @@ public sealed partial class MessageItemViewModel
             IsProgressKnown = true;
             if (total > 0) SetTransferText(total, total);
         }
+    }
+
+    // The HD copy of the user's video (d16, UX-CHAT-130): it follows the standard copy, quietly at the HD
+    // badge's place, one number for both steps: made 0 to 50 %, uploaded 50 to 100 %. Gone or not made: no badge.
+
+    private enum HdCopyStep { None, Making, Uploading }
+
+    private HdCopyStep _hdStep;
+    private long _hdUploadFrom = -1;
+
+    /// <summary>"37%" beside the HD icon while the HD copy is made and uploaded; empty otherwise.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHdProgress))]
+    public partial string HdProgress { get; private set; } = string.Empty;
+
+    public bool HasHdProgress => HdProgress.Length > 0;
+
+    /// <summary>The HD icon: the photo or video is HD, or its HD copy is on its way.</summary>
+    public bool ShowsHdBadge => IsHd || _hdStep != HdCopyStep.None;
+
+    /// <summary>The app made <paramref name="percent"/> % of the HD copy, or ended it: <paramref name="stored"/> to upload, or none goes.</summary>
+    public void SetHdCopy(int? percent, bool stored)
+    {
+        if (IsHd) return;
+        if (percent is { } made) SetHdStep(HdCopyStep.Making, made / 2);
+        else if (stored) StartHdUpload();
+        else SetHdStep(HdCopyStep.None, 0);
+    }
+
+    private void StartHdUpload()
+    {
+        _hdUploadFrom = -1;
+        SetHdStep(HdCopyStep.Uploading, 50);
+    }
+
+    /// <summary>
+    /// The core's upload numbers after the standard copy went: the HD copy's (the core counts a message's
+    /// copies as one, so they start at the standard copy's bytes). Also after a restart, when the core goes on
+    /// with an HD copy it has (UX-CHAT-130): a video of the user's that isn't HD yet takes them as its HD copy's.
+    /// While the standard copy is still uploading its ring counts both, and the badge shows no number.
+    /// </summary>
+    private void HdUploadProgress(UploadPhase phase, long done, long total)
+    {
+        if (IsHd || !IsMine || !HasPicture || Row is not { Kind: MessageKind.Video }) return;
+        if (_hdStep != HdCopyStep.Uploading)
+        {
+            if (phase is not (UploadPhase.Preparing or UploadPhase.Uploading)) return;
+            StartHdUpload();
+        }
+        switch (phase)
+        {
+            case UploadPhase.Stopped:
+                SetHdStep(HdCopyStep.None, 0);
+                break;
+            case UploadPhase.Uploaded:
+                SetHdStep(HdCopyStep.Uploading, 100);
+                break;
+            case UploadPhase.Uploading when total > 0:
+                if (_hdUploadFrom < 0 || done < _hdUploadFrom) _hdUploadFrom = done;
+                var part = total > _hdUploadFrom ? (double)(done - _hdUploadFrom) / (total - _hdUploadFrom) : 0;
+                SetHdStep(HdCopyStep.Uploading, 50 + (int)(50 * Math.Clamp(part, 0, 1)));
+                break;
+        }
+    }
+
+    private void SetHdStep(HdCopyStep step, int percent)
+    {
+        var shown = ShowsHdBadge;
+        _hdStep = step;
+        HdProgress = step == HdCopyStep.None || (step == HdCopyStep.Uploading && IsUploading) ? string.Empty
+            : string.Format(CultureInfo.CurrentCulture, AppStrings.Get("EngineHdCopyPercent"), Math.Clamp(percent, 0, 100));
+        if (shown != ShowsHdBadge) OnPropertyChanged(nameof(ShowsHdBadge));
+        ShowShade = ShowsShade();
     }
 }

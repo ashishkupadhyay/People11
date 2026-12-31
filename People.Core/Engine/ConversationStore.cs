@@ -218,6 +218,21 @@ public sealed class ConversationStore : IDisposable
         }
     }
 
+    /// <summary>
+    /// "Get older messages from your phone" (E3): asks the phone through the core, and reads the page above
+    /// the oldest row once new ones came. Doesn't hold the gate while the phone answers (up to 10 s).
+    /// </summary>
+    public async Task<OlderAnswer> RequestOlderAsync(CancellationToken ct = default)
+    {
+        var answer = await _engine.RequestOlderAsync(Chat, ct).ConfigureAwait(false);
+        if (answer is { Kind: OlderFromPhone.Got, Added: > 0 })
+        {
+            lock (_lock) HasOlder = true;
+            await LoadOlderAsync(ct).ConfigureAwait(false);
+        }
+        return answer;
+    }
+
     /// <summary>The most rows a jump reads above the window at once: a few MB of rows and bubbles.</summary>
     public const int MostRowsToJump = 5000;
 
@@ -471,23 +486,27 @@ public sealed class ConversationStore : IDisposable
 
     private async Task PumpAsync()
     {
+        var failed = false;
         try
         {
             await RefreshAsync().ConfigureAwait(false);
         }
         catch (EngineException ex)
         {
+            failed = true;
             _logger?.LogWarning("Reading an open chat's changes failed: {Error}", ex.Error);
         }
         catch (Exception ex)
         {
+            failed = true;
             _logger?.LogError(ex, "Reading an open chat's changes failed.");
         }
         finally
         {
             Volatile.Write(ref _pumping, 0);
+            // Not again after a failed read: the next revision tries (as the chat list, d16).
             bool again;
-            lock (_lock) again = _active && IsOpen && _latestRev > _rev && !_disposed;
+            lock (_lock) again = !failed && _active && IsOpen && _latestRev > _rev && !_disposed;
             if (again) StartPump();
         }
     }

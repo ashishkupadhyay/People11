@@ -262,24 +262,29 @@ public sealed class ChatListStore : IDisposable
 
     private async Task PumpAsync()
     {
+        var failed = false;
         try
         {
             await RefreshAsync().ConfigureAwait(false);
         }
         catch (EngineException ex)
         {
+            failed = true;
             _logger?.LogWarning("Reading the chat list's changes failed: {Error}", ex.Error);
         }
         catch (Exception ex)
         {
+            failed = true;
             _logger?.LogError(ex, "Reading the chat list's changes failed.");
         }
         finally
         {
             Volatile.Write(ref _pumping, 0);
-            // A revision that came while the gate was held, after the last read.
+            // A revision that came while the gate was held, after the last read. Not after a failed
+            // read: the next revision tries again (d16: while quitting, the stopped core's NotStarted
+            // was read 9742 times in 1.3 s).
             bool again;
-            lock (_folders) again = _rev >= 0 && _latestRev > _rev && !_disposed;
+            lock (_folders) again = !failed && _rev >= 0 && _latestRev > _rev && !_disposed;
             if (again && Interlocked.Exchange(ref _pumping, 1) == 0) _ = Task.Run(PumpAsync);
         }
     }

@@ -22,6 +22,14 @@ internal sealed partial class FakeEngine : IEngineClient
 
     public int ChangeReads { get; private set; }
 
+    /// <summary>The core has stopped (quitting): every read of changes fails with NotStarted, and is counted.</summary>
+    public bool Stopped { get; set; }
+
+    private void ThrowIfStopped()
+    {
+        if (Stopped) throw new EngineException(EngineError.NotStarted, "made up");
+    }
+
     public long Rev { get { lock (_chats) return _rev; } }
 
     private long _historyWaiting;
@@ -115,6 +123,7 @@ internal sealed partial class FakeEngine : IEngineClient
         lock (_chats)
         {
             ChangeReads++;
+            ThrowIfStopped();
             var chats = _chats.Values.Where(c => c.Rev > rev).Select(c => c.Row).ToArray();
             var merged = _merged.Where(m => m.Rev > rev).Select(m => m.Merged).ToArray();
             return Task.FromResult(new ChatChanges(_rev, chats, merged, [], _historyWaiting));

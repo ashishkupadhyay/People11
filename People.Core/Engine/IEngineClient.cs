@@ -157,6 +157,13 @@ public interface IEngineClient
     Task<MemberAdded> AddMemberAsync(long chat, string jid, CancellationToken ct = default);
 
     /// <summary>
+    /// "Get older messages from your phone" (E3): asks the phone for the 50 messages before chat
+    /// <paramref name="chat"/>'s oldest one and answers once they are stored, read, with no notification.
+    /// The core keeps WhatsApp's limits; nothing is asked offline or kept for later.
+    /// </summary>
+    Task<OlderAnswer> RequestOlderAsync(long chat, CancellationToken ct = default);
+
+    /// <summary>
     /// The user sent <paramref name="file"/> in chat <paramref name="chat"/> (plan D4b): copied into the
     /// media folder <paramref name="folder"/> and encrypted off the app's threads, stored at once, then
     /// uploaded and sent while connected, again after a restart, until WhatsApp takes it or refuses it.

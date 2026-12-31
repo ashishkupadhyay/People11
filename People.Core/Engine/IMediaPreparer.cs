@@ -36,8 +36,11 @@ public sealed record VideoPreview(string Frame, long DurationMs, long StandardBy
     /// <summary>Whether HD makes a difference for it, by the rule sending follows (the panel's menu, 31 Dec).</summary>
     public bool HdMatters { get; init; } = true;
 
-    /// <summary>Its size with Original (UX-CHAT-131): the file's own when it goes as it is, else its HD copy's.</summary>
+    /// <summary>Its size with Original (UX-CHAT-131): the file's own, as Original never converts.</summary>
     public long OriginalBytes { get; init; }
+
+    /// <summary>Whether Original sends it as a video, as it is (UX-CHAT-131); else it goes as a document, as it is.</summary>
+    public bool AsItIs { get; init; } = true;
 
     /// <summary>Whether Original makes a difference for it: false when its standard copy is the file itself.</summary>
     public bool OriginalMatters { get; init; } = true;
@@ -52,17 +55,17 @@ public interface IMediaPreparer
     /// file. Null when Windows can't read it: a photo then goes as a document, as it is. A video phones play
     /// as it is, within the standard copy's bits and 720p, goes as it is. <paramref name="quality"/> HD: a
     /// photo larger than its standard copy has an HD copy too; a video gets <see cref="PreparedMedia.HdFollows"/>,
-    /// as its HD copy is made after its message goes. Original (UX-CHAT-131): a JPEG or PNG photo goes as it
-    /// is, another one as a JPEG at its full size, 16 megapixels at most; an H.264 or HEVC video in MP4 or QuickTime as it is,
-    /// another one as its HD copy. <paramref name="copied"/> hears how far a video's copy is, 0 to 100 (d15:
-    /// the 50-minute video took 5 minutes).
+    /// as its HD copy is made after its message goes. Original (UX-CHAT-131) never converts: a JPEG or PNG
+    /// photo, or an H.264 or HEVC video in MP4 or QuickTime, goes as it is; for another one it gives null, and
+    /// the file goes as a document, as it is. <paramref name="copied"/> hears how far a video's copy is, 0 to
+    /// 100 (d15: the 50-minute video took 5 minutes).
     /// </summary>
     Task<PreparedMedia?> PrepareAsync(AttachedFile file, SendQuality quality = SendQuality.Standard, CancellationToken ct = default, IProgress<int>? copied = null);
 
     /// <summary>
-    /// A copy Windows makes of a photo or video at <paramref name="quality"/>, never the file itself: for one
-    /// that went as it is and whose structure the core couldn't read, so its place couldn't come out
-    /// (<see cref="EngineError.Unclean"/>). Null when Windows can't make one: it then goes as a document.
+    /// A copy Windows makes of a video at Standard or HD, never the file itself: for one that went as it is
+    /// and whose structure the core couldn't read, so its place couldn't come out (<see cref="EngineError.Unclean"/>).
+    /// Null when Windows can't make one: it then goes as a document. Original never asks: it goes as a document.
     /// </summary>
     Task<PreparedMedia?> CopyAsync(AttachedFile file, SendQuality quality, CancellationToken ct = default, IProgress<int>? copied = null) =>
         Task.FromResult<PreparedMedia?>(null);
@@ -76,16 +79,18 @@ public interface IMediaPreparer
 
     /// <summary>
     /// A video's HD copy, made after its message went on its way: its 720p copy, or the video itself when it
-    /// fits 720p and phones play it; null when there is none to send. Off the UI thread.
+    /// fits 720p and phones play it; null when there is none to send. Off the UI thread. How far the copy
+    /// is goes to <paramref name="made"/>, 0 to 100, for its bubble (d16).
     /// </summary>
-    Task<HdCopy?> HdOfVideoAsync(AttachedFile video, CancellationToken ct = default) => Task.FromResult<HdCopy?>(null);
+    Task<HdCopy?> HdOfVideoAsync(AttachedFile video, CancellationToken ct = default, IProgress<int>? made = null) => Task.FromResult<HdCopy?>(null);
 
     /// <summary>
     /// Whether HD makes a difference for a photo (31 Dec: the panel says when it doesn't): larger
-    /// than its standard copy, by the rule sending follows. From its header only, in a few milliseconds,
+    /// than its standard copy, by the rule sending follows; and whether Original sends it as a photo, as it
+    /// is (a JPEG or PNG), else as a document (UX-CHAT-131). From its header only, in a few milliseconds,
     /// off the UI thread; null when the app doesn't read it.
     /// </summary>
-    Task<bool?> PhotoHdMattersAsync(AttachedFile photo, CancellationToken ct = default) => Task.FromResult<bool?>(null);
+    Task<(bool HdMatters, bool AsItIs)?> PhotoHdMattersAsync(AttachedFile photo, CancellationToken ct = default) => Task.FromResult<(bool, bool)?>(null);
 
     /// <summary>A video's <see cref="VideoPreview"/>; null when Windows can't read it. Off the UI thread.</summary>
     Task<VideoPreview?> PreviewAsync(AttachedFile video, CancellationToken ct = default);

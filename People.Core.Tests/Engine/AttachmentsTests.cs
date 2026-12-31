@@ -175,15 +175,27 @@ public sealed class AttachmentsTests
         Assert.IsFalse(attached.CanRemoveLocation, "no undo: Remove goes");
     }
 
+    /// <summary>A photo or video that goes as itself always loses its place; one Original sends as a document only when the core can't take it out.</summary>
     [TestMethod]
     public void LocationKey_IsNoneForPhotosAndVideosSentAsThemselves()
     {
         var attached = new Attachments();
-        attached.Add([File("a.jpg"), File("b.mp4")], MediaLimits.Fallback);
-        attached.Read(attached.Files[0], WhereTaken.Removable);
+        attached.Add([File("a.jpg"), File("b.mp4"), File("c.heic")], MediaLimits.Fallback);
+        var (a, b, c) = (attached.Files[0], attached.Files[1], attached.Files[2]);
+        attached.Read(a, WhereTaken.Removable);
+        attached.Read(b, WhereTaken.Kept);
+        attached.Read(c, WhereTaken.Kept);
+        attached.Read(c, hdMatters: true, asItIs: false);
 
-        Assert.IsNull(attached.Files[0].Where, "only a document is asked: Standard, HD and Original always lose the place");
-        Assert.IsNull(attached.LocationKey(attached.Files[0]));
+        Assert.AreEqual(0, attached.Located, "Standard and HD send copies, which never keep a place");
+        Assert.IsNull(attached.LocationKey(a));
+
+        attached.Quality = SendQuality.Original;
+        Assert.IsTrue(c.GoesAsDocument);
+        Assert.AreEqual(1, attached.Located, "only the HEIC, which goes as a document whose place stays");
+        Assert.IsFalse(attached.CanRemoveLocation, "and People can't take it out");
+        Assert.AreEqual("EngineSendFileIncludesLocation", attached.LocationKey(a));
+        Assert.AreEqual("EngineSendIncludesLocation", attached.LocationKey(c));
     }
 
     [TestMethod]

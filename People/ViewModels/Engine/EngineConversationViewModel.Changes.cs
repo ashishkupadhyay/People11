@@ -65,9 +65,12 @@ public sealed partial class EngineConversationViewModel
         InChat && !item.IsAlbum && Changeable(item) && item.Row is { ExpiresMs: > 0, Kept: false } row
         && row.ExpiresMs > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-    /// <summary>Unkeep: the user's own kept message, as its sender may undo a keep; the core checks WhatsApp's time for it.</summary>
+    /// <summary>
+    /// Unkeep: any kept message, whoever sent or kept it, as the phone offers it (31 Dec, the tester's phone,
+    /// in a group and in a chat of two); the core checks WhatsApp's time for it.
+    /// </summary>
     public bool CanUnkeep(MessageItemViewModel item) =>
-        InChat && !item.IsAlbum && Changeable(item) && item.Row is { IsMine: true, Kept: true };
+        InChat && !item.IsAlbum && Changeable(item) && item.Row is { Kept: true };
 
     /// <summary>Keep (<paramref name="kept"/>) or Unkeep, shown at once; a refusal puts it back and the bar says so.</summary>
     public Task KeepAsync(MessageItemViewModel item, bool kept) =>

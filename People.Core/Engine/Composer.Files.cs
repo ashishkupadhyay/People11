@@ -53,6 +53,8 @@ public sealed partial class Composer
         var added = Attached.Add(files, limits, asDocuments);
         foreach (var video in Attached.Files.Skip(before).Where(file => file.IsVideo).ToList()) _ = PreviewAsync(video);
         foreach (var photo in Attached.Files.Skip(before).Where(file => file.IsPicture).ToList()) _ = PhotoHdAsync(photo);
+        // Original may send a photo or video as a document (UX-CHAT-131): the panel's line needs its place.
+        foreach (var visual in Attached.Files.Skip(before).Where(file => file.IsVisual).ToList()) _ = WhereTakenAsync(visual);
         foreach (var document in Attached.Files.Skip(before).Where(file => file.Kind == OutgoingKind.Document).ToList())
         {
             _ = DocumentPreviewAsync(document);
@@ -202,18 +204,22 @@ public sealed partial class Composer
     /// linked to it as the phone's (31 Dec). One Windows can't make, or that the message can't take any more
     /// (the user deleted or cancelled it, or its place can't come out), goes nowhere: the standard copy went,
     /// and that is enough. A quit
-    /// meanwhile leaves only the standard copy: nothing of the HD copy is stored until it is made.
+    /// meanwhile leaves only the standard copy: nothing of the HD copy is stored until it is made. Its
+    /// bubble shows how far it is at the HD badge's place, and the quit question says it (d16).
     /// </summary>
     private async Task SendHdAsync(long id, AttachedFile video, string folder)
     {
         var making = System.Diagnostics.Stopwatch.GetTimestamp();
         HdCopy? copy = null;
+        var stored = false;
+        Media?.HdCopyStarted(id);
         try
         {
-            if (Preparer is not null) copy = await Preparer.HdOfVideoAsync(video);
+            var made = Media is { } media ? new Progress<int>(percent => media.HdCopying(id, percent)) : null;
+            if (Preparer is not null) copy = await Preparer.HdOfVideoAsync(video, default, made);
             // The video itself as its HD copy, whose place the core couldn't take out, is refused (Unclean,
             // UX-CHAT-131): none goes, as for one Windows can't make.
-            var stored = copy is not null && await engine.HdReadyAsync(id, copy, folder);
+            stored = copy is not null && await engine.HdReadyAsync(id, copy, folder);
             logger?.LogInformation("Sending files: a video's HD copy was {Outcome} in {Ms} ms", copy is null ? "not made" : stored ? "made and stored" : "made, not taken",
                 (long)System.Diagnostics.Stopwatch.GetElapsedTime(making).TotalMilliseconds);
         }
@@ -223,6 +229,7 @@ public sealed partial class Composer
         }
         finally
         {
+            Media?.HdCopyEnded(id, stored);
             if (copy is { Temporary: true }) Attachments.Drop(copy.Path, temporary: true);
             Attachments.Forget(video);
         }
@@ -274,8 +281,9 @@ public sealed partial class Composer
     /// The copies of photo or video <paramref name="id"/> go with its message; not <c>Stored</c> when they
     /// couldn't, and it went. <c>HdFollows</c>: its HD copy is still to be made (<see cref="SendHdAsync"/>),
     /// so the user's file stays attached until then. One that went as it is whose structure the core
-    /// couldn't read, so its place couldn't come out, goes as a copy Windows makes (UX-CHAT-131); a video
-    /// whose copy came out over the limit (the estimate is a few per cent off) goes as a document.
+    /// couldn't read, so its place couldn't come out, goes as a copy Windows makes (UX-CHAT-131), and with
+    /// Original, which never converts, as a document; a video whose copy came out over the limit (the
+    /// estimate is a few per cent off) goes as a document.
     /// </summary>
     private async Task<(bool Stored, bool HdFollows)> ReadyFileAsync(long chat, long id, AttachedFile file, PreparedMedia? prepared, string folder, SendQuality quality)
     {
@@ -289,7 +297,10 @@ public sealed partial class Composer
             catch (EngineException ex) when (ex.Error == EngineError.Unclean)
             {
                 logger?.LogInformation("Sending files: a {Kind} sent as it is couldn't be read for its place; a copy goes", file.Kind);
-                var copy = Preparer is null ? null : await Preparer.CopyAsync(file, quality);
+                // A photo's own JPEG as its HD copy (MediaPreparer): its standard copy goes alone, without HD.
+                if (file.IsPicture && prepared is { Hd.Temporary: false })
+                    return (true, await MediaReadyAsync(id, file, prepared with { Hd = null }, folder));
+                var copy = Preparer is null || quality == SendQuality.Original ? null : await Preparer.CopyAsync(file, quality);
                 if (copy is null) return (await AsDocumentAsync(chat, id, file, folder, started: true), false);
                 try
                 {
@@ -322,11 +333,12 @@ public sealed partial class Composer
     /// <summary>
     /// The file and copies of photo or video <paramref name="id"/> go with its message; true when its HD copy
     /// is still to be made. A photo Windows can't read goes as it is, as a document without its place
-    /// (SEC-FILE-08, UX-CHAT-131); a video as it is.
+    /// (SEC-FILE-08, UX-CHAT-131); a video as it is. With Original one that can't go as it is goes as a
+    /// document, as it is, without its place where the core can take it out (Original never converts).
     /// </summary>
     private async Task<bool> MediaReadyAsync(long id, AttachedFile file, PreparedMedia? prepared, string folder)
     {
-        var kind = file.IsPicture && prepared is null ? OutgoingKind.Document : file.Kind;
+        var kind = prepared is null && (file.IsPicture || file.Quality == SendQuality.Original) ? OutgoingKind.Document : file.Kind;
         var outgoing = new OutgoingFile(prepared?.Path ?? file.Path, kind)
         {
             Caption = file.Caption.Trim(),
@@ -470,7 +482,7 @@ public sealed partial class Composer
             video.Length = preview.DurationMs > 0 ? MessageText.Duration(preview.DurationMs) : string.Empty;
             video.DurationMs = Math.Max(0, preview.DurationMs);
             video.SentBytes = (preview.StandardBytes, preview.HdBytes, preview.OriginalBytes > 0 ? preview.OriginalBytes : video.Size);
-            Attached.Read(video, preview.HdMatters, preview.OriginalMatters);
+            Attached.Read(video, preview.HdMatters, preview.OriginalMatters, preview.AsItIs);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -484,7 +496,7 @@ public sealed partial class Composer
         if (Preparer is null) return;
         try
         {
-            if (await Preparer.PhotoHdMattersAsync(photo) is { } matters) Attached.Read(photo, matters);
+            if (await Preparer.PhotoHdMattersAsync(photo) is { } read) Attached.Read(photo, read.HdMatters, asItIs: read.AsItIs);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)
         {
@@ -493,9 +505,9 @@ public sealed partial class Composer
     }
 
     /// <summary>
-    /// Whether a photo or video sent as a document says where it was taken, for the panel's line (UX-CHAT-131):
-    /// the core reads a few KB of its headers; one it can't read, Windows' own properties (a HEIC photo). In
-    /// the background, after the panel shows.
+    /// Whether a photo or video says where it was taken, for the panel's line (UX-CHAT-131), when it goes as a
+    /// document, the user's or Original's: the core reads a few KB of its headers; one it can't read, Windows'
+    /// own properties (a HEIC photo). In the background, after the panel shows.
     /// </summary>
     private async Task WhereTakenAsync(AttachedFile document)
     {

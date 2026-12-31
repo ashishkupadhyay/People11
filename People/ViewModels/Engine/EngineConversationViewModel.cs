@@ -515,6 +515,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         NewCount = 0;
         IsLoadingOlder = false;
         ShowOlderRing = false;
+        ResetOlder(row);
         // Read only once the view says the newest is in view (UX-CHAT-13), after it scrolled.
         IsAtBottom = false;
         // One note plays at a time, and only in the chat on screen (plan C3).
@@ -585,6 +586,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
         }
         if (Items.Count == 0) FirstScreenShown = true;
         ScrollRequested?.Invoke(this, Items.FirstOrDefault(item => item.Kind == EntryKind.Unread));
+        ShowOlder();
         store.SetActive(true);
     }
 
@@ -629,6 +631,7 @@ public sealed partial class EngineConversationViewModel : ObservableObject, IMes
             {
                 IsLoadingOlder = false;
                 ShowOlderRing = false;
+                ShowOlder();
             }
         }
     }

@@ -215,13 +215,15 @@ public sealed record ChatChanges(
 /// </summary>
 /// <summary>
 /// The user's messages (texts and files) and changes to messages still on their way to WhatsApp (D5b),
-/// and apart the photos and videos whose copies are still being made, which a quit loses (d15).
+/// and apart the photos and videos whose copies are still being made, which a quit loses (d15), and the
+/// HD copies of videos the app is still making after their standard copy, which a quit loses too (d16;
+/// the app counts these, <see cref="EngineMedia.HdCopiesMaking"/>, the core knows nothing of them yet).
 /// </summary>
-public sealed record StillSending(long Messages, long Changes, long Preparing = 0)
+public sealed record StillSending(long Messages, long Changes, long Preparing = 0, long HdPreparing = 0)
 {
     public static readonly StillSending None = new(0, 0);
 
-    public bool Any => Messages > 0 || Changes > 0 || Preparing > 0;
+    public bool Any => Messages > 0 || Changes > 0 || Preparing > 0 || HdPreparing > 0;
 }
 
 public sealed record UnreadCounts(long Chats, long Messages, long Archived, long ArchivedUnread)

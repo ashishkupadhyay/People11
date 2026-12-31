@@ -166,8 +166,10 @@
                       Visibility="{x:Bind ShowShade, Mode=OneWay}">
                     <Border Margin="-4,-10,-4,-4" Background="{ThemeResource EnginePictureShadeBrush}" Visibility="{x:Bind IsNotSticker, Mode=OneWay}" />
                     <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="4,0">
-                        <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                   Visibility="{x:Bind IsHd, Mode=OneWay}" />
+                        <FontIcon x:Uid="EngineMediaHdBadge" Glyph="&#xE018;" FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="16"
+                                  Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind ShowsHdBadge, Mode=OneWay}" />
+                        <TextBlock Text="{x:Bind HdProgress, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                   Visibility="{x:Bind HasHdProgress, Mode=OneWay}" />
                         <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
                                   Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
@@ -259,8 +261,10 @@
                 <!-- At the bottom left, as on the phone: "HD" first on an item that has its HD copy, then a video's glyph and length. -->
                 <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="6,0,6,4"
                             IsHitTestVisible="False">
-                    <TextBlock x:Uid="MediaHdBadge" FontSize="11" FontWeight="SemiBold" Foreground="{ThemeResource EnginePictureTextBrush}"
-                               Visibility="{x:Bind IsHd, Mode=OneWay}" />
+                    <FontIcon x:Uid="EngineMediaHdBadge" Glyph="&#xE018;" FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="16"
+                              Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind ShowsHdBadge, Mode=OneWay}" />
+                    <TextBlock Text="{x:Bind HdProgress, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
+                               Visibility="{x:Bind HasHdProgress, Mode=OneWay}" />
                     <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                 </StackPanel>

@@ -16,6 +16,8 @@ public sealed class QuitQuestionTests
         ["QuitSendingLaterMany"] = "They will be sent the next time People runs.",
         ["QuitPreparingOne"] = "A photo or video is still being prepared for sending. If you quit now, it won't be sent.",
         ["QuitPreparingMany"] = "{0} photos or videos are still being prepared for sending. If you quit now, they won't be sent.",
+        ["QuitHdPreparingOne"] = "The HD version of a video is still being prepared. If you quit now, only the standard version will be sent.",
+        ["QuitHdPreparingMany"] = "The HD versions of {0} videos are still being prepared. If you quit now, only their standard versions will be sent.",
     };
 
     private static string Text(string key) => Strings[key];
@@ -38,6 +40,34 @@ public sealed class QuitQuestionTests
     [DataRow(1L, 0L, 1L, "A photo or video is still being prepared for sending. If you quit now, it won't be sent. A message is still being sent. It will be sent the next time People runs.")]
     public void Content_SaysAFileBeingPreparedIsLost(long messages, long changes, long preparing, string expected) =>
         Assert.AreEqual(expected, QuitQuestion.Content(new StillSending(messages, changes, preparing), Text));
+
+    /// <summary>d16: a quit lost the HD copy being made and nothing said so. Only the standard copy goes.</summary>
+    [TestMethod]
+    [DataRow(0L, 0L, 1L, "The HD version of a video is still being prepared. If you quit now, only the standard version will be sent.")]
+    [DataRow(0L, 0L, 2L, "The HD versions of 2 videos are still being prepared. If you quit now, only their standard versions will be sent.")]
+    [DataRow(1L, 0L, 1L, "The HD version of a video is still being prepared. If you quit now, only the standard version will be sent. A message is still being sent. It will be sent the next time People runs.")]
+    [DataRow(0L, 1L, 1L, "A photo or video is still being prepared for sending. If you quit now, it won't be sent. The HD version of a video is still being prepared. If you quit now, only the standard version will be sent.")]
+    public void Content_SaysAnHdCopyBeingMadeIsLost(long messages, long preparing, long hd, string expected) =>
+        Assert.AreEqual(expected, QuitQuestion.Content(new StillSending(messages, 0, preparing, hd), Text));
+
+    /// <summary>The app counts the HD copies it makes, also when the core can't say in time.</summary>
+    [TestMethod]
+    public async Task StillSendingAsync_CountsTheHdCopiesTheAppIsMaking()
+    {
+        var engine = new FakeEngine { StillSending = new StillSending(1, 0) };
+        using var store = new ChatListStore(engine);
+        var media = new EngineMedia(engine, Path.GetTempPath());
+        var lifetime = new EngineLifetime(engine, store, Path.GetTempPath(), media: media);
+        await lifetime.StartAsync();
+
+        media.HdCopyStarted(7);
+        media.HdCopying(7, 37);
+        Assert.AreEqual(new StillSending(1, 0, 0, 1), await lifetime.StillSendingAsync(TimeSpan.FromSeconds(1)));
+        Assert.AreEqual(37, media.HdCopyPercent(7));
+
+        media.HdCopyEnded(7, stored: true);
+        Assert.AreEqual(new StillSending(1, 0), await lifetime.StillSendingAsync(TimeSpan.FromSeconds(1)));
+    }
 
     [TestMethod]
     public void ReadSending_ReadsTheCountsAndNoNegativeOnes()

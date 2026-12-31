@@ -221,13 +221,14 @@ internal static class VideoCopy
     private const double Container = 1.02;
 
     /// <summary>
-    /// The bytes the message of <paramref name="source"/> will have (d12, UX-CHAT-127), standard, HD and
-    /// Original, without encoding: its length at the bits <see cref="MakeAsync"/> asks for, sound included,
-    /// never more than the file; the file's own when it goes as it is. With HD a video that fits the standard
-    /// copy goes alone, and one that fits the HD copy goes as it is; with Original one that doesn't go as it
-    /// is goes as its HD copy. The encoder's real rate is a few per cent off.
+    /// The bytes the message of <paramref name="source"/> will have (d12, UX-CHAT-127), standard and HD,
+    /// without encoding: its length at the bits <see cref="MakeAsync"/> asks for, sound included, never more
+    /// than the file; the file's own when it goes as it is. With HD a video that fits the standard copy goes
+    /// alone, and one that fits the HD copy goes as it is. With Original the file goes as it is, as a video
+    /// where phones send theirs so (<c>AsItIs</c>), else as a document. The encoder's real rate is a few per
+    /// cent off.
     /// </summary>
-    public static async Task<(long Standard, long Hd, long Original, bool HdMatters, bool OriginalMatters)> EstimateAsync(string source, VideoProperties properties,
+    public static async Task<(long Standard, long Hd, bool HdMatters, bool OriginalMatters, bool AsItIs)> EstimateAsync(string source, VideoProperties properties,
         long fileBytes, CancellationToken ct)
     {
         // Windows can't tell its streams (null): the copy's own bits stand for them.
@@ -242,8 +243,7 @@ internal static class VideoCopy
         var standard = Estimate(Standard);
         var facts = FactsOf(properties, theirs, source);
         var matters = HdMatters(facts);
-        var original = OriginalAsItIs(theirs, source) ? fileBytes : Estimate(Hd);
-        return (standard, matters ? Estimate(Hd) : standard, original, matters, OriginalMatters(facts));
+        return (standard, matters ? Estimate(Hd) : standard, matters, OriginalMatters(facts), OriginalAsItIs(theirs, source));
     }
 
     /// <summary>The sides a video shows at, its turn applied.</summary>
