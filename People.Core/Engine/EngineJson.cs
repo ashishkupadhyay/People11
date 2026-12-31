@@ -21,7 +21,7 @@ public static partial class EngineJson
     public static StillSending ReadSending(string json)
     {
         var read = Read(json, EngineJsonContext.Default.StillSending);
-        return new StillSending(Math.Max(0, read.Messages), Math.Max(0, read.Changes));
+        return new StillSending(Math.Max(0, read.Messages), Math.Max(0, read.Changes), Math.Max(0, read.Preparing));
     }
 
     /// <summary>A chat as it opens; <see langword="null"/> when there is no such chat (an empty answer).</summary>

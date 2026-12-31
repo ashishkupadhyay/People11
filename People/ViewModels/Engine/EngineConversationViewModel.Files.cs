@@ -19,7 +19,12 @@ public sealed partial class EngineConversationViewModel
     private readonly ConcurrentDictionary<long, UploadProgress> _uploads = new();
     private int _uploadsQueued;
 
-    private void WatchUploads() => _engine.UploadProgressed += OnUploadProgressed;
+    private void WatchUploads()
+    {
+        _engine.UploadProgressed += OnUploadProgressed;
+        // How far the app's copies of a video are, before the core's upload (d15).
+        Media.Copied += OnUploadProgressed;
+    }
 
     // The core's thread: keeps the newest numbers and flushes them once per UI turn.
     private void OnUploadProgressed(object? sender, UploadProgress progress)

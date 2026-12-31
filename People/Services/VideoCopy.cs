@@ -15,7 +15,7 @@ namespace People.Services;
 /// camera video on 29 Dec (14 MB, numbers from the store): "Standard" at 478 by 850 and 1.7 Mbit/s,
 /// "HD" at 720 by 1280. Windows' own transcoder reads and writes the file in pieces (Media Foundation),
 /// so a long video costs no more memory than a short one; it runs off the UI thread, with the hardware
-/// encoder where there is one.
+/// encoder where there is one. How far a copy is goes to the bubble's ring (d15).
 /// </summary>
 internal static class VideoCopy
 {
@@ -53,7 +53,8 @@ internal static class VideoCopy
     /// and returns its sides as it shows; null when the video already fits, or Windows can't make a copy that
     /// shows as the video does (then it goes as it is). A cancelled copy throws.
     /// </summary>
-    public static async Task<(int Width, int Height)?> MakeAsync(string source, string destination, VideoProperties properties, Size size, CancellationToken ct)
+    public static async Task<(int Width, int Height)?> MakeAsync(string source, string destination, VideoProperties properties, Size size, CancellationToken ct,
+        IProgress<double>? progress = null)
     {
         var (width, height) = ((int)properties.Width, (int)properties.Height);
         if (width <= 0 || height <= 0 || Fits(properties, size)) return null;
@@ -80,7 +81,8 @@ internal static class VideoCopy
             var transcoder = new MediaTranscoder { HardwareAccelerationEnabled = true };
             var prepared = await transcoder.PrepareFileTranscodeAsync(input, output, profile).AsTask(ct).ConfigureAwait(false);
             if (!prepared.CanTranscode) return null;
-            await prepared.TranscodeAsync().AsTask(ct).ConfigureAwait(false);
+            // Its progress is Windows' own, 0 to 100 (TranscodeAsync, IAsyncActionWithProgress<double>).
+            await (progress is null ? prepared.TranscodeAsync().AsTask(ct) : prepared.TranscodeAsync().AsTask(ct, progress)).ConfigureAwait(false);
             // The copy must show as the video does: a turn lost or made twice would put it on its side.
             var made = await output.Properties.GetVideoPropertiesAsync().AsTask(ct).ConfigureAwait(false);
             var shows = Shown((int)made.Width, (int)made.Height, made.Orientation);

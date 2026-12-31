@@ -11,16 +11,28 @@ public static class QuitQuestion
     public const string QuitButton = "QuitSendingQuit";
     public const string CancelButton = "QuitSendingCancel";
 
-    /// <summary>What the dialog says, or null when nothing is sending: then People quits at once.</summary>
+    /// <summary>
+    /// What the dialog says, or null when nothing is sending: then People quits at once. A photo or
+    /// video whose copies are still being made is lost by a quit, and the dialog says so first (d15:
+    /// the 50-minute video took 5 minutes to prepare; the dialog said it would be sent later).
+    /// </summary>
     public static string? Content(StillSending sending, Func<string, string> text)
     {
         if (!sending.Any) return null;
         var culture = System.Globalization.CultureInfo.CurrentCulture;
+        var lost = sending.Preparing switch
+        {
+            0 => null,
+            1 => text("QuitPreparingOne"),
+            _ => string.Format(culture, text("QuitPreparingMany"), sending.Preparing),
+        };
+        if (sending.Messages == 0 && sending.Changes == 0) return lost;
         var (count, one, many) = sending.Messages > 0
             ? (sending.Messages, "QuitSendingMessage", "QuitSendingMessages")
             : (sending.Changes, "QuitSendingChange", "QuitSendingChanges");
         // Messages are named when there are any; changes waiting with them go at the same time.
         var first = count == 1 ? text(one) : string.Format(culture, text(many), count);
-        return first + " " + text(count == 1 ? "QuitSendingLaterOne" : "QuitSendingLaterMany");
+        var later = first + " " + text(count == 1 ? "QuitSendingLaterOne" : "QuitSendingLaterMany");
+        return lost is null ? later : lost + " " + later;
     }
 }

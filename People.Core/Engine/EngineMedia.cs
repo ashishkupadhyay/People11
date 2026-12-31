@@ -97,6 +97,12 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// <summary>The copy of message <paramref name="message"/> is here, or it went: its own file shows.</summary>
     public void Prepared(long message) => _preparing.TryRemove(message, out _);
 
+    /// <summary>How far the app's copies of a video are (d15): <see cref="UploadPhase.Copying"/>, 0 to 100.</summary>
+    public event EventHandler<UploadProgress>? Copied;
+
+    /// <summary>Message <paramref name="message"/>'s video copies are <paramref name="percent"/> % made.</summary>
+    public void Copying(long message, int percent) => Copied?.Invoke(this, new UploadProgress(message, UploadPhase.Copying, Math.Clamp(percent, 0, 100), 100));
+
     /// <summary>Whether <paramref name="path"/> is in the media folder: only files there get a kept frame beside them.</summary>
     public bool Holds(string path)
     {

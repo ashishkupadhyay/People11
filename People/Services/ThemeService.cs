@@ -159,16 +159,26 @@ public class ThemeService : IThemeService
 
     private Microsoft.UI.System.ThemeSettings? _themeSettings;
 
-    /// <summary>The main window's contrast setting, followed while the app runs.</summary>
+    /// <summary>The contrast theme the brushes were made from: another one needs them made again.</summary>
+    private string? _contrastScheme;
+
+    /// <summary>
+    /// The main window's contrast setting, followed while the app runs: turned on or off, and one contrast
+    /// theme for another (d15, 30 Dec test: from Aquatic to Desert, Night sky or Dusk the bubbles and the
+    /// accent-coloured parts kept Aquatic's colours, since only on and off were followed).
+    /// </summary>
     private void FollowContrast(Window window)
     {
         if (_themeSettings != null) return;
         _themeSettings = Microsoft.UI.System.ThemeSettings.CreateForWindowId(window.AppWindow.Id);
         IsContrastOn = _themeSettings.HighContrast;
+        _contrastScheme = IsContrastOn ? _themeSettings.HighContrastScheme : null;
         _themeSettings.Changed += (settings, _) => _dispatcherService.Enqueue(() =>
         {
-            if (settings.HighContrast == IsContrastOn) return;
+            var scheme = settings.HighContrast ? settings.HighContrastScheme : null;
+            if (settings.HighContrast == IsContrastOn && string.Equals(scheme, _contrastScheme, StringComparison.Ordinal)) return;
             IsContrastOn = settings.HighContrast;
+            _contrastScheme = scheme;
             ApplyCurrentAccent();
             if (App.Current.MainWindow?.Content is FrameworkElement root)
             {

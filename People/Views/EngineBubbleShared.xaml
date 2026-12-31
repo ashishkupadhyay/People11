@@ -44,11 +44,12 @@
                 <SolidColorBrush x:Key="ReadTickBrush" Color="{ThemeResource SystemColorHighlightColor}" />
                 <!-- A call's card: shades don't show in a contrast theme, so a line around it in the text colour (UX-CHAT-70). -->
                 <SolidColorBrush x:Key="CallCardStrokeBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-                <!-- Both bubbles are the window's colour (ThemeService): a line around each in the text colour, the
-                     user's own twice as wide, and their side tell them apart (UX-COLOR-11). -->
+                <!-- Both bubbles are the window's colour (ThemeService): a thin line around each in the text colour,
+                     as Phone Link has, and their side tell them apart (UX-COLOR-11; d15, Ashish: the user's own was
+                     twice as wide). -->
                 <SolidColorBrush x:Key="EngineBubbleLineBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
                 <Thickness x:Key="EngineTheirBubbleLine">1</Thickness>
-                <Thickness x:Key="EngineMyBubbleLine">2</Thickness>
+                <Thickness x:Key="EngineMyBubbleLine">1</Thickness>
             </ResourceDictionary>
         </ResourceDictionary.ThemeDictionaries>
 

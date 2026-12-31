@@ -165,7 +165,7 @@ public sealed partial class Composer
             PreparedMedia? prepared;
             try
             {
-                prepared = await PrepareAsync(file, hd);
+                prepared = await PrepareAsync(file, hd, id);
             }
             catch
             {
@@ -184,8 +184,10 @@ public sealed partial class Composer
             var prepareMs = (long)System.Diagnostics.Stopwatch.GetElapsedTime(preparing).TotalMilliseconds;
             var storing = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!await ReadyFileAsync(id, file, prepared, folder)) failed++;
-            logger?.LogInformation("Sending files: a {Kind} was prepared in {PrepareMs} ms{Hd} and stored in {StoreMs} ms", file.Kind, prepareMs,
-                prepared?.Hd is not null ? " with its HD copy" : string.Empty, (long)System.Diagnostics.Stopwatch.GetElapsedTime(storing).TotalMilliseconds);
+            // The small picture's size too (d15: a photo the phone showed without its blurred picture had one of 1365 bytes).
+            logger?.LogInformation("Sending files: a {Kind} was prepared in {PrepareMs} ms{Hd} and stored in {StoreMs} ms, small picture {ThumbnailBytes} bytes",
+                file.Kind, prepareMs, prepared?.Hd is not null ? " with its HD copy" : string.Empty,
+                (long)System.Diagnostics.Stopwatch.GetElapsedTime(storing).TotalMilliseconds, prepared?.Thumbnail?.Length ?? 0);
         }
         FilesNotSent = failed;
     }
@@ -217,6 +219,7 @@ public sealed partial class Composer
                 Quoted = quoted,
                 Width = sides?.Width ?? 0,
                 Height = sides?.Height ?? 0,
+                DurationMs = file.DurationMs,
                 Album = album,
             };
             var id = await engine.StartMediaAsync(chat, outgoing, folder);
@@ -291,13 +294,17 @@ public sealed partial class Composer
         }
     }
 
-    /// <summary>What Windows read of the file; null when it couldn't, and it goes as it is.</summary>
-    private async Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd)
+    /// <summary>
+    /// What Windows read of the file; null when it couldn't, and it goes as it is. How far a video's
+    /// copies are goes to message <paramref name="id"/>'s bubble (d15), on the thread that sends (Progress).
+    /// </summary>
+    private async Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd, long id = 0)
     {
         if (Preparer is null) return null;
         try
         {
-            return await Preparer.PrepareAsync(file, hd && file.IsVisual);
+            var copied = file.IsVideo && id > 0 && Media is { } media ? new Progress<int>(percent => media.Copying(id, percent)) : null;
+            return await Preparer.PrepareAsync(file, hd && file.IsVisual, default, copied);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -360,6 +367,7 @@ public sealed partial class Composer
             }
             video.PicturePath = preview.Frame;
             video.Length = preview.DurationMs > 0 ? MessageText.Duration(preview.DurationMs) : string.Empty;
+            video.DurationMs = Math.Max(0, preview.DurationMs);
             video.SentBytes = (preview.StandardBytes, preview.HdBytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException)

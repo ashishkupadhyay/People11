@@ -35,10 +35,10 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
     private const int PreviewFrameWidth = 960;
     private const long MaxPixels = 200_000_000;
 
-    public Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd = false, CancellationToken ct = default) => file.Kind switch
+    public Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd = false, CancellationToken ct = default, IProgress<int>? copied = null) => file.Kind switch
     {
         OutgoingKind.Image => Task.Run(() => PhotoAsync(file.Path, hd, ct), ct),
-        OutgoingKind.Video => Task.Run(() => VideoAsync(file, hd, ct), ct),
+        OutgoingKind.Video => Task.Run(() => VideoAsync(file, hd, ct, copied), ct),
         OutgoingKind.Audio or OutgoingKind.Voice => Task.Run(() => SoundAsync(file.Path), ct),
         _ => Task.FromResult<PreparedMedia?>(new PreparedMedia(file.Path, 0, 0, 0, null, Temporary: false)),
     };
@@ -186,7 +186,7 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
     /// A video goes as it is (choice B). With HD, one over 720p goes as its 720p copy, with the file
     /// itself as its HD copy, as the phone sends both.
     /// </summary>
-    private async Task<PreparedMedia?> VideoAsync(AttachedFile video, bool hd, CancellationToken ct)
+    private async Task<PreparedMedia?> VideoAsync(AttachedFile video, bool hd, CancellationToken ct, IProgress<int>? copied)
     {
         var properties = await VideoPropertiesAsync(video.Path).ConfigureAwait(false);
         var (width, height) = properties is null ? (0, 0) : VideoCopy.Shown((int)properties.Width, (int)properties.Height, properties.Orientation);
@@ -206,7 +206,9 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
         var length = (long)(properties?.Duration.TotalMilliseconds ?? 0);
         if (properties is null) return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
         // The standard copy, as the phone's (VideoCopy.Standard); a video that already fits goes as it is.
-        var standard = await CopyAsync(video.Path, properties, VideoCopy.Standard, ct).ConfigureAwait(false);
+        // With HD the two copies share the bubble's ring: half each, one after the other.
+        var copies = hd ? 2 : 1;
+        var standard = await CopyAsync(video.Path, properties, VideoCopy.Standard, ct, Share(copied, 0, copies)).ConfigureAwait(false);
         if (standard is null) return new PreparedMedia(video.Path, width, height, length, thumbnail, Temporary: false);
         HdCopy? hdCopy = null;
         if (hd)
@@ -214,7 +216,7 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
             // HD: the 720p copy, or the video itself when it is no larger (d9 retest: HD made no difference).
             try
             {
-                hdCopy = await CopyAsync(video.Path, properties, VideoCopy.Hd, ct).ConfigureAwait(false) is { } hdMade
+                hdCopy = await CopyAsync(video.Path, properties, VideoCopy.Hd, ct, Share(copied, 1, copies)).ConfigureAwait(false) is { } hdMade
                     ? new HdCopy(hdMade.Path, hdMade.Width, hdMade.Height, Temporary: true)
                     : new HdCopy(video.Path, width, height, Temporary: false);
             }
@@ -227,14 +229,36 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
         return new PreparedMedia(standard.Value.Path, standard.Value.Width, standard.Value.Height, length, thumbnail, Temporary: true) { Hd = hdCopy };
     }
 
+    /// <summary>
+    /// The part <paramref name="index"/> of <paramref name="count"/> of <paramref name="copied"/>: the
+    /// transcoder's 0 to 100 of one copy, told only when the whole number changes.
+    /// </summary>
+    private static IProgress<double>? Share(IProgress<int>? copied, int index, int count)
+    {
+        if (copied is null) return null;
+        var told = -1;
+        return new Progress(percent =>
+        {
+            var whole = (int)Math.Clamp((index * 100 + Math.Clamp(percent, 0, 100)) / count, 0, 100);
+            if (Interlocked.Exchange(ref told, whole) != whole) copied.Report(whole);
+        });
+    }
+
+    /// <summary>Called on the transcoder's own thread, as it reports: none is posted anywhere.</summary>
+    private sealed class Progress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
     /// <summary>A copy of the video at <paramref name="size"/>, or null when it fits already or Windows couldn't make one.</summary>
-    private async Task<(string Path, int Width, int Height)?> CopyAsync(string source, VideoProperties properties, VideoCopy.Size size, CancellationToken ct)
+    private async Task<(string Path, int Width, int Height)?> CopyAsync(string source, VideoProperties properties, VideoCopy.Size size, CancellationToken ct,
+        IProgress<double>? progress)
     {
         var copy = NewPath(".mp4");
         (int Width, int Height)? sides = null;
         try
         {
-            sides = await VideoCopy.MakeAsync(source, copy, properties, size, ct).ConfigureAwait(false);
+            sides = await VideoCopy.MakeAsync(source, copy, properties, size, ct, progress).ConfigureAwait(false);
         }
         finally
         {
@@ -289,20 +313,29 @@ internal sealed class MediaPreparer(string folder, IVideoFrameMaker frames) : IM
     /// <summary>
     /// The small picture, about 100 pixels, from pixels already decoded (the standard copy's): the
     /// encoder scales them, so the file isn't decoded again. Under 16 KB, lowering the quality until
-    /// it fits; none when it doesn't.
+    /// it fits; none when it doesn't. A try Windows' encoder fails is followed by a simpler one, half
+    /// the size: the photo itself still goes as a photo (d15: a photo the phone showed without its
+    /// blurred picture; the log has the small picture's size since).
     /// </summary>
     private static async Task<byte[]?> SmallJpegAsync(byte[] pixels, uint width, uint height, CancellationToken ct)
     {
-        var (outWidth, outHeight) = Fit(width, height, ThumbnailSide);
-        foreach (var quality in new[] { 0.7, 0.5, 0.3 })
+        foreach (var (side, quality) in new[] { (ThumbnailSide, 0.7), (ThumbnailSide, 0.5), (ThumbnailSide, 0.3), (ThumbnailSide / 2, 0.5) })
         {
-            using var output = new InMemoryRandomAccessStream();
-            await EncodeAsync(output, pixels, width, height, quality, ct, outWidth, outHeight).ConfigureAwait(false);
-            if (output.Size > MaxThumbnailBytes) continue;
-            var bytes = new byte[output.Size];
-            output.Seek(0);
-            await output.ReadAsync(bytes.AsBuffer(), (uint)bytes.Length, InputStreamOptions.None).AsTask(ct).ConfigureAwait(false);
-            return bytes;
+            var (outWidth, outHeight) = Fit(width, height, side);
+            try
+            {
+                using var output = new InMemoryRandomAccessStream();
+                await EncodeAsync(output, pixels, width, height, quality, ct, outWidth, outHeight).ConfigureAwait(false);
+                if (output.Size == 0 || output.Size > MaxThumbnailBytes) continue;
+                var bytes = new byte[output.Size];
+                output.Seek(0);
+                await output.ReadAsync(bytes.AsBuffer(), (uint)bytes.Length, InputStreamOptions.None).AsTask(ct).ConfigureAwait(false);
+                return bytes;
+            }
+            catch (Exception ex) when (ex is COMException or ArgumentException or InvalidOperationException)
+            {
+                // The next, simpler try.
+            }
         }
         return null;
     }

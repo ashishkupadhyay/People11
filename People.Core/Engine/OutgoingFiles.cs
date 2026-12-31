@@ -64,6 +64,11 @@ public sealed record MediaLimits(long Image, long Video, long Audio, long Docume
 
 public enum UploadPhase
 {
+    /// <summary>
+    /// The app makes a video's copies (d15): Done of Total is how far, both copies together. The app's
+    /// own phase, never the core's; the core's <see cref="Preparing"/> follows.
+    /// </summary>
+    Copying,
     /// <summary>Its encrypted copy is made, or checked again after a restart.</summary>
     Preparing,
     Uploading,

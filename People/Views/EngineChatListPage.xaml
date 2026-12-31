@@ -218,8 +218,9 @@
                                    Style="{ThemeResource EngineRowUnreadTimeText}" />
                     </Grid>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
-                        <!-- Until when, in its tooltip; the row's Narrator name says it too (UX-CHAT-41, E1). -->
-                        <FontIcon Glyph="&#xE74F;" FontSize="12" VerticalAlignment="Center"
+                        <!-- Until when, in its tooltip; the row's Narrator name says it too (UX-CHAT-41, E1).
+                             The muted bell, Segoe Fluent's RingerSilent (d15, Ashish: a bell, not a speaker). -->
+                        <FontIcon Glyph="&#xE7ED;" FontSize="12" VerticalAlignment="Center"
                                   Style="{ThemeResource EngineRowSecondaryIcon}"
                                   ToolTipService.ToolTip="{x:Bind MutedText, Mode=OneWay}" AutomationProperties.AccessibilityView="Raw"
                                   Visibility="{x:Bind IsMuted, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
@@ -241,18 +242,20 @@
         <MenuFlyout x:Key="ChatRowMenu">
             <MenuFlyoutSubItem x:Uid="EngineChatMenuMute" AutomationProperties.AutomationId="EngineChatMenuMute">
                 <MenuFlyoutSubItem.Icon>
-                    <FontIcon Glyph="&#xE74F;" />
+                    <FontIcon Glyph="&#xE7ED;" />
                 </MenuFlyoutSubItem.Icon>
-                <RadioMenuFlyoutItem x:Uid="EngineChatMute8Hours" GroupName="EngineMuteLength" Tag="EightHours" Click="MenuMute_Click"
-                                     AutomationProperties.AutomationId="EngineChatMute8Hours" />
-                <RadioMenuFlyoutItem x:Uid="EngineChatMuteWeek" GroupName="EngineMuteLength" Tag="OneWeek" Click="MenuMute_Click"
-                                     AutomationProperties.AutomationId="EngineChatMuteWeek" />
-                <RadioMenuFlyoutItem x:Uid="EngineChatMuteAlways" GroupName="EngineMuteLength" Tag="Always" Click="MenuMute_Click"
-                                     AutomationProperties.AutomationId="EngineChatMuteAlways" />
+                <!-- Plain items: the lengths are choices, not a state, and a radio item keeps an empty column
+                     for its bullet on the left (d15, Ashish: too much left padding). -->
+                <MenuFlyoutItem x:Uid="EngineChatMute8Hours" Tag="EightHours" Click="MenuMute_Click"
+                                AutomationProperties.AutomationId="EngineChatMute8Hours" />
+                <MenuFlyoutItem x:Uid="EngineChatMuteWeek" Tag="OneWeek" Click="MenuMute_Click"
+                                AutomationProperties.AutomationId="EngineChatMuteWeek" />
+                <MenuFlyoutItem x:Uid="EngineChatMuteAlways" Tag="Always" Click="MenuMute_Click"
+                                AutomationProperties.AutomationId="EngineChatMuteAlways" />
             </MenuFlyoutSubItem>
             <MenuFlyoutItem x:Uid="EngineChatMenuUnmute" Click="MenuUnmute_Click" AutomationProperties.AutomationId="EngineChatMenuUnmute">
                 <MenuFlyoutItem.Icon>
-                    <FontIcon Glyph="&#xE767;" />
+                    <FontIcon Glyph="&#xEA8F;" />
                 </MenuFlyoutItem.Icon>
             </MenuFlyoutItem>
         </MenuFlyout>

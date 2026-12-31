@@ -64,6 +64,14 @@ public sealed class MessageTextTests
         ["EngineNotice_create_named"] = "{0} created group \u201C{1}\u201D",
         ["EngineNotice_pinned"] = "{0} pinned a message",
         ["EngineNotice_history_shared"] = "{0} shared recent messages with new members",
+        ["EngineNotice_left_you"] = "You left the group.",
+        ["EngineNotice_promote"] = "{0} made {1} an admin",
+        ["EngineNotice_promote_you"] = "You're now an admin.",
+        ["EngineNotice_invite_link"] = "{0} reset the group link to invite others to this group.",
+        ["EngineNotice_add_mode_admins"] = "{0} changed this group's settings to allow only admins to add others to this group.",
+        ["EngineNotice_add_mode_all"] = "{0} changed this group's settings to allow all members to add others to this group.",
+        ["EngineNotice_approval_on"] = "{0} turned on admin approval to join this group.",
+        ["EngineNotice_approval_off"] = "{0} turned off admin approval to join this group.",
         ["EngineMsgPhoneOnly"] = "Open WhatsApp on your phone to see this message",
         ["EngineNoticeSomeone"] = "Someone",
         ["EngineNoticeListAnd"] = "{0} and {1}",
@@ -103,6 +111,30 @@ public sealed class MessageTextTests
     /// <summary>A call's card: drawn as a card of its own (UX-CHAT-70).</summary>
     private static MessageCard CallCard(string glyph, string title, string detail, string icon = "", bool Missed = false) =>
         new(glyph, title, detail, icon, Missed, Call: true);
+
+    /// <summary>
+    /// The group settings in the phone's words (d15, from Ashish's phone): who may add others, admin
+    /// approval, a new link, joining by a link, leaving, and being made an admin. These read "You changed
+    /// the group settings", "You created this group" and "Ana made you an admin" before.
+    /// </summary>
+    [TestMethod]
+    public void Notice_GroupSettingsInThePhonesWords()
+    {
+        Assert.AreEqual("You changed this group's settings to allow only admins to add others to this group.",
+            MessageText.Notice(Notice(Me, """{"type":"member_add_mode","values":["admin_add"]}"""), Text));
+        Assert.AreEqual("Ana Silva changed this group's settings to allow all members to add others to this group.",
+            MessageText.Notice(Notice(Ana, """{"type":"member_add_mode","values":["all_member_add"]}"""), Text));
+        Assert.AreEqual("You changed the group", MessageText.Notice(Notice(Me, """{"type":"member_add_mode","values":[]}"""), Text), "stored before d15: the fallback");
+        Assert.AreEqual("You turned on admin approval to join this group.", MessageText.Notice(Notice(Me, """{"type":"membership_approval_mode","values":["on"]}"""), Text));
+        Assert.AreEqual("~Ben turned off admin approval to join this group.", MessageText.Notice(Notice(Ben, """{"type":"membership_approval_mode","values":["off"]}"""), Text));
+        Assert.AreEqual("You reset the group link to invite others to this group.", MessageText.Notice(Notice(Me, """{"type":"invite_link","values":[]}"""), Text));
+        Assert.AreEqual("You joined using this group's invite link", MessageText.Notice(Notice(Me, """{"type":"joined_link","values":[]}"""), Text));
+        Assert.AreEqual("~Ben joined using a group link", MessageText.Notice(Notice(Ben, """{"type":"joined_link","values":[]}"""), Text));
+        Assert.AreEqual("You left the group.", MessageText.Notice(Notice(Me, """{"type":"remove","values":["me"]}""", Me), Text));
+        Assert.AreEqual("You left the group.", MessageText.Notice(Notice(Me, """{"type":"GROUP_PARTICIPANT_LEAVE","values":["me@lid"]}""", Me), Text));
+        Assert.AreEqual("You're now an admin.", MessageText.Notice(Notice(Ana, """{"type":"promote","values":["me"]}""", Me), Text));
+        Assert.AreEqual("Ana Silva made ~Ben an admin", MessageText.Notice(Notice(Ana, """{"type":"promote","values":["b"]}""", Ben), Text));
+    }
 
     [TestMethod]
     public void NoticeAndBody_SharedHistoryAndPhoneOnly()

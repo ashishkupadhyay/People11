@@ -43,14 +43,25 @@ public sealed partial class MessageItemViewModel
     public string RingCancelName => AppStrings.Get(IsUploading ? "EngineCancelUpload" : "EngineCancelDownload");
 
     /// <summary>
-    /// How far its upload got. The ring turns without a value while the file is prepared (its
-    /// encrypted copy is made, or checked after a restart), then fills; a new try starts it again,
-    /// since it is a new upload.
+    /// How far its upload got. A video's ring fills first as the app makes its copies, both together
+    /// (d15: the 50-minute video's ring turned for 5 minutes without a value). It turns without a value
+    /// while the core makes its encrypted copy, or checks it after a restart, then fills again with the
+    /// upload; a new try starts it again, since it is a new upload.
     /// </summary>
     public void SetUploadProgress(UploadPhase phase, long done, long total)
     {
         if (!IsUploading) return;
-        if (phase == UploadPhase.Preparing && _uploadPhase != UploadPhase.Preparing)
+        if (phase == UploadPhase.Copying)
+        {
+            if (total > 0 && done > 0)
+            {
+                DownloadPercent = Math.Clamp(100.0 * done / total, 0, 100);
+                IsProgressKnown = true;
+            }
+            _uploadPhase = phase;
+            return;
+        }
+        if ((phase == UploadPhase.Preparing && _uploadPhase != UploadPhase.Preparing) || (phase == UploadPhase.Uploading && _uploadPhase == UploadPhase.Copying))
         {
             DownloadPercent = 0;
             IsProgressKnown = false;

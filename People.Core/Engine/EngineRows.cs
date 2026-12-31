@@ -213,12 +213,15 @@ public sealed record ChatChanges(
 /// What is unread in the chat list (muted and archived chats don't count), the archive's size, and
 /// how many archived chats have something unread: the Archived row's number, as on the phone.
 /// </summary>
-/// <summary>The user's messages (texts and files) and changes to messages still on their way to WhatsApp (D5b).</summary>
-public sealed record StillSending(long Messages, long Changes)
+/// <summary>
+/// The user's messages (texts and files) and changes to messages still on their way to WhatsApp (D5b),
+/// and apart the photos and videos whose copies are still being made, which a quit loses (d15).
+/// </summary>
+public sealed record StillSending(long Messages, long Changes, long Preparing = 0)
 {
     public static readonly StillSending None = new(0, 0);
 
-    public bool Any => Messages > 0 || Changes > 0;
+    public bool Any => Messages > 0 || Changes > 0 || Preparing > 0;
 }
 
 public sealed record UnreadCounts(long Chats, long Messages, long Archived, long ArchivedUnread)

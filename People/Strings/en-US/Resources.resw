@@ -440,15 +440,21 @@
   <data name="EngineNotice_add" xml:space="preserve"><value>{0} added {1}</value><comment>{0} who, {1} the people</comment></data>
   <data name="EngineNotice_joined" xml:space="preserve"><value>{0} joined</value><comment>{0} who</comment></data>
   <data name="EngineNotice_left" xml:space="preserve"><value>{0} left</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_left_you" xml:space="preserve"><value>You left the group.</value><comment>The user left a group, as the phone words it (d15)</comment></data>
+  <data name="EngineNotice_promote_you" xml:space="preserve"><value>You're now an admin.</value><comment>Someone made the user an admin, as the phone words it (d15)</comment></data>
+  <data name="EngineNotice_add_mode_admins" xml:space="preserve"><value>{0} changed this group's settings to allow only admins to add others to this group.</value><comment>{0} who ("You" for the user), as the phone words it (d15)</comment></data>
+  <data name="EngineNotice_add_mode_all" xml:space="preserve"><value>{0} changed this group's settings to allow all members to add others to this group.</value><comment>{0} who ("You" for the user), as the phone words it (d15)</comment></data>
+  <data name="EngineNotice_approval_on" xml:space="preserve"><value>{0} turned on admin approval to join this group.</value><comment>{0} who ("You" for the user), as the phone words it without its "Tap to change", which does nothing here (d15)</comment></data>
+  <data name="EngineNotice_approval_off" xml:space="preserve"><value>{0} turned off admin approval to join this group.</value><comment>{0} who ("You" for the user), as the phone words it without its "Tap to change" (d15)</comment></data>
   <data name="EngineNotice_remove" xml:space="preserve"><value>{0} removed {1}</value><comment>{0} who, {1} the people</comment></data>
   <data name="EngineNotice_promote" xml:space="preserve"><value>{0} made {1} an admin</value><comment>{0} who, {1} the people</comment></data>
   <data name="EngineNotice_demote" xml:space="preserve"><value>{0} dismissed {1} as admin</value><comment>{0} who, {1} the people</comment></data>
   <data name="EngineNotice_subject" xml:space="preserve"><value>{0} changed the group name to “{1}”</value><comment>{0} who, {1} the new name</comment></data>
   <data name="EngineNotice_description" xml:space="preserve"><value>{0} changed the group description</value><comment>{0} who</comment></data>
-  <data name="EngineNotice_locked" xml:space="preserve"><value>{0} changed this group&apos;s settings so only admins can edit them</value><comment>{0} who</comment></data>
-  <data name="EngineNotice_unlocked" xml:space="preserve"><value>{0} changed this group&apos;s settings so all members can edit them</value><comment>{0} who</comment></data>
-  <data name="EngineNotice_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings so only admins can send messages</value><comment>{0} who</comment></data>
-  <data name="EngineNotice_not_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings so all members can send messages</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_locked" xml:space="preserve"><value>{0} changed the settings so only admins can edit the group settings.</value><comment>{0} who ("You" for the user), as the phone words it (d15)</comment></data>
+  <data name="EngineNotice_unlocked" xml:space="preserve"><value>{0} changed the settings so all members can edit the group settings.</value><comment>{0} who ("You" for the user), as the phone words it (d15)</comment></data>
+  <data name="EngineNotice_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings to allow only admins to send messages to this group.</value><comment>{0} who ("You" for the user), as the phone words it (d15)</comment></data>
+  <data name="EngineNotice_not_announcement" xml:space="preserve"><value>{0} changed this group&apos;s settings to allow all members to send messages to this group.</value><comment>{0} who ("You" for the user), as the phone words it (d15)</comment></data>
   <data name="EngineNotice_create" xml:space="preserve"><value>{0} created this group</value><comment>{0} who</comment></data>
   <data name="EngineNotice_default_timer" xml:space="preserve"><value>{0} uses a default timer for disappearing messages in new chats. New messages will disappear from this chat {1} after they're sent, except when kept.</value><comment>A notice from the phone's history (C5 retest 2, as the phone words it). {0} who set the default, {1} how long, such as "90 days"</comment></data>
   <data name="EngineNotice_default_timer_you" xml:space="preserve"><value>You use a default timer for disappearing messages in new chats. New messages will disappear from this chat {0} after they're sent, except when kept.</value><comment>The same notice when the user set the default. {0} how long, such as "90 days"</comment></data>
@@ -588,7 +594,7 @@
     <comment>The title of the chat with Meta AI, as the phone names it (a product name)</comment>
   </data>
   <data name="EngineNotice_icon" xml:space="preserve"><value>{0} changed this group's icon</value><comment>{0} who</comment></data>
-  <data name="EngineNotice_invite_link" xml:space="preserve"><value>{0} reset this group's invite link</value><comment>{0} who</comment></data>
+  <data name="EngineNotice_invite_link" xml:space="preserve"><value>{0} reset the group link to invite others to this group.</value><comment>{0} who ("You" for the user), as the phone words it without its "View new group link", which does nothing here (d15)</comment></data>
   <data name="EngineNotice_joined_link" xml:space="preserve"><value>{0} joined using this group's invite link</value><comment>{0} who</comment></data>
   <data name="EngineNotice_changed_number" xml:space="preserve"><value>{0} changed their phone number to a new number</value><comment>{0} who</comment></data>
   <data name="EngineNotice_username_created" xml:space="preserve"><value>{0} created the username @{1}</value><comment>A notice (C5 retest, seen on the phone): someone set a WhatsApp username for the first time. {0} who, {1} the username</comment></data>
@@ -757,6 +763,8 @@
   <data name="QuitSendingChanges" xml:space="preserve"><value>{0} changes you made are still being sent.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
   <data name="QuitSendingLaterOne" xml:space="preserve"><value>It will be sent the next time People runs.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
   <data name="QuitSendingLaterMany" xml:space="preserve"><value>They will be sent the next time People runs.</value><comment>The question before quitting while something is sending (UX-NOTIF-15)</comment></data>
+  <data name="QuitPreparingOne" xml:space="preserve"><value>A photo or video is still being prepared for sending. If you quit now, it won't be sent.</value><comment>The question before quitting while a file's copies are made; a quit loses it (UX-NOTIF-15, d15)</comment></data>
+  <data name="QuitPreparingMany" xml:space="preserve"><value>{0} photos or videos are still being prepared for sending. If you quit now, they won't be sent.</value><comment>The question before quitting while files' copies are made; a quit loses them (UX-NOTIF-15, d15). {0} is how many</comment></data>
   <data name="EngineNotifyReactedBy" xml:space="preserve"><value>{0} reacted to your message</value><comment>A group reaction's notification line with previews hidden (UX-NOTIF-09); {0} is who</comment></data>
   <data name="EngineNotifyReactedHidden" xml:space="preserve"><value>Reacted to your message</value><comment>A reaction's notification line with previews hidden (UX-NOTIF-09)</comment></data>
   <data name="EngineNotifyOpenChat" xml:space="preserve"><value>Open chat</value><comment>That notification's button</comment></data>

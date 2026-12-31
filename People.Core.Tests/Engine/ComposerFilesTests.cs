@@ -16,18 +16,27 @@ public sealed class ComposerFilesTests
 
         public List<string> Prepared { get; } = [];
 
-        public Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd = false, CancellationToken ct = default)
+        /// <summary>A video's copies wait for it, when set: a photo can be sent meanwhile (d15).</summary>
+        public TaskCompletionSource? VideoGate { get; set; }
+
+        public async Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd = false, CancellationToken ct = default, IProgress<int>? copied = null)
         {
             Prepared.Add(file.Name);
-            if (file.Name == Unreadable) return Task.FromResult<PreparedMedia?>(null);
-            return Task.FromResult<PreparedMedia?>(file.IsPicture
+            if (file.Name == Unreadable) return null;
+            if (file.IsVideo)
+            {
+                copied?.Report(50);
+                if (VideoGate is { } gate) await gate.Task;
+                copied?.Report(100);
+            }
+            return file.IsPicture
                 ? new PreparedMedia(file.Path + ".standard.jpg", 1600, 1200, 0, [0xFF, 0xD8, 0xFF], Temporary: false)
                 {
                     Hd = hd ? new HdCopy(file.Path + ".hd.jpg", 4000, 3000, Temporary: true) : null,
                 }
                 : file.IsVideo && hd
                     ? new PreparedMedia(file.Path + ".720p.mp4", 1280, 720, 4200, null, Temporary: true) { Hd = new HdCopy(file.Path, 1920, 1080, Temporary: false) }
-                    : new PreparedMedia(file.Path, 1280, 720, file.IsVideo ? 4200 : 0, null, Temporary: false));
+                    : new PreparedMedia(file.Path, 1280, 720, file.IsVideo ? 4200 : 0, null, Temporary: false);
         }
 
         /// <summary>The panel's frame of a video, when set; none by default.</summary>
@@ -167,6 +176,60 @@ public sealed class ComposerFilesTests
 
         Assert.AreEqual(@"C:\made-up\temp\two.frame.jpg", frameAtBubble, "the video's bubble shows the panel's frame, not one made beside the user's file");
         Assert.IsNull(photoFrameAtBubble, "a photo shows itself");
+    }
+
+    /// <summary>
+    /// d15: the 50-minute video's ring turned for 5 minutes without a value, without its length. Its
+    /// bubble has the length from the start, and hears how far its copies are.
+    /// </summary>
+    [TestMethod]
+    public async Task SendFilesAsync_AVideo_HasItsLengthAtOnceAndTellsHowFarItsCopiesAre()
+    {
+        var (engine, composer, preparer) = Open();
+        preparer.Frame = @"C:\made-up\temp\two.frame.jpg";
+        var media = new EngineMedia(engine, Folder);
+        composer = new Composer(engine) { Preparer = preparer, MediaFolder = Folder, Media = media };
+        composer.Show(Ana, ChatWriting.Yes);
+        await composer.AttachAsync([File("two.mp4")]);
+        var done = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<UploadProgress>();
+        media.Copied += (_, progress) =>
+        {
+            heard.Enqueue(progress);
+            if (progress.Done == 100) done.TrySetResult(progress.Message);
+        };
+
+        await composer.SendFilesAsync();
+        var id = await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.AreEqual(4200, engine.FilesStarted[0].File.DurationMs, "the panel's length, before the copies");
+        Assert.AreEqual(engine.FilesStarted[0].Id, id);
+        Assert.IsTrue(heard.All(progress => progress.Phase == UploadPhase.Copying && progress.Total == 100));
+        Assert.Contains(50L, heard.Select(progress => progress.Done).ToList());
+    }
+
+    /// <summary>
+    /// d15: a photo the phone showed without its blurred picture. One sent while a video's copies are
+    /// made keeps its small picture, and goes before the video.
+    /// </summary>
+    [TestMethod]
+    public async Task SendFilesAsync_APhotoWhileAVideoIsCopied_GoesWithItsSmallPicture()
+    {
+        var (engine, composer, preparer) = Open();
+        preparer.VideoGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await composer.AttachAsync([File("two.mp4")]);
+        var video = composer.SendFilesAsync();
+        await composer.AttachAsync([File("one.jpg")]);
+
+        await composer.SendFilesAsync();
+
+        var photo = engine.FilesSent.Single().File;
+        Assert.AreEqual(OutgoingKind.Image, photo.Kind);
+        CollectionAssert.AreEqual(new byte[] { 0xFF, 0xD8, 0xFF }, photo.Thumbnail, "its small picture goes with it");
+        Assert.IsFalse(video.IsCompleted, "the video's copies are still made");
+        preparer.VideoGate.SetResult();
+        await video;
+        Assert.HasCount(2, engine.FilesSent);
     }
 
     [TestMethod]

@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -59,11 +58,6 @@ public sealed partial class EngineChatListPage
             var id = AutomationProperties.GetAutomationId(item);
             if (id == "EngineChatMenuMute") item.Visibility = chat.IsMuted ? Visibility.Collapsed : Visibility.Visible;
             else if (id == "EngineChatMenuUnmute") item.Visibility = chat.IsMuted ? Visibility.Visible : Visibility.Collapsed;
-            // The lengths are choices, not a state: none shows chosen when the menu opens.
-            if (item is MenuFlyoutSubItem lengths)
-            {
-                foreach (var length in lengths.Items.OfType<RadioMenuFlyoutItem>()) length.IsChecked = false;
-            }
         }
         _menuChat = chat;
         var options = new FlyoutShowOptions { ShowMode = FlyoutShowMode.Standard, Position = point };

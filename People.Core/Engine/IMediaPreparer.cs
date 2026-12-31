@@ -35,9 +35,10 @@ public interface IMediaPreparer
     /// <c>StandardSide</c> pixels on its longer side (choice A), a video and audio keep their file.
     /// Null when Windows can't read it: a photo then goes as a document, as it is. <paramref name="hd"/>:
     /// a photo larger than its standard copy has an HD copy too, and a video over 720p goes as a 720p
-    /// copy with the file itself as its HD copy (choice B).
+    /// copy with the file itself as its HD copy (choice B). <paramref name="copied"/> hears how far a
+    /// video's copies are, 0 to 100, both together (d15: the 50-minute video took 5 minutes).
     /// </summary>
-    Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd = false, CancellationToken ct = default);
+    Task<PreparedMedia?> PrepareAsync(AttachedFile file, bool hd = false, CancellationToken ct = default, IProgress<int>? copied = null);
 
     /// <summary>A video's <see cref="VideoPreview"/>; null when Windows can't read it. Off the UI thread.</summary>
     Task<VideoPreview?> PreviewAsync(AttachedFile video, CancellationToken ct = default);

@@ -75,6 +75,9 @@ public sealed partial class AttachedFile : ObservableObject
 
     /// <summary>A video's length, once read: "0:42".</summary>
     [ObservableProperty] public partial string Length { get; set; } = string.Empty;
+
+    /// <summary>A video's length in milliseconds, once read; its bubble shows it while its copies are made (d15).</summary>
+    public long DurationMs { get; set; }
 }
 
 /// <summary>What adding files left out (UX-CHAT-33): one dialog names them all, never one per file.</summary>

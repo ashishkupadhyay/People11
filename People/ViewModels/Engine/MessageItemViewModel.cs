@@ -556,9 +556,11 @@ public sealed partial class MessageItemViewModel : ObservableObject
         var path = _host.Media.PathOf(media) ?? (media.State == MediaState.Here ? null : _downloadedPath);
         if (path is not null && !System.IO.File.Exists(path)) path = null;
         // The user's own photo or video while its copy is made (d9 retest): their file shows, with the ring;
-        // a video shows the panel's frame of it, never one made beside their file.
+        // a video shows the panel's frame of it, never one made beside their file. Cancelled meanwhile it
+        // still shows, with "Send again" (d15: the bubble fell to Download, which can't work for a file
+        // never on WhatsApp's server).
         (string Path, string? Frame)? preparing = null;
-        if (IsMine && path is null && media.Uploading && _host.Media.PreparingFile(row.Id) is { } own && System.IO.File.Exists(own.Path))
+        if (IsMine && path is null && _host.Media.PreparingFile(row.Id) is { } own && System.IO.File.Exists(own.Path))
         {
             path = own.Path;
             preparing = own;
@@ -568,6 +570,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         File = _downloading ? FileShow.Downloading
             : path is not null && IsMine && media.Uploading ? FileShow.Uploading
             : path is not null ? FileShow.Here
+            // The user's own file that never reached WhatsApp's server can't be downloaded (d15): no pill.
+            : IsMine && row.Ack == MessageAck.Pending ? FileShow.Missing
             : FileShow.Pill;
         if (File != FileShow.Uploading) _uploadPhase = null;
         SharpPath = path is not null && HasPicture && !IsVideo && EngineMedia.MayDecode(media) ? path : null;
@@ -600,6 +604,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
             FileShow.Here => Text("EngineOpenPhoto"),
             FileShow.Downloading => string.Format(CultureInfo.CurrentCulture, Text("EngineDownloading"), kind),
             FileShow.Uploading => string.Format(CultureInfo.CurrentCulture, Text("EngineUploading"), kind),
+            FileShow.Missing => MessageText.KindWord(row.Kind, Text),
             _ => FileSize.Length > 0 ? string.Format(CultureInfo.CurrentCulture, Text("EngineDownloadSized"), kind, FileSize) : string.Format(CultureInfo.CurrentCulture, Text("EngineDownload"), kind),
         };
         if (IsVoice)
@@ -870,6 +875,11 @@ public enum FileShow
     Here,
     /// <summary>The user's own file, here, on its way to WhatsApp's server (D4b): the ring with Cancel (UX-CHAT-32).</summary>
     Uploading,
+    /// <summary>
+    /// The user's own file that never reached WhatsApp's server and isn't on this PC any more: its small
+    /// picture only, never the pill, since there is nothing to download (d15). Delete stays.
+    /// </summary>
+    Missing,
 }
 
 /// <summary>What every item of one open chat needs to know.</summary>

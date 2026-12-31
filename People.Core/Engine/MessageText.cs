@@ -260,6 +260,9 @@ public static class MessageText
         var historyType = Words(row.Details, "type");
         var type = NoticeTypes.Live(historyType, values) ?? string.Empty;
         // A notice from the phone's history names who did it in its values or not at all (UX-CHAT-68).
+        var actorIsMe = NoticeTypes.ActorIsFirstValue(historyType) && values.Count > 0
+            ? Named(row, values, 0)?.IsMe ?? false
+            : Words(row.Details, "by") != "unknown" && row.Sender.IsMe;
         var actor = NoticeTypes.ActorIsFirstValue(historyType) && values.Count > 0
             ? Named(row, values, 0) is { } first ? SenderName(first, text) : text(Someone)
             : Words(row.Details, "by") == "unknown" ? text(Someone) : SenderName(row.Sender, text);
@@ -276,12 +279,26 @@ public static class MessageText
                 return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_subject_from"), actor, values[0], values[1]);
             case "create" when values.Count > 0 && historyType != type:
                 return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_create_named"), actor, values[0]);
-            case "joined_link" when !(Named(row, values, 0)?.IsMe ?? false):
+            case "joined_link" when !(Named(row, values, 0)?.IsMe ?? actorIsMe):
                 return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_joined_group_link"), actor);
             case "add" when values.Count == 1 && SelfNamed(row):
                 return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_joined"), actor);
+            // The phone's words for the user's own (d15): "You left the group."
+            case "remove" when values.Count == 1 && SelfNamed(row) && actorIsMe:
+            case "left" when actorIsMe:
+                return text("EngineNotice_left_you");
             case "remove" when values.Count == 1 && SelfNamed(row):
                 return string.Format(CultureInfo.CurrentCulture, text("EngineNotice_left"), actor);
+            // Someone made the user an admin: "You're now an admin." (d15, from the phone). The user's own of
+            // others the core doesn't keep: the phone has no line for it.
+            case "promote" when values.Count == 1 && Named(row, values, 0) is { IsMe: true }:
+                return text("EngineNotice_promote_you");
+            // Settings with their choice in the notice (d15): the phone's words for each, without its
+            // "Tap to change", which does nothing here.
+            case "member_add_mode" when values.Count > 0 && values[0] is "admin_add" or "all_member_add":
+                return string.Format(CultureInfo.CurrentCulture, text(values[0] == "admin_add" ? "EngineNotice_add_mode_admins" : "EngineNotice_add_mode_all"), actor);
+            case "membership_approval_mode" when values.Count > 0 && values[0] is "on" or "off":
+                return string.Format(CultureInfo.CurrentCulture, text(values[0] == "on" ? "EngineNotice_approval_on" : "EngineNotice_approval_off"), actor);
             case "ephemeral":
                 var seconds = values.Count > 0 && long.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) ? s : 0;
                 return seconds <= 0
