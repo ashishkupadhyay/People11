@@ -38,8 +38,6 @@ public sealed partial class MessageItemViewModel : ObservableObject
     private const double LinkWidestRatio = 1.0 / 2.0;
     /// <summary>A portrait picture's card is at most as tall as a photo's (D2 test).</summary>
     private const double LinkTallestRatio = TallestRatio;
-    /// <summary>The viewer decodes at most this many physical pixels on a picture's longer side (plan C3 budget: 3 pictures, about 25 MB).</summary>
-    private const long ViewerSide = 1920;
 
     private readonly IMessageItemHost _host;
     private bool _pictureAsked;
@@ -286,7 +284,7 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>Where the message's photo, video, sticker or document is.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPill), nameof(IsDownloading), nameof(ShowPlay), nameof(IsHere), nameof(ShowPicturePlaceholder),
-        nameof(IsUploading), nameof(ShowsRing), nameof(ShowsRetry), nameof(RingCancelName), nameof(DetailLine), nameof(ViewerShowsSmall))]
+        nameof(IsUploading), nameof(ShowsRing), nameof(ShowsRetry), nameof(RingCancelName), nameof(DetailLine), nameof(ViewerShowsSmall), nameof(ShowsHdRing))]
     public partial FileShow File { get; private set; }
 
     /// <summary>
@@ -330,11 +328,6 @@ public sealed partial class MessageItemViewModel : ObservableObject
     /// <summary>The bubble decodes its picture at this width, in effective pixels, enough to fill its box (UX-CHAT-25).</summary>
     [ObservableProperty] public partial int SharpDecodeWidth { get; private set; }
 
-    /// <summary>The picture in the viewer, only while it is shown or next to the one shown.</summary>
-    [ObservableProperty] public partial string? ViewerPath { get; private set; }
-
-    /// <summary>The viewer's decode width, in physical pixels (negative for <c>EnginePicture</c>).</summary>
-    public int ViewerDecodeWidth { get; private set; } = -(int)ViewerSide;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsProgressUnknown))]
@@ -513,12 +506,6 @@ public sealed partial class MessageItemViewModel : ObservableObject
         SetTransferText(written, total);
     }
 
-    /// <summary>The viewer shows this item or one next to it: only then is its full picture decoded.</summary>
-    public void SetNear(bool near)
-    {
-        _near = near;
-        ViewerPath = near ? SharpPath : null;
-    }
 
     private async Task DownloadAsync(bool asked, bool again = false)
     {
@@ -589,13 +576,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
             VideoFramePath = KeptFrame(path);
             if (path is not null && IsVideo && _inView) ShowFrame();
         }
+        _mediaSides = media is { Width: > 0, Height: > 0 } ? (media.Width.Value, media.Height.Value) : default;
         ViewerPath = _near ? SharpPath : null;
-        if (media is { Width: > 0, Height: > 0 })
-        {
-            // The longer side at most ViewerSide physical pixels.
-            var longer = Math.Max(media.Width.Value, media.Height.Value);
-            ViewerDecodeWidth = -(int)Math.Max(1, Math.Min(media.Width.Value, media.Width.Value * ViewerSide / longer));
-        }
 
         FileSize = media.Size is > 0 and var size ? MessageText.Size(size) : string.Empty;
         // "Download photo, 116 KB" (UX-CHAT-40): the kind in lower case, as the download strings have it.
@@ -774,8 +756,8 @@ public sealed partial class MessageItemViewModel : ObservableObject
         IsFrameless = HasPicture && Body.Length == 0 && !HasQuote && !HasForwarded && !ShowSender;
         IsHd = HasPicture && row.Media is { } hdMedia && MediaQuality.ShowsHd(row.Kind, hdMedia.Hd, hdMedia.Width, hdMedia.Height);
         // An HD copy on its way ends as the HD badge; one the app is making shows from the bubble's start (d16).
-        if (IsHd) SetHdStep(HdCopyStep.None, 0);
-        else if (_hdStep == HdCopyStep.None && IsMine && _host.Media.HdCopyPercent(row.Id) is { } making) SetHdStep(HdCopyStep.Making, making / 2);
+        if (IsHd) SetHdStep(HdCopyStep.None, 0, string.Empty);
+        else if (_hdStep == HdCopyStep.None && IsMine && _host.Media.HdCopyPercent(row.Id) is { } making) SetHdCopy(making, stored: false);
         OnPropertyChanged(nameof(ShowsHdBadge));
         ShowShade = ShowsShade();
 

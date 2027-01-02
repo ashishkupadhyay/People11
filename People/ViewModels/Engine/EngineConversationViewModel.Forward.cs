@@ -15,6 +15,8 @@ public sealed record ForwardTargets(IReadOnlyList<ChatItemViewModel> Chats, IRea
 /// and the conversation bar's words once the forward is stored. Each chat gets a message of its own,
 /// which shows Not sent there if it fails, as a typed one does. A grid's Forward takes its whole
 /// album (fix 5, as the phone's): each photo and video goes to each chat, in the album's order.
+/// A file whose upload is over a week old goes up again from this PC (<c>engine/forward.rs</c>); one
+/// that isn't here then is downloaded first, the phone asked for it if need be (e4, d17 test).
 /// </summary>
 public sealed partial class EngineConversationViewModel
 {
@@ -67,11 +69,18 @@ public sealed partial class EngineConversationViewModel
         var rows = item.Members.Select(member => member.Row).OfType<MessageRow>().ToList();
         var went = new HashSet<long>();
         var missed = 0;
+        MessageRow? gone = null;
+        var ids = chats.Select(chat => chat.Id).ToList();
         foreach (var row in rows)
         {
             try
             {
-                var sent = await _engine.ForwardAsync(row.Id, chats.Select(chat => chat.Id).ToList());
+                if (await ForwardOneAsync(row, ids) is not { } sent)
+                {
+                    gone ??= row;
+                    missed++;
+                    continue;
+                }
                 var here = sent.Where(one => !one.Refused).Select(one => one.Chat).ToList();
                 if (here.Count < sent.Count) _logger?.LogInformation("A forward was refused in {Count} of {Total} chats", sent.Count - here.Count, sent.Count);
                 if (here.Count == 0) missed++;
@@ -86,7 +95,7 @@ public sealed partial class EngineConversationViewModel
         }
         if (went.Count == 0)
         {
-            ChangeNoticed?.Invoke(this, new ChangeNotice(Text(Forwarding.Failed), IsError: true));
+            ChangeNoticed?.Invoke(this, new ChangeNotice(Text(gone is not null && rows.Count == 1 ? Forwarding.Gone(gone.Kind) : Forwarding.Failed), IsError: true));
             return;
         }
         if (missed > 0)
@@ -96,5 +105,31 @@ public sealed partial class EngineConversationViewModel
         }
         var to = chats.Where(chat => went.Contains(chat.Id)).Select(chat => (chat.Id, chat.Title)).ToList();
         if (Forwarding.Notice(to, ChatId, Text) is { } words) ChangeNoticed?.Invoke(this, new ChangeNotice(words));
+    }
+
+    /// <summary>
+    /// One forward. The core refuses a file it would have to upload again but doesn't have: it is
+    /// downloaded (the phone asked to send it again when the server lost it) and forwarded once more.
+    /// Null when that download failed: nothing went.
+    /// </summary>
+    private async Task<IReadOnlyList<ForwardedTo>?> ForwardOneAsync(MessageRow row, IReadOnlyList<long> chats)
+    {
+        try
+        {
+            return await _engine.ForwardAsync(row.Id, chats);
+        }
+        catch (EngineException ex) when (ex.Error == EngineError.CantForward && row.Media is { State: not MediaState.Here })
+        {
+        }
+        try
+        {
+            await Media.DownloadAsync(row.Id);
+        }
+        catch (EngineException ex)
+        {
+            _logger?.LogInformation("A file to forward couldn't be downloaded first: {Error}", ex.Error);
+            return null;
+        }
+        return await _engine.ForwardAsync(row.Id, chats);
     }
 }

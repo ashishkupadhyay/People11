@@ -96,9 +96,22 @@
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="2" Padding="16,8,16,12" RowSpacing="8" ColumnSpacing="8"
-              Background="{ThemeResource LayerFillColorDefaultBrush}"
-              BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <StackPanel Grid.Row="2" Background="{ThemeResource LayerFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+        <!-- What goes as a document, above the caption (d17 test, UX-CHAT-131): informational, in the accent, not a
+             warning, as nothing is wrong; it stays while it is true, and "Use HD instead" changes the menu. No dialog. -->
+        <InfoBar x:Name="AsDocumentsBar" Margin="16,12,16,0" Severity="Informational" IsClosable="False"
+                 IsOpen="{x:Bind HasDocuments(Attached.AsDocuments), Mode=OneWay}"
+                 Title="{x:Bind DocumentsTitle(Attached.AsDocuments), Mode=OneWay}"
+                 Message="{x:Bind DocumentsWhy(Attached.AsDocuments), Mode=OneWay}"
+                 AutomationProperties.AutomationId="EngineSendAsDocumentsBar">
+            <InfoBar.ActionButton>
+                <Button Content="{x:Bind DocumentsActionText(Attached.CanHd), Mode=OneWay}" Click="UseInstead_Click"
+                        Visibility="{x:Bind DocumentsAction(Attached.Quality), Mode=OneWay}"
+                        AutomationProperties.AutomationId="EngineSendUseInstead" />
+            </InfoBar.ActionButton>
+        </InfoBar>
+        <Grid Padding="16,8,16,12" RowSpacing="8" ColumnSpacing="8">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
@@ -192,5 +205,6 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
+        </StackPanel>
     </Grid>
 </UserControl>

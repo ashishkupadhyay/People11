@@ -130,6 +130,28 @@
                         Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind ShowPlay, Mode=OneWay}">
                     <FontIcon Glyph="&#xE768;" FontSize="20" Foreground="{ThemeResource EnginePictureTextBrush}" />
                 </Border>
+                <!-- The HD copy on its way after the standard copy went (d17 test, UX-CHAT-130): a ring around the play
+                     button, which still plays, on a shade so that it shows on a light picture; its pill under it says how
+                     far, and the pill's cross stops only the HD copy. Made only while it runs. -->
+                <Grid x:Name="HdRing" x:Load="{x:Bind ShowsHdRing, Mode=OneWay}" Width="60" Height="60" IsHitTestVisible="False"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Ellipse Stroke="{ThemeResource EnginePictureShadeSolidBrush}" StrokeThickness="6" />
+                    <ProgressRing Width="58" Height="58" IsActive="True" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                  IsIndeterminate="{x:Bind IsHdPercentUnknown, Mode=OneWay}" Value="{x:Bind HdPercent, Mode=OneWay}"
+                                  AutomationProperties.AccessibilityView="Raw" />
+                </Grid>
+                <Border x:Name="HdPill" x:Load="{x:Bind ShowsHdRing, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Margin="0,104,0,0" CornerRadius="12" Padding="8,0,0,0" Canvas.ZIndex="1"
+                        Background="{ThemeResource EnginePictureShadeSolidBrush}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{x:Bind HdText, Mode=OneWay}" FontSize="12" VerticalAlignment="Center"
+                                   Foreground="{ThemeResource EnginePictureTextBrush}" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Uid="EngineCancelHd" Style="{StaticResource EnginePictureButtonStyle}" Click="CancelHd_Click"
+                                Width="24" Height="24" CornerRadius="12">
+                            <FontIcon Glyph="&#xE711;" FontSize="10" Foreground="{ThemeResource EnginePictureTextBrush}" />
+                        </Button>
+                    </StackPanel>
+                </Border>
                 <!-- Downloading, or the user's own file uploading (D4b, UX-CHAT-32): the ring fills once, and the cross
                      in it cancels (UX-CHAT-34). Made only while it runs. -->
                 <Grid x:Name="DownloadRing" x:Load="{x:Bind ShowsRing, Mode=OneWay}" Width="48" Height="48"
@@ -168,8 +190,6 @@
                     <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Left" VerticalAlignment="Bottom" Padding="4,0">
                         <FontIcon x:Uid="EngineMediaHdBadge" Glyph="&#xE018;" FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="16"
                                   Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind ShowsHdBadge, Mode=OneWay}" />
-                        <TextBlock Text="{x:Bind HdProgress, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
-                                   Visibility="{x:Bind HasHdProgress, Mode=OneWay}" />
                         <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
                                   Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                         <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
@@ -237,6 +257,14 @@
                         Background="{ThemeResource EnginePictureShadeSolidBrush}" Visibility="{x:Bind ShowPlay, Mode=OneWay}">
                     <FontIcon Glyph="&#xE768;" FontSize="16" Foreground="{ThemeResource EnginePictureTextBrush}" />
                 </Border>
+                <!-- A tile's HD copy on its way: only the ring around its play button; a tile has no room for the pill. -->
+                <Grid x:Name="TileHdRing" x:Load="{x:Bind ShowsHdRing, Mode=OneWay}" Width="50" Height="50" IsHitTestVisible="False"
+                      HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Ellipse Stroke="{ThemeResource EnginePictureShadeSolidBrush}" StrokeThickness="5" />
+                    <ProgressRing Width="48" Height="48" IsActive="True" Foreground="{ThemeResource EnginePictureTextBrush}"
+                                  IsIndeterminate="{x:Bind IsHdPercentUnknown, Mode=OneWay}" Value="{x:Bind HdPercent, Mode=OneWay}"
+                                  AutomationProperties.Name="{x:Bind HdText, Mode=OneWay}" />
+                </Grid>
                 <Grid x:Name="TileDownloadRing" x:Load="{x:Bind ShowsRing, Mode=OneWay}" Width="40" Height="40"
                       HorizontalAlignment="Center" VerticalAlignment="Center">
                     <Border CornerRadius="20" Background="{ThemeResource EnginePictureShadeSolidBrush}" />
@@ -263,8 +291,6 @@
                             IsHitTestVisible="False">
                     <FontIcon x:Uid="EngineMediaHdBadge" Glyph="&#xE018;" FontFamily="{StaticResource PeopleIconsFontFamily}" FontSize="16"
                               Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind ShowsHdBadge, Mode=OneWay}" />
-                    <TextBlock Text="{x:Bind HdProgress, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}"
-                               Visibility="{x:Bind HasHdProgress, Mode=OneWay}" />
                     <FontIcon Glyph="&#xE714;" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                     <TextBlock Text="{x:Bind VideoLength, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource EnginePictureTextBrush}" Visibility="{x:Bind HasVideoLength, Mode=OneWay}" />
                 </StackPanel>

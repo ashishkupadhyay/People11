@@ -89,37 +89,51 @@ public sealed partial class MessageItemViewModel
         }
     }
 
-    // The HD copy of the user's video (d16, UX-CHAT-130): it follows the standard copy, quietly at the HD
-    // badge's place, one number for both steps: made 0 to 50 %, uploaded 50 to 100 %. Gone or not made: no badge.
+    // The HD copy of the user's video (d16, UX-CHAT-130; d17 test): after the standard copy went, the ring goes
+    // on for it around the play button, so the video plays meanwhile, and its pill says "Preparing HD… 37%",
+    // then "Sending HD · 12 MB of 53 MB"; the pill's cross stops only the HD copy. Gone or not made: no ring.
 
-    private enum HdCopyStep { None, Making, Uploading }
+    private enum HdCopyStep { None, Making, Uploading, Sent }
 
     private HdCopyStep _hdStep;
     private long _hdUploadFrom = -1;
 
-    /// <summary>"37%" beside the HD icon while the HD copy is made and uploaded; empty otherwise.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasHdProgress))]
-    public partial string HdProgress { get; private set; } = string.Empty;
+    /// <summary>The HD copy's ring and pill: on its way after the standard copy went.</summary>
+    public bool ShowsHdRing => (_hdStep is HdCopyStep.Making or HdCopyStep.Uploading) && !IsUploading;
 
-    public bool HasHdProgress => HdProgress.Length > 0;
+    /// <summary>How far the HD copy's step is, 0 to 100: made, then uploaded.</summary>
+    [ObservableProperty] public partial double HdPercent { get; private set; }
+
+    /// <summary>The HD ring turns without a value until the core's upload numbers come.</summary>
+    [ObservableProperty] public partial bool IsHdPercentUnknown { get; private set; }
+
+    /// <summary>"Preparing HD… 37%", "Sending HD…", "Sending HD · 12 MB of 53 MB".</summary>
+    [ObservableProperty] public partial string HdText { get; private set; } = string.Empty;
 
     /// <summary>The HD icon: the photo or video is HD, or its HD copy is on its way.</summary>
     public bool ShowsHdBadge => IsHd || _hdStep != HdCopyStep.None;
+
+    /// <summary>The pill's cross: the HD copy stops, being made or uploaded; the standard copy stays sent.</summary>
+    public void CancelHd()
+    {
+        if (!ShowsHdRing || Row is not { } row) return;
+        if (!_host.Media.StopHdCopy(row.Id)) _host.CancelUpload(this);
+    }
 
     /// <summary>The app made <paramref name="percent"/> % of the HD copy, or ended it: <paramref name="stored"/> to upload, or none goes.</summary>
     public void SetHdCopy(int? percent, bool stored)
     {
         if (IsHd) return;
-        if (percent is { } made) SetHdStep(HdCopyStep.Making, made / 2);
+        if (percent is { } made)
+            SetHdStep(HdCopyStep.Making, made, string.Format(CultureInfo.CurrentCulture, AppStrings.Get("EngineHdPreparing"), Math.Clamp(made, 0, 100)));
         else if (stored) StartHdUpload();
-        else SetHdStep(HdCopyStep.None, 0);
+        else SetHdStep(HdCopyStep.None, 0, string.Empty);
     }
 
     private void StartHdUpload()
     {
         _hdUploadFrom = -1;
-        SetHdStep(HdCopyStep.Uploading, 50);
+        SetHdStep(HdCopyStep.Uploading, -1, AppStrings.Get("EngineHdSending"));
     }
 
     /// <summary>
@@ -139,26 +153,31 @@ public sealed partial class MessageItemViewModel
         switch (phase)
         {
             case UploadPhase.Stopped:
-                SetHdStep(HdCopyStep.None, 0);
+                SetHdStep(HdCopyStep.None, 0, string.Empty);
                 break;
             case UploadPhase.Uploaded:
-                SetHdStep(HdCopyStep.Uploading, 100);
+                SetHdStep(HdCopyStep.Sent, 100, string.Empty);
                 break;
             case UploadPhase.Uploading when total > 0:
                 if (_hdUploadFrom < 0 || done < _hdUploadFrom) _hdUploadFrom = done;
-                var part = total > _hdUploadFrom ? (double)(done - _hdUploadFrom) / (total - _hdUploadFrom) : 0;
-                SetHdStep(HdCopyStep.Uploading, 50 + (int)(50 * Math.Clamp(part, 0, 1)));
+                var (sent, size) = (Math.Max(0, done - _hdUploadFrom), Math.Max(0, total - _hdUploadFrom));
+                if (size == 0) break;
+                SetHdStep(HdCopyStep.Uploading, (int)(100.0 * Math.Min(sent, size) / size),
+                    string.Format(CultureInfo.CurrentCulture, AppStrings.Get("EngineHdSendingSize"), MessageText.Size(Math.Min(sent, size)), MessageText.Size(size)));
                 break;
         }
     }
 
-    private void SetHdStep(HdCopyStep step, int percent)
+    /// <summary>One HD step's numbers: <paramref name="percent"/> below 0 turns the ring without a value.</summary>
+    private void SetHdStep(HdCopyStep step, int percent, string text)
     {
-        var shown = ShowsHdBadge;
+        var (badge, ring) = (ShowsHdBadge, ShowsHdRing);
         _hdStep = step;
-        HdProgress = step == HdCopyStep.None || (step == HdCopyStep.Uploading && IsUploading) ? string.Empty
-            : string.Format(CultureInfo.CurrentCulture, AppStrings.Get("EngineHdCopyPercent"), Math.Clamp(percent, 0, 100));
-        if (shown != ShowsHdBadge) OnPropertyChanged(nameof(ShowsHdBadge));
+        IsHdPercentUnknown = percent < 0;
+        HdPercent = Math.Clamp(percent, 0, 100);
+        HdText = text;
+        if (badge != ShowsHdBadge) OnPropertyChanged(nameof(ShowsHdBadge));
+        if (ring != ShowsHdRing) OnPropertyChanged(nameof(ShowsHdRing));
         ShowShade = ShowsShade();
     }
 }

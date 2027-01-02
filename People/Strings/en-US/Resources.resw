@@ -240,7 +240,11 @@
   <data name="MessageRowVideoHd" xml:space="preserve"><value>HD video</value><comment>Narrator name of a video the sender sent in HD (UX-CHAT-35)</comment></data>
   <data name="MediaHdBadge.Text" xml:space="preserve"><value>HD</value><comment>Badge on a photo or video the sender sent in HD (UX-CHAT-35). Keep it short.</comment></data>
   <data name="EngineMediaHdBadge.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>HD</value><comment>Narrator's name for the HD icon on a photo or video sent or received in HD (UX-CHAT-35)</comment></data>
-  <data name="EngineHdCopyPercent" xml:space="preserve"><value>{0}%</value><comment>Beside the HD icon on the user's video while its HD version is prepared and uploaded (UX-CHAT-130, d16). {0} is a whole number from 0 to 100</comment></data>
+  <data name="EngineHdPreparing" xml:space="preserve"><value>Preparing HD… {0}%</value><comment>Under the ring around the play button of the user's video while its HD version is made, after the standard one went (UX-CHAT-130, d17 test). {0} is a whole number from 0 to 100</comment></data>
+  <data name="EngineHdSending" xml:space="preserve"><value>Sending HD…</value><comment>The same, before the upload's numbers come</comment></data>
+  <data name="EngineHdSendingSize" xml:space="preserve"><value>Sending HD · {0} of {1}</value><comment>The same while it uploads: "12 MB of 53 MB"</comment></data>
+  <data name="EngineCancelHd.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Stop sending HD</value><comment>The HD pill's cross: only the HD version stops; the video stays sent</comment></data>
+  <data name="EngineCancelHd.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Stop sending HD</value></data>
   <data name="MessageRowAudio" xml:space="preserve"><value>Audio</value></data>
   <data name="MessageRowDocument" xml:space="preserve"><value>Document</value></data>
   <data name="MessageRowLocation" xml:space="preserve"><value>Location</value></data>
@@ -497,12 +501,12 @@
   <data name="EngineChatBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Back to chats</value></data>
   <data name="EngineChatRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Opening the chat</value></data>
   <data name="EngineOlderRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loading older messages</value></data>
-  <data name="EngineGetOlder.Content" xml:space="preserve"><value>Get older messages from your phone</value><comment>A text button at the top of a chat, once every message on this PC shows (plan-09 E3)</comment></data>
-  <data name="EngineAskingOlderRing.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Getting older messages from your phone</value></data>
+  <data name="EngineGetOlderText" xml:space="preserve"><value>Get older messages from your phone</value><comment>A pill at the top of a chat, once every message on this PC shows (plan-09 E3, d17 test)</comment></data>
+  <data name="EngineOlderAsking" xml:space="preserve"><value>Getting older messages…</value><comment>In the same pill, beside a small ring, while the phone is asked</comment></data>
   <data name="EngineOlderNone" xml:space="preserve"><value>No older messages on your phone</value><comment>After the phone answered that it has nothing older</comment></data>
   <data name="EngineOlderNoAnswer" xml:space="preserve"><value>Your phone didn't answer. Try again</value><comment>After the phone didn't answer within 10 seconds</comment></data>
   <data name="EngineOlderOffline" xml:space="preserve"><value>You're offline. Try again when you're connected</value><comment>After the click without a connection: nothing was asked</comment></data>
-  <data name="EngineOlderTooSoon" xml:space="preserve"><value>Wait a few seconds, then try again</value><comment>WhatsApp's limits: 10 seconds between requests for a chat, 20 a minute</comment></data>
+  <data name="EngineOlderTooSoon" xml:space="preserve"><value>Too many requests. Try again in a minute</value><comment>Only after asking again for 15 seconds didn't help: 20 requests a minute in all, or the pause after 10 unanswered ones</comment></data>
   <data name="EngineOlderPhoneEnd" xml:space="preserve"><value>Use WhatsApp on your phone to see older messages.</value><comment>UX-CHAT-45: at the top of a chat once the phone said it has nothing more</comment></data>
   <data name="EngineMessagesList.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Messages</value></data>
   <data name="EngineJumpName" xml:space="preserve"><value>Jump to the newest message</value></data>
@@ -556,6 +560,17 @@
   <data name="EngineSendQualityOriginalSize" xml:space="preserve"><value>Original ({0})</value><comment>{0} is the photos' and videos' size as they are, such as 53 MB</comment></data>
   <!-- The line under the file's name (UX-CHAT-131): after its size, separated by " · ". -->
   <data name="EngineSendGoesAsDocument" xml:space="preserve"><value>Goes as a document</value><comment>A video, or a photo with Original, over WhatsApp's limit for it</comment></data>
+  <data name="EngineSendAsDocumentPhoto" xml:space="preserve"><value>This photo will be sent as a document</value><comment>The send panel's InfoBar title (d17 test)</comment></data>
+  <data name="EngineSendAsDocumentVideo" xml:space="preserve"><value>This video will be sent as a document</value><comment>The send panel's InfoBar title</comment></data>
+  <data name="EngineSendAsDocumentOne" xml:space="preserve"><value>{0} of {1} files will be sent as a document</value><comment>{0} is 1; {1} the photos and videos in the panel</comment></data>
+  <data name="EngineSendAsDocuments" xml:space="preserve"><value>{0} of {1} files will be sent as documents</value><comment>{1}: the photos and videos in the panel</comment></data>
+  <data name="EngineSendAsDocumentFormatPhoto" xml:space="preserve"><value>{0} photos can't be sent as Original pictures.</value><comment>{0}: the file type, such as HEIC</comment></data>
+  <data name="EngineSendAsDocumentFormatVideo" xml:space="preserve"><value>Its format can't be sent as an Original video.</value></data>
+  <data name="EngineSendAsDocumentLimitPhoto" xml:space="preserve"><value>It's over WhatsApp's {0} limit for photos.</value><comment>{0}: "16 MB"</comment></data>
+  <data name="EngineSendAsDocumentLimitVideo" xml:space="preserve"><value>It's over WhatsApp's {0} limit for videos.</value><comment>{0}: "100 MB"</comment></data>
+  <data name="EngineSendAsDocumentsWhy" xml:space="preserve"><value>Their format or size can't be sent as photos or videos.</value></data>
+  <data name="EngineSendUseHd" xml:space="preserve"><value>Use HD instead</value><comment>The InfoBar's button: the quality menu goes to HD</comment></data>
+  <data name="EngineSendUseStandard" xml:space="preserve"><value>Use Standard instead</value><comment>The InfoBar's button when HD makes no difference</comment></data>
   <data name="EngineSendIncludesLocation" xml:space="preserve"><value>Includes location</value><comment>A photo or video sent as a document says where it was taken</comment></data>
   <data name="EngineSendFileIncludesLocation" xml:space="preserve"><value>1 file includes location</value></data>
   <data name="EngineSendFilesIncludeLocation" xml:space="preserve"><value>{0} files include location</value><comment>{0} is 2 or more</comment></data>
@@ -869,6 +884,9 @@
   <data name="EngineForwardSomeFailed" xml:space="preserve"><value>Some photos or videos of the album couldn't be forwarded.</value><comment>The conversation bar when only part of an album was forwarded (UX-CHAT-42)</comment></data>
   <data name="EngineForwardNoMatch" xml:space="preserve"><value>No chats found</value><comment>The forward picker when the search matches nothing</comment></data>
   <data name="EngineForwardFailed" xml:space="preserve"><value>Couldn't forward this message.</value><comment>The conversation bar when nothing could be forwarded (UX-CTRL-08)</comment></data>
+  <data name="EngineForwardGonePhoto" xml:space="preserve"><value>This photo is no longer available, so it can't be forwarded.</value><comment>The conversation bar when a photo weeks old couldn't be downloaded to send again (e4)</comment></data>
+  <data name="EngineForwardGoneVideo" xml:space="preserve"><value>This video is no longer available, so it can't be forwarded.</value><comment>The same for a video or GIF (e4)</comment></data>
+  <data name="EngineForwardGoneFile" xml:space="preserve"><value>This file is no longer available, so it can't be forwarded.</value><comment>The same for any other file (e4)</comment></data>
   <data name="EngineForwardedTo" xml:space="preserve"><value>Forwarded to {0}</value><comment>The conversation bar after a forward to one chat; {0} is its name (UX-CHAT-42)</comment></data>
   <data name="EngineForwardedToChats" xml:space="preserve"><value>Forwarded to {0} chats</value><comment>The conversation bar after a forward to several chats; {0} is how many (UX-CHAT-42)</comment></data>
   <!-- Add to group (plan-09 D6) -->

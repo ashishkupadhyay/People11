@@ -451,6 +451,10 @@ public sealed partial class EngineConversationView : UserControl
         if (_scroller is not null || FindScrollViewer(MessagesList) is not { } scroller) return;
         _scroller = scroller;
         _scroller.ViewChanged += OnViewChanged;
+        // A short chat's messages sit at the bottom (the inverted list): its header, the older-messages pill, sits
+        // right above them rather than at the top with the space between (d17 test; ListHeaderPlacementTests
+        // measured the gap at 0, and a long chat's length unchanged).
+        if (scroller.Content is ItemsPresenter presenter) presenter.VerticalAlignment = VerticalAlignment.Bottom;
     }
 
     private void UpdateAtBottom()
@@ -533,6 +537,8 @@ public sealed partial class EngineConversationView : UserControl
     }
 
     internal void CancelDownload_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.CancelDownload();
+
+    internal void CancelHd_Click(object sender, RoutedEventArgs e) => ItemOf(sender)?.CancelHd();
 
     internal void SendAgain_Click(object sender, RoutedEventArgs e)
     {

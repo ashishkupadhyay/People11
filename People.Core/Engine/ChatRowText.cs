@@ -223,7 +223,7 @@ public static class ChatRowText
 
     /// <summary>
     /// A reaction line in three parts, for the icon of what was reacted to inside the quote, as the phone
-    /// has it (C4 retest: "You reacted 👍 to "👤 Mithun""): the words before it, the kind, and the rest.
+    /// has it (C4 retest: "You reacted 👍 to "👤 Ben Ito""): the words before it, the kind, and the rest.
     /// <see langword="null"/> when the newest thing isn't a reaction.
     /// </summary>
     public static (string Before, MessageKind Kind, string After)? ReactionParts(ChatRow row, Func<string, string> text)
@@ -251,7 +251,7 @@ public static class ChatRowText
     private static string Target(PreviewReaction reaction, Func<string, string> text) =>
         reaction.Album is { } album && album.Photos + album.Videos > 0
             ? AlbumCount(album.Photos, album.Videos, text)
-            : Body(reaction.Kind, reaction.Text, reaction.FileName, reaction.DurationMs, text);
+            : Body(reaction.Kind, Named(reaction.Text, reaction.Mentions), reaction.FileName, reaction.DurationMs, text);
 
     /// <summary>
     /// The filled icon of the row's preview (<see cref="PeopleIcons"/>): of the newest message, or of

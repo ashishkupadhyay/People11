@@ -76,11 +76,19 @@
                                       HorizontalScrollMode="Auto" VerticalScrollMode="Auto"
                                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-                                      SizeChanged="Zoom_SizeChanged">
+                                      SizeChanged="Zoom_SizeChanged" ViewChanged="Zoom_ViewChanged">
                             <Viewbox>
-                                <Image helpers:EnginePicture.DecodeWidth="{x:Bind ViewerDecodeWidth}"
-                                       helpers:EnginePicture.Path="{x:Bind ViewerPath, Mode=OneWay}"
-                                       AutomationProperties.AccessibilityView="Raw" />
+                                <Grid>
+                                    <!-- The bubble's own picture at once (d17 test: nothing showed for 1 to 2 s): the same file
+                                         at the bubble's width, which Windows decoded for the chat already; the sharp one covers
+                                         it, decoded to fill the window's box and larger only as the user zooms in. -->
+                                    <Image helpers:EnginePicture.DecodeWidth="{x:Bind SharpDecodeWidth, Mode=OneWay}"
+                                           helpers:EnginePicture.Path="{x:Bind ViewerPath, Mode=OneWay}"
+                                           Stretch="Uniform" AutomationProperties.AccessibilityView="Raw" />
+                                    <Image helpers:EnginePicture.DecodeWidth="{x:Bind ViewerDecodeWidth, Mode=OneWay}"
+                                           helpers:EnginePicture.Path="{x:Bind ViewerPath, Mode=OneWay}"
+                                           AutomationProperties.AccessibilityView="Raw" />
+                                </Grid>
                             </Viewbox>
                         </ScrollViewer>
                         <!-- A video: its small picture and a play button; the player takes its place. A photo or video

@@ -54,6 +54,7 @@ public sealed partial class EngineForwardDialog : ContentDialog
         EmptyText.Text = AppStrings.Get(Forwarding.NoMatch);
         Fill(string.Empty);
         Refresh();
+        DialogWidth.Keep(this, Body);
     }
 
     /// <summary>Both lists with what matches <paramref name="query"/>; an empty one isn't shown.</summary>

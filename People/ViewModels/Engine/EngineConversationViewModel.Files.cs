@@ -64,7 +64,8 @@ public sealed partial class EngineConversationViewModel
     {
         try
         {
-            // Stopped: the bubble shows "Send again" once its row changes; too late: it goes.
+            // Stopped: the bubble shows "Send again" once its row changes; too late: it goes. Its HD copy being made stops too.
+            Media.StopHdCopy(message);
             var stopped = await _engine.CancelUploadAsync(message);
             _logger?.LogInformation("Cancel on an upload: {Answer}", stopped switch { true => "stopped", false => "too late", null => "none" });
         }

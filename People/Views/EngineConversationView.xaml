@@ -153,6 +153,18 @@
                                              Timer="{StaticResource TimerNoticeTemplate}"
                                              Mine="{StaticResource MineTemplate}"
                                              Theirs="{StaticResource TheirsTemplate}" />
+            <!-- The older-messages pill (UX-CHAT-45, d17 test): neutral, as the date pill, not a link in the accent;
+                 the button's own states for pointer, press and focus. -->
+            <Style x:Key="EngineOlderPillStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="Background" Value="{ThemeResource AcrylicInAppFillColorDefaultBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="12,4" />
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -314,14 +326,23 @@
                     <ProgressRing x:Uid="EngineOlderRing" Width="24" Height="24" Margin="0,8"
                                   IsActive="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}"
                                   Visibility="{x:Bind ViewModel.ShowOlderRing, Mode=OneWay}" />
-                    <!-- Older messages from the phone (plan-09 E3, UX-CHAT-45): a text button once every message
-                         here shows, a ring while the phone answers, then a quiet line like the date separators. -->
-                    <HyperlinkButton x:Uid="EngineGetOlder" HorizontalAlignment="Center" Margin="0,8,0,0"
-                                     Visibility="{x:Bind ViewModel.ShowGetOlder, Mode=OneWay}"
-                                     Click="{x:Bind ViewModel.GetOlder}" />
-                    <ProgressRing x:Uid="EngineAskingOlderRing" Width="20" Height="20" Margin="0,12,0,4"
-                                  IsActive="{x:Bind ViewModel.IsAskingOlder, Mode=OneWay}"
-                                  Visibility="{x:Bind ViewModel.IsAskingOlder, Mode=OneWay}" />
+                    <!-- Older messages from the phone (plan-09 E3, UX-CHAT-45, d17 test): one pill once every message
+                         here shows, with the history icon, a small ring in its place while the phone is asked, and
+                         what a request came to in its words; the phone's end in the same place, as a date pill. -->
+                    <Button Style="{StaticResource EngineOlderPillStyle}" HorizontalAlignment="Center" Margin="0,12,0,4"
+                            Visibility="{x:Bind ViewModel.ShowGetOlder, Mode=OneWay}" Click="{x:Bind ViewModel.GetOlder}"
+                            AutomationProperties.Name="{x:Bind ViewModel.OlderWords, Mode=OneWay}" AutomationProperties.LiveSetting="Polite"
+                            AutomationProperties.AutomationId="EngineGetOlder">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Grid Width="14" Height="14" VerticalAlignment="Center">
+                                <FontIcon Glyph="&#xE81C;" FontSize="12" Visibility="{x:Bind ViewModel.ShowsOlderIcon, Mode=OneWay}" />
+                                <ProgressRing Width="14" Height="14" MinWidth="0" MinHeight="0" AutomationProperties.AccessibilityView="Raw"
+                                              IsActive="{x:Bind ViewModel.IsAskingOlder, Mode=OneWay}"
+                                              Visibility="{x:Bind ViewModel.IsAskingOlder, Mode=OneWay}" />
+                            </Grid>
+                            <TextBlock Text="{x:Bind ViewModel.OlderWords, Mode=OneWay}" TextWrapping="Wrap" TextAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Border HorizontalAlignment="Center" Margin="0,12,0,4" Padding="12,4" CornerRadius="12"
                             Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"
                             BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1"

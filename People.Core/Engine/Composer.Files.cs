@@ -203,25 +203,30 @@ public sealed partial class Composer
     /// The HD copy of video <paramref name="id"/>, made while its standard copy uploads and sent after it,
     /// linked to it as the phone's (31 Dec). One Windows can't make, or that the message can't take any more
     /// (the user deleted or cancelled it, or its place can't come out), goes nowhere: the standard copy went,
-    /// and that is enough. A quit
-    /// meanwhile leaves only the standard copy: nothing of the HD copy is stored until it is made. Its
-    /// bubble shows how far it is at the HD badge's place, and the quit question says it (d16).
+    /// and that is enough; so does the ring's cancel (e4). A quit meanwhile leaves only the standard copy:
+    /// nothing of the HD copy is stored until it is made. Its bubble's ring and pill show how far it is
+    /// (e4), and the quit question says it (d16).
     /// </summary>
     private async Task SendHdAsync(long id, AttachedFile video, string folder)
     {
         var making = System.Diagnostics.Stopwatch.GetTimestamp();
         HdCopy? copy = null;
         var stored = false;
-        Media?.HdCopyStarted(id);
+        var stop = Media?.HdCopyStarted(id) ?? default;
         try
         {
             var made = Media is { } media ? new Progress<int>(percent => media.HdCopying(id, percent)) : null;
-            if (Preparer is not null) copy = await Preparer.HdOfVideoAsync(video, default, made);
+            if (Preparer is not null) copy = await Preparer.HdOfVideoAsync(video, stop, made);
+            stop.ThrowIfCancellationRequested();
             // The video itself as its HD copy, whose place the core couldn't take out, is refused (Unclean,
             // UX-CHAT-131): none goes, as for one Windows can't make.
             stored = copy is not null && await engine.HdReadyAsync(id, copy, folder);
             logger?.LogInformation("Sending files: a video's HD copy was {Outcome} in {Ms} ms", copy is null ? "not made" : stored ? "made and stored" : "made, not taken",
                 (long)System.Diagnostics.Stopwatch.GetElapsedTime(making).TotalMilliseconds);
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            logger?.LogInformation("Sending files: a video's HD copy was cancelled after {Ms} ms", (long)System.Diagnostics.Stopwatch.GetElapsedTime(making).TotalMilliseconds);
         }
         catch (Exception ex) when (ex is EngineException or ObjectDisposedException or IOException or UnauthorizedAccessException)
         {

@@ -163,6 +163,8 @@ internal static class VideoCopy
         if (!always && Fits(properties, theirs, source, size)) return null;
         var turn = Turn(properties.Orientation);
         var (copyWidth, copyHeight) = Fit(width, height, size.LongSide);
+        // Windows frees the transcoder's memory itself 1 to 6 s after a copy, with no .NET collection and
+        // nothing released by hand (VideoCopyMemoryTests, 97 s 1080p: 244 MB peak, back to 105 MB).
         try
         {
             var input = await StorageFile.GetFileFromPathAsync(source).AsTask(ct).ConfigureAwait(false);

@@ -115,11 +115,33 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// </summary>
     public event EventHandler<(long Message, int? Percent, bool Stored)>? HdCopyChanged;
 
-    /// <summary>Message <paramref name="message"/>'s HD copy is being made, from 0 %.</summary>
-    public void HdCopyStarted(long message)
+    /// <summary>What stops each HD copy being made: its ring's cancel (e4), which stops only the HD version.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<long, CancellationTokenSource> _hdStops = new();
+
+    /// <summary>Message <paramref name="message"/>'s HD copy is being made, from 0 %: what stops it.</summary>
+    public CancellationToken HdCopyStarted(long message)
     {
+        var stop = new CancellationTokenSource();
+        if (_hdStops.TryRemove(message, out var old)) old.Dispose();
+        _hdStops[message] = stop;
         _hdMaking[message] = 0;
         HdCopyChanged?.Invoke(this, (message, 0, false));
+        return stop.Token;
+    }
+
+    /// <summary>The ring's cancel while message <paramref name="message"/>'s HD copy is made: false when none is.</summary>
+    public bool StopHdCopy(long message)
+    {
+        if (!_hdStops.TryGetValue(message, out var stop)) return false;
+        try
+        {
+            stop.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // It ended meanwhile.
+        }
+        return true;
     }
 
     /// <summary>
@@ -136,6 +158,7 @@ public sealed class EngineMedia(IEngineClient engine, string folder, string? ava
     /// <summary>Message <paramref name="message"/>'s HD copy is made and <paramref name="stored"/>, or none goes.</summary>
     public void HdCopyEnded(long message, bool stored)
     {
+        if (_hdStops.TryRemove(message, out var stop)) stop.Dispose();
         if (_hdMaking.TryRemove(message, out _)) HdCopyChanged?.Invoke(this, (message, null, stored));
     }
 

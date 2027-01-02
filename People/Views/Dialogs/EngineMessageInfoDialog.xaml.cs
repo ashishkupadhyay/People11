@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml.Controls;
+using People.Helpers;
 using People.ViewModels.Engine;
 
 namespace People.Views.Dialogs;
@@ -10,6 +11,7 @@ public sealed partial class EngineMessageInfoDialog : ContentDialog
     {
         Info = info;
         InitializeComponent();
+        DialogWidth.Keep(this, Body);
     }
 
     public MessageInfoViewModel Info { get; }

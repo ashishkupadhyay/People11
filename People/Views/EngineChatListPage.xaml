@@ -153,7 +153,8 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="{x:Bind helpers:EnginePreviewGlyph.Sender(PreviewSender), Mode=OneWay}" MaxWidth="160"
+                            <TextBlock Text="{x:Bind helpers:EnginePreviewGlyph.Sender(PreviewSender), Mode=OneWay}"
+                                       MaxWidth="{x:Bind helpers:EnginePreviewGlyph.SenderWidth(IsReactionLine), Mode=OneWay}"
                                        Visibility="{x:Bind PreviewSender, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}"
                                        Margin="{x:Bind helpers:EnginePreviewGlyph.SenderMargin(IsReactionLine), Mode=OneWay}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxLines="1"
                                        Style="{ThemeResource EngineRowSecondaryText}" />

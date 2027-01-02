@@ -73,10 +73,14 @@ public sealed class ComposerFilesTests
 
         public List<string> HdMade { get; } = [];
 
+        /// <summary>Videos whose HD copy takes until it is stopped.</summary>
+        public HashSet<string> SlowHdCopy { get; } = [];
+
         public async Task<HdCopy?> HdOfVideoAsync(AttachedFile video, CancellationToken ct = default, IProgress<int>? made = null)
         {
             HdMade.Add(video.Name);
             if (NoHdCopy.Contains(video.Name)) return null;
+            if (SlowHdCopy.Contains(video.Name)) await Task.Delay(Timeout.Infinite, ct);
             // Halfway, as Windows' transcoder tells; a Progress posts it, so it has time to arrive.
             made?.Report(50);
             if (made is not null) await Task.Delay(100);
@@ -432,6 +436,33 @@ public sealed class ComposerFilesTests
         media.HdCopying(two, 80);
         Assert.AreEqual(0, media.HdCopiesMaking, "a report after the end adds nothing");
         Assert.IsNull(media.HdCopyPercent(two));
+    }
+
+    /// <summary>e4: the ring's cancel while the HD copy is made stops only it; the standard copy went.</summary>
+    [TestMethod]
+    public async Task SendFilesAsync_WithHd_StoppingTheHdCopy_SendsNoHdCopy_AndEndsIt()
+    {
+        var (engine, _, preparer) = Open();
+        var media = new EngineMedia(engine, Folder);
+        var composer = new Composer(engine) { Preparer = preparer, MediaFolder = Folder, Media = media };
+        composer.Show(Ana, ChatWriting.Yes);
+        await composer.AttachAsync([File("one.mp4")]);
+        preparer.SlowHdCopy.Add("one.mp4");
+        composer.Attached.Quality = SendQuality.Hd;
+        var told = new List<(long Message, int? Percent, bool Stored)>();
+        media.HdCopyChanged += (_, change) =>
+        {
+            told.Add(change);
+            if (change.Percent == 0) Assert.IsTrue(media.StopHdCopy(change.Message), "it is being made");
+        };
+
+        await composer.SendFilesAsync();
+
+        var one = engine.FilesStarted[0].Id;
+        Assert.AreEqual((one, (int?)null, false), told[^1], "ended, none stored");
+        Assert.IsEmpty(engine.HdCopiesSent);
+        Assert.IsFalse(media.StopHdCopy(one), "nothing to stop after it ended");
+        Assert.AreEqual(0, composer.FilesNotSent, "the standard copy went");
     }
 
     [TestMethod]

@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace People.Core.Engine;
@@ -44,12 +45,13 @@ public sealed partial class AttachedFile : ObservableObject
     /// <summary>
     /// What the panel says of the size that goes (d12, 29 Dec retest: a video showed its own 4.6 MB, and
     /// 2.7 MB went): a document's and a sound's own; a video's at the chosen <see cref="Quality"/>
-    /// (<see cref="SentBytes"/>), nothing until it is read; nothing for a photo, whose copy is made only when
-    /// it goes (UX-CHAT-127). "2.4 MB", as a bubble says it (<see cref="MessageText.Size"/>).
+    /// (<see cref="SentBytes"/>), nothing until it is read; a photo's own with Original, which sends it as it
+    /// is (d17 test: the line had no size), else nothing, as its copy is made only when it goes (UX-CHAT-127).
+    /// "2.4 MB", as a bubble says it (<see cref="MessageText.Size"/>).
     /// </summary>
     public string SizeText => Kind switch
     {
-        OutgoingKind.Image => string.Empty,
+        OutgoingKind.Image => Quality == SendQuality.Original ? MessageText.Size(Size) : string.Empty,
         OutgoingKind.Video => SentBytes is { } sent ? MessageText.Size(BytesAt(sent)) : string.Empty,
         _ => MessageText.Size(Size),
     };
@@ -222,6 +224,17 @@ public sealed partial class Attachments : ObservableObject
     public bool HasVisual => Files.Any(file => file.IsVisual);
 
     /// <summary>
+    /// The photos and videos here that go as documents (<see cref="AttachedFile.GoesAsDocument"/>): the panel's
+    /// InfoBar says so above the caption (d17 test: the line alone was missed).
+    /// </summary>
+    public int AsDocuments => Files.Count(file => file.IsVisual && file.GoesAsDocument);
+
+    private void FileChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AttachedFile.GoesAsDocument)) OnPropertyChanged(nameof(AsDocuments));
+    }
+
+    /// <summary>
     /// HD can be chosen (31 Dec: the panel says when HD makes no difference): HD makes one for a photo
     /// or video here, or one isn't read yet.
     /// </summary>
@@ -279,6 +292,7 @@ public sealed partial class Attachments : ObservableObject
         OnPropertyChanged(nameof(Located));
         OnPropertyChanged(nameof(CanRemoveLocation));
         OnPropertyChanged(nameof(LocationRemoved));
+        OnPropertyChanged(nameof(AsDocuments));
     }
 
     /// <summary>
@@ -379,6 +393,7 @@ public sealed partial class Attachments : ObservableObject
                 Limit = kind is OutgoingKind.Video or OutgoingKind.Image ? limits.For(kind) : 0,
             };
             Files.Add(attached);
+            attached.PropertyChanged += FileChanged;
             if (asDocument.Count > downgraded.Count) downgraded.Add(attached);
             first ??= attached;
         }
@@ -396,6 +411,7 @@ public sealed partial class Attachments : ObservableObject
         var index = Files.IndexOf(file);
         if (index < 0) return;
         Files.RemoveAt(index);
+        file.PropertyChanged -= FileChanged;
         Forget(file);
         if (ReferenceEquals(Selected, file)) Selected = Files.Count == 0 ? null : Files[Math.Min(index, Files.Count - 1)];
         IsOpen = Files.Count > 0;
@@ -408,6 +424,7 @@ public sealed partial class Attachments : ObservableObject
     public IReadOnlyList<AttachedFile> TakeAll()
     {
         var all = Files.ToList();
+        foreach (var file in all) file.PropertyChanged -= FileChanged;
         Files.Clear();
         Selected = null;
         IsOpen = false;

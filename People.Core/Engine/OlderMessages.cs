@@ -29,12 +29,25 @@ public sealed record OlderAnswer(OlderFromPhone Kind, long Added = 0);
 /// </summary>
 public static class OlderMessages
 {
-    /// <summary>The button shows at the top of a chat whose messages here all show, while the phone may have more.</summary>
-    public static bool Offered(bool reachedOldest, bool phoneHasNoMore, bool asking) => reachedOldest && !phoneHasNoMore && !asking;
+    /// <summary>
+    /// The pill shows at the top of a chat whose messages here all show, while the phone may have more; it
+    /// stays while the phone is asked, with a ring (d17 test: one place for every state).
+    /// </summary>
+    public static bool Offered(bool reachedOldest, bool phoneHasNoMore) => reachedOldest && !phoneHasNoMore;
 
     /// <summary>
-    /// The line under the button after a request: a resource key, or null when the messages say it. An
-    /// answer with nothing new here says there is nothing older too.
+    /// A request too soon after the last, or while one waits: the app asks again once the gap is over
+    /// instead of saying "wait" (d17 test). The core keeps the limits.
+    /// </summary>
+    public static bool AsksAgain(OlderAnswer answer) => answer.Kind is OlderFromPhone.Waiting or OlderFromPhone.TooSoon;
+
+    /// <summary>The phone has nothing older: its words stay in the pill's place for good, not a button.</summary>
+    public static bool Ends(OlderAnswer answer) => answer.Kind == OlderFromPhone.NothingOlder || answer is { Kind: OlderFromPhone.Got, Added: 0 };
+
+    /// <summary>
+    /// The words after a request, in the pill: a resource key, or null when the messages say it. An answer
+    /// with nothing new here says there is nothing older too. Too soon is said only once asking again
+    /// didn't help (the limit for a minute, or the pause after many unanswered requests).
     /// </summary>
     public static string? NoteKey(OlderAnswer answer) => answer.Kind switch
     {

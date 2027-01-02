@@ -72,10 +72,16 @@ public sealed class ConversationStoreTests
     [TestMethod]
     public void OlderMessages_TheButtonAndItsLines()
     {
-        Assert.IsTrue(OlderMessages.Offered(reachedOldest: true, phoneHasNoMore: false, asking: false));
-        Assert.IsFalse(OlderMessages.Offered(reachedOldest: false, phoneHasNoMore: false, asking: false), "older pages here come first");
-        Assert.IsFalse(OlderMessages.Offered(reachedOldest: true, phoneHasNoMore: true, asking: false), "the phone said it has no more");
-        Assert.IsFalse(OlderMessages.Offered(reachedOldest: true, phoneHasNoMore: false, asking: true), "the ring shows instead");
+        Assert.IsTrue(OlderMessages.Offered(reachedOldest: true, phoneHasNoMore: false));
+        Assert.IsFalse(OlderMessages.Offered(reachedOldest: false, phoneHasNoMore: false), "older pages here come first");
+        Assert.IsFalse(OlderMessages.Offered(reachedOldest: true, phoneHasNoMore: true), "the phone said it has no more");
+        Assert.IsTrue(OlderMessages.AsksAgain(new OlderAnswer(OlderFromPhone.TooSoon)), "d17: asked again after the gap, not 'wait'");
+        Assert.IsTrue(OlderMessages.AsksAgain(new OlderAnswer(OlderFromPhone.Waiting)));
+        Assert.IsFalse(OlderMessages.AsksAgain(new OlderAnswer(OlderFromPhone.NoAnswer)));
+        Assert.IsTrue(OlderMessages.Ends(new OlderAnswer(OlderFromPhone.NothingOlder)));
+        Assert.IsTrue(OlderMessages.Ends(new OlderAnswer(OlderFromPhone.Got, 0)));
+        Assert.IsFalse(OlderMessages.Ends(new OlderAnswer(OlderFromPhone.Got, 3)));
+        Assert.IsFalse(OlderMessages.Ends(new OlderAnswer(OlderFromPhone.Offline)), "a try later may work");
         Assert.IsNull(OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.Got, 3)), "the messages say it");
         Assert.AreEqual("EngineOlderNone", OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.Got, 0)), "only messages here already");
         Assert.AreEqual("EngineOlderNone", OlderMessages.NoteKey(new OlderAnswer(OlderFromPhone.NothingOlder)));

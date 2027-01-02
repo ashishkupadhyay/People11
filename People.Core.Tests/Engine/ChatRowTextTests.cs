@@ -318,13 +318,24 @@ public sealed class ChatRowTextTests
     public void ReactionParts_QuoteTheMessageWithItsIcon()
     {
         var last = Message(MessageKind.Text, Me, "see you");
-        var contact = last with { Reaction = new PreviewReaction("👍", true, null, MessageKind.Contacts, "Mithun") };
-        Assert.AreEqual(("You reacted 👍 to \"", MessageKind.Contacts, "Mithun\""), ChatRowText.ReactionParts(Row(preview: contact), Text));
+        var contact = last with { Reaction = new PreviewReaction("👍", true, null, MessageKind.Contacts, "Ben Ito") };
+        Assert.AreEqual(("You reacted 👍 to \"", MessageKind.Contacts, "Ben Ito\""), ChatRowText.ReactionParts(Row(preview: contact), Text));
         var voice = last with { Reaction = new PreviewReaction("❤", false, "Ana", MessageKind.Voice, null, DurationMs: 8_000) };
         Assert.AreEqual(("Ana reacted ❤ to \"", MessageKind.Voice, "Voice message 0:08\""), ChatRowText.ReactionParts(Row(ChatKind.Group, preview: voice), Text));
         var file = last with { Reaction = new PreviewReaction("❤", true, null, MessageKind.Document, null, FileName: "plan.pdf") };
         Assert.AreEqual("You reacted ❤ to \"plan.pdf\"", ChatRowText.PreviewLine(Row(preview: file), Text));
         Assert.IsNull(ChatRowText.ReactionParts(Row(preview: last), Text));
+    }
+
+    /// <summary>d17 test: the words reacted to showed a mention as its digits; the phone has "@" and the name.</summary>
+    [TestMethod]
+    public void ReactionParts_AMentionReadsAsTheName()
+    {
+        var last = Message(MessageKind.Text, Me, "see you");
+        var named = new Dictionary<string, string?> { ["491111"] = "Ana" };
+        var reaction = last with { Reaction = new PreviewReaction("👍", false, "Ben", MessageKind.Text, "@491111 I will call", Mentions: named) };
+        Assert.AreEqual(("Ben reacted 👍 to \"", MessageKind.Text, "@Ana I will call\""), ChatRowText.ReactionParts(Row(ChatKind.Group, preview: reaction), Text));
+        Assert.AreEqual("Ben reacted 👍 to \"@Ana I will call\"", ChatRowText.PreviewLine(Row(ChatKind.Group, preview: reaction), Text));
     }
 
     /// <summary>

@@ -15,6 +15,8 @@ public sealed partial class EngineMediaTemplates : ResourceDictionary
 
     private void CancelDownload_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.CancelDownload_Click(sender, e);
 
+    private void CancelHd_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.CancelHd_Click(sender, e);
+
     private void SendAgain_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.SendAgain_Click(sender, e);
 
     private void Voice_Click(object sender, RoutedEventArgs e) => EngineConversationView.Of(sender)?.Voice_Click(sender, e);

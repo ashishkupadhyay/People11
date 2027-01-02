@@ -172,9 +172,13 @@ public sealed partial class EngineMediaViewer : UserControl
         {
             if (!near.Contains(old)) old.SetNear(false);
         }
+        // The box the picture fills, in physical pixels: it is decoded at that size (d17 test).
+        var scale = XamlRoot?.RasterizationScale ?? 1;
+        var (width, height) = (Pictures.ActualWidth * scale, Pictures.ActualHeight * scale);
         foreach (var now in near)
         {
-            now.SetNear(true);
+            if (width > 0 && height > 0) now.SetNear(true, width, height);
+            else now.SetNear(true);
             // Its small picture, read once: an album's fifth and later never showed in the chat (UX-CHAT-44).
             now.ShowPicture();
         }
@@ -239,6 +243,12 @@ public sealed partial class EngineMediaViewer : UserControl
     /// At zoom 1 the picture is as large as fits, keeping its shape; zooming enlarges it. Setting the
     /// content's Width and Height instead drew the picture at that box's top left (C3a test).
     /// </summary>
+    /// <summary>Zoomed in: the picture is decoded as large as it now shows (d17 test), once the zoom settles.</summary>
+    private void Zoom_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        if (!e.IsIntermediate && sender is ScrollViewer { ZoomFactor: > 1.01f, DataContext: MessageItemViewModel item } zoom) item.ZoomViewer(zoom.ZoomFactor);
+    }
+
     private void Zoom_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (sender is ScrollViewer { Content: FrameworkElement content })

@@ -92,12 +92,44 @@ public static class EnginePicture
     /// <summary>Drops the decoded pixels now rather than at the next collection.</summary>
     private static void Release(Image image)
     {
+        Waiting.Remove(image);
         if (image.Source is BitmapImage bitmap)
         {
             Loading.Remove(bitmap);
+            Ended(bitmap);
             bitmap.UriSource = null;
         }
         image.Source = null;
+    }
+
+    // d17: a chat with large photos decoded seven or eight at once, 1.5 to 2.1 s each, and the one on screen
+    // waited with the rest. A large file in a bubble now waits its turn behind two; the viewer's never wait.
+
+    /// <summary>A file at least this large is decoded two at a time in the chat.</summary>
+    private const long BigBytes = 3 * 1024 * 1024;
+
+    private const int MostBigAtOnce = 2;
+
+    /// <summary>The large files being decoded for bubbles now. UI thread only.</summary>
+    private static readonly HashSet<BitmapImage> BigLoading = [];
+
+    /// <summary>Bubbles whose large file waits its turn, in the order they came; their small picture shows meanwhile.</summary>
+    private static readonly List<Image> Waiting = [];
+
+    /// <summary>
+    /// A large file's decode for a bubble ended, or was dropped: the next waiting one starts. A waiting image
+    /// is in the tree or about to be (its Unloaded takes it off the list), so it starts whether or not its
+    /// Loaded has come yet (BigPictureDecodeTests: six bubbles set before Loaded kept four waiting).
+    /// </summary>
+    private static void Ended(BitmapImage bitmap)
+    {
+        if (!BigLoading.Remove(bitmap)) return;
+        while (BigLoading.Count < MostBigAtOnce && Waiting.Count > 0)
+        {
+            var next = Waiting[0];
+            Waiting.RemoveAt(0);
+            if (GetPath(next) is { } path) Show(next, path);
+        }
     }
 
     /// <summary>Photos asked for and not yet shown, for the measurements (<see cref="PerfProbe"/>). UI thread only.</summary>
@@ -126,6 +158,14 @@ public static class EnginePicture
         }
 
         var width = GetDecodeWidth(image);
+        Waiting.Remove(image);
+        var big = width > 0 && FileBytes(path) >= BigBytes;
+        if (big && BigLoading.Count >= MostBigAtOnce)
+        {
+            Release(image);
+            Waiting.Add(image);
+            return;
+        }
         var bitmap = new BitmapImage
         {
             AutoPlay = false,
@@ -134,8 +174,13 @@ public static class EnginePicture
         };
         var asked = Stopwatch.GetTimestamp();
         // Measurements (PerfProbe): how many load at once, and how long this one waits to be in the tree.
-        if (image.Source is BitmapImage replaced) Loading.Remove(replaced);
+        if (image.Source is BitmapImage replaced)
+        {
+            Loading.Remove(replaced);
+            Ended(replaced);
+        }
         Loading.Add(bitmap);
+        if (big) BigLoading.Add(bitmap);
         var atOnce = Loading.Count;
         long inTree = image.IsLoaded ? asked : 0;
         if (inTree == 0) image.Loaded += InTree;
@@ -153,6 +198,7 @@ public static class EnginePicture
         void Opened(object sender, RoutedEventArgs args)
         {
             Unhook();
+            Ended(bitmap);
             PerfProbe.Noted(PerfProbe.LateWork.Picture);
             var total = (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds;
             PerfLog.Stage("media-shown", total);
@@ -162,6 +208,7 @@ public static class EnginePicture
         void Failed(object sender, ExceptionRoutedEventArgs args)
         {
             Unhook();
+            Ended(bitmap);
             // A file Windows can't decode keeps the small picture under it (SEC-FILE-08).
             if (ReferenceEquals(image.Source, bitmap)) image.Source = null;
             Measured(false, (long)Stopwatch.GetElapsedTime(asked).TotalMilliseconds);

@@ -12,6 +12,12 @@ public static class EnginePreviewGlyph
     /// <summary>"You:" without the space the format ends with: the icon or the words keep their own gap.</summary>
     public static string Sender(string sender) => sender.TrimEnd();
 
+    /// <summary>
+    /// How wide the sender may be. A reaction line's first part holds the name, the emoji and "to", which
+    /// 160 epx cut after a long name (d17 test: the emoji didn't show); the words reacted to come after it.
+    /// </summary>
+    public static double SenderWidth(bool reactionLine) => reactionLine ? 240 : 160;
+
     /// <summary>The gap after the sender: none after a reaction line's opening quote (C4 retest 2).</summary>
     public static Thickness SenderMargin(bool reactionLine) => reactionLine ? new Thickness(0) : new Thickness(0, 0, 4, 0);
 }

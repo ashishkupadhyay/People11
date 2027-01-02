@@ -231,8 +231,38 @@ public sealed class AttachmentsTests
         Assert.AreEqual(MessageText.Size(3_800_000), video.SizeText, "the menu changes it");
         attached.Quality = SendQuality.Original;
         Assert.AreEqual(MessageText.Size(4_600_000), video.SizeText, "as it is");
+        Assert.AreEqual(MessageText.Size(3_000_000), photo.SizeText, "d17: Original sends the photo as it is, so its size is known");
         attached.Add([File("four.mp4")], MediaLimits.Fallback);
         Assert.AreEqual(SendQuality.Original, attached.Files[3].Quality, "a file added later follows the menu too");
+    }
+
+    [TestMethod]
+    public void AsDocuments_CountsThePhotosAndVideosThatGoAsDocuments_AsTheMenuAndReadingChangeThem()
+    {
+        var attached = new Attachments();
+        attached.Add([File("one.heic"), File("two.jpg"), File("three.mp4", 4_600_000), File("four.pdf")], MediaLimits.Fallback);
+        var (heic, jpeg, video) = (attached.Files[0], attached.Files[1], attached.Files[2]);
+        var changes = 0;
+        attached.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(Attachments.AsDocuments) ? 1 : 0;
+        attached.Read(heic, hdMatters: true, originalMatters: true, asItIs: false);
+        attached.Read(jpeg, hdMatters: true, originalMatters: true, asItIs: true);
+        Assert.AreEqual(0, attached.AsDocuments, "Standard sends every photo as one; a document the user chose isn't counted");
+
+        attached.Quality = SendQuality.Original;
+        Assert.AreEqual(1, attached.AsDocuments, "Original can't send a HEIC photo as a picture");
+        Assert.IsGreaterThan(0, changes, "the InfoBar follows the menu");
+
+        changes = 0;
+        video.SentBytes = (2_700_000, 3_800_000, MediaLimits.Fallback.For(OutgoingKind.Video) + 1);
+        Assert.AreEqual(2, attached.AsDocuments, "a video over the limit as it is");
+        Assert.IsGreaterThan(0, changes, "and the estimate, which comes later");
+
+        attached.Remove(video);
+        changes = 0;
+        video.SentBytes = (1, 1, 1);
+        Assert.AreEqual(0, changes, "a file taken out is not followed");
+        attached.Quality = SendQuality.Hd;
+        Assert.AreEqual(0, attached.AsDocuments);
     }
 
     [TestMethod]

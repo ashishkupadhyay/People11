@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -99,6 +100,42 @@ public sealed partial class EngineSendPanel : UserControl
         Attached.Quality = ReferenceEquals(sender, HdItem) ? SendQuality.Hd
             : ReferenceEquals(sender, OriginalItem) ? SendQuality.Original
             : SendQuality.Standard;
+
+    /// <summary>
+    /// The InfoBar above the caption (d17 test: the line's "Goes as a document" was missed): what goes as a
+    /// document, "This photo will be sent as a document" or "2 of 5 files will be sent as documents".
+    /// </summary>
+    public bool HasDocuments(int count) => count > 0;
+
+    public string DocumentsTitle(int count)
+    {
+        var visual = Attached.Files.Count(file => file.IsVisual);
+        if (count == 0) return string.Empty;
+        if (visual == 1) return Words(FirstDocument()?.IsVideo == true ? "EngineSendAsDocumentVideo" : "EngineSendAsDocumentPhoto");
+        return string.Format(System.Globalization.CultureInfo.CurrentCulture, Words(count == 1 ? "EngineSendAsDocumentOne" : "EngineSendAsDocuments"), count, visual);
+    }
+
+    /// <summary>Why: "HEIC photos can't be sent as Original pictures.", "It's over WhatsApp's 100 MB limit for videos."; for several, both reasons at once.</summary>
+    public string DocumentsWhy(int count)
+    {
+        if (count != 1 || FirstDocument() is not { } file) return count == 0 ? string.Empty : Words("EngineSendAsDocumentsWhy");
+        var format = file.Quality == SendQuality.Original && file.AsItIs == false;
+        if (format && file.IsVideo) return Words("EngineSendAsDocumentFormatVideo");
+        if (format)
+            return string.Format(System.Globalization.CultureInfo.CurrentCulture, Words("EngineSendAsDocumentFormatPhoto"),
+                System.IO.Path.GetExtension(file.Path).TrimStart('.').ToUpperInvariant());
+        return string.Format(System.Globalization.CultureInfo.CurrentCulture,
+            Words(file.IsVideo ? "EngineSendAsDocumentLimitVideo" : "EngineSendAsDocumentLimitPhoto"), MessageText.Size(file.Limit));
+    }
+
+    /// <summary>"Use HD instead", or "Use Standard instead" when HD makes no difference; only Original has a choice that helps.</summary>
+    public Visibility DocumentsAction(SendQuality quality) => quality == SendQuality.Original ? Visibility.Visible : Visibility.Collapsed;
+
+    public string DocumentsActionText(bool canHd) => Words(canHd ? "EngineSendUseHd" : "EngineSendUseStandard");
+
+    private AttachedFile? FirstDocument() => Attached.Files.FirstOrDefault(file => file.IsVisual && file.GoesAsDocument);
+
+    private void UseInstead_Click(object sender, RoutedEventArgs e) => Attached.Quality = Attached.CanHd ? SendQuality.Hd : SendQuality.Standard;
 
     /// <summary>Remove: the documents' places come out as they go; the line says "Location removed".</summary>
     private void RemoveLocation_Click(object sender, RoutedEventArgs e) => Attached.RemoveLocation();

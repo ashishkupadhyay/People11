@@ -27,6 +27,16 @@ public sealed class ForwardingTests
     }
 
     [TestMethod]
+    public void Gone_NamesWhatCouldntBeDownloadedToGoAgain()
+    {
+        Assert.AreEqual("EngineForwardGonePhoto", Forwarding.Gone(MessageKind.Image));
+        Assert.AreEqual("EngineForwardGoneVideo", Forwarding.Gone(MessageKind.Video));
+        Assert.AreEqual("EngineForwardGoneVideo", Forwarding.Gone(MessageKind.Gif));
+        Assert.AreEqual("EngineForwardGoneFile", Forwarding.Gone(MessageKind.Document));
+        Assert.AreEqual("EngineForwardGoneFile", Forwarding.Gone(MessageKind.Voice));
+    }
+
+    [TestMethod]
     public void CanForward_NotWhatThePhoneKeepsBack()
     {
         var text = FakeEngine.Msg(1, 1_000, text: "made up");

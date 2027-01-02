@@ -19,8 +19,11 @@
 
     <!-- Forward (plan-09 D5c, UX-CHAT-42; fix 5 as on the phone): search above "Frequently contacted" and
          "Recent chats", several choices, nothing chosen when it opens. A sixth check is undone and the
-         InfoBar says why, in the dialog: no dialog on top of it. The chosen names sit above Send. -->
-    <Grid RowSpacing="12" MinWidth="320">
+         InfoBar says why, in the dialog: no dialog on top of it. The chosen names sit above Send.
+         Its width and the list's height are fixed from the start (d17 test: it opened narrow and grew as
+         the names came, and the search icon stood off the box's edge): the code sets the width to the
+         dialog's widest that the window holds. -->
+    <Grid x:Name="Body" RowSpacing="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -33,7 +36,7 @@
                  AutomationProperties.AutomationId="EngineForwardLimit" />
         <Grid Grid.Row="2">
             <ListView x:Name="ChatsList" SelectionMode="Multiple"
-                      MinHeight="180" MaxHeight="360"
+                      Height="360"
                       SelectionChanged="ChatsList_SelectionChanged"
                       ContainerContentChanging="ChatsList_ContainerContentChanging"
                       AutomationProperties.AutomationId="EngineForwardChats">

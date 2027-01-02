@@ -59,6 +59,17 @@ public static class Forwarding
             _ => false,
         };
 
+    /// <summary>
+    /// What the bar says when a file couldn't be downloaded to go up again (e4): "This photo is no
+    /// longer available, so it can't be forwarded", and the same for a video or any other file.
+    /// </summary>
+    public static string Gone(MessageKind kind) => kind switch
+    {
+        MessageKind.Image => "EngineForwardGonePhoto",
+        MessageKind.Video or MessageKind.Gif => "EngineForwardGoneVideo",
+        _ => "EngineForwardGoneFile",
+    };
+
     /// <summary>How many chats it may go to at once: one for a message forwarded many times, as on the phone.</summary>
     public static int MostChatsFor(MessageRow row) => row.Forwarded >= ManyTimes ? 1 : MostChats;
 

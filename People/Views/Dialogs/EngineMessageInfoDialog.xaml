@@ -22,9 +22,10 @@
          words and its time, what is known of its file, then who played, read and got it, each part with its mark
          as on the phone (d8 retest). The dialog's own content area scrolls, so a long group's list scrolls inside
          it; one virtualising list (PERF-LIST-01): a group can have a thousand members. Esc or Close closes it.
-         No width of its own: the dialog's own minimum and maximum, so it fits a narrow window (d8 retest: it was
-         clipped at the narrowest window). The ring takes room only while it reads (the gap under the card). -->
-    <StackPanel Spacing="12">
+         Its width is the dialog's widest that the window holds (DialogWidth), so it fits a narrow window (d8
+         retest: it was clipped at the narrowest window) and doesn't grow as the receipts come (d17 test of the
+         Forward dialog). The ring takes room only while it reads (the gap under the card). -->
+    <StackPanel x:Name="Body" Spacing="12">
         <Border Padding="12" CornerRadius="{ThemeResource OverlayCornerRadius}"
                 Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
